@@ -13,8 +13,8 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 | M1 | Grunnur | lokið |
 | M2 | Kort | lokið |
 | M3 | Ljós | lokið |
-| M4 | Bardagi | í vinnslu |
-| M5 | Rúnir og sérherbergi | ekki byrjað |
+| M4 | Bardagi | lokið |
+| M5 | Rúnir og sérherbergi | í vinnslu |
 | M6 | Fyrsti Boss og heil hæð | ekki byrjað |
 | M7 | Biome 2 og 3 | ekki byrjað |
 | M8 | Meta, vopn og vistun | ekki byrjað |
@@ -22,16 +22,14 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 ## Næsta skref
 
-M1, M2 og M3 eru lokið (tags `m1`, `m2`, `m3`). M4 · Bardagi er skipt í fjögur verk sem `coder` vinnur í röð:
+M1–M4 eru lokið (tags `m1`–`m4`). M5 · Rúnir og sérherbergi er skipt í tvö verk sem `coder` vinnur í röð:
 
-1. **M4-1 Kjarni og damage:** StateMachine, ObjectPool, SpatialHash, `compute_damage`, Actor (Player erfir frá honum: damage, i-frames 800 ms, knockback, dauði), árásarform og CollisionSystem, Projectile; test_damage.py, test_fsm.py (almenni hlutinn), test_collision.py, test_pool.py.
-2. **M4-2 Óvinir:** Enemy, Draugur, Tilberi, Utilegumadur, Skuggabaldur; er-í-ljósi, +25% hraði og aðeins augu í myrkri, telegraphs; test_fsm.py (Draugur).
-3. **M4-3 Atgeir og bardagi í leiknum:** Weapon, Atgeir, DamageNumbers, hit stop og `time_scale` í RunState (ákvörðun #2), FEEL-áhrif, drops, tunnur brotna, sprungur meiða, Blossi vankar.
-4. **M4-4 Herbergi og Game over:** WaveDirector, læsing hurða, innsigli og hlið (ákvörðun #16: hliðið lokast nú þar til 4 innsigli eru brotin), Skuggabaldur eftir 8 s án lýsis, GameOverState, F5/F8, verur sofa utan herbergis Sunnu; test_spawner.py.
+1. **M5-1 Rökfræði rúnanna:** Rune, StatRune, sérrúnirnar átta (CritRune, HailRune, NeedRune, FrostRune, HarvestRune, ReviveRune, TerrorRune, WayfinderRune), RuneManager (`offer`, `take`, `has`, `stat`); tölurnar tengdar inn í Player, Lantern, Weapon, Enemy (hæging, flótti) og RunState; test_runes.py (eitt próf á rún, rarity-dreifing).
+2. **M5-2 Viðmót og sérherbergi:** `ui/glyphs.py`, RuneChoiceState, MerchantState, Chest, RuneStone, Npc (Huldukonan), rúnir í HUD (eining 10) og í pásu, F9; seed runsins á Game over-skjánum (kafli 13 biður um það, sjá ákvörðun #40).
 
-Svo hliðið (regla 8), commit „M4: Bardagi“, tag `m4`, push. Viðmiðunarmyndir: `build/pdf/p03_obj148_1280x720.png` (mynd 1: sveifla, damage-tala, rauð miðunarlína, augu í myrkri) og `build/pdf/p08_obj171_576x432.png` (augu utan ljóss).
+Svo hliðið (regla 8), commit „M5: Rúnir og sérherbergi“, tag `m5`, push. Mynd 8 (rúnatáknin, bls. 11) og wireframes 24–25 (bls. 22) eru vektormyndir sem ekki er hægt að skoða (ákvörðun #1): notaðu `RUNE_GLYPHS` í config og töflurnar í kafla 10 og 14.
 
-Athugasemd til M4: vera sem byrjar inni í vegg festist á þeim ás í `move_circle`; hurðir mega því aðeins lokast þegar Sunna er komin inn á innra gólf herbergis.
+Til M7: pool 2. og 3. hæðar er síað niður á þær óvinategundir sem eru til (ákvörðun #40); taktu síuna út þegar óvinir M7 eru komnir.
 
 ## Viðmið
 
@@ -76,6 +74,21 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[m]` HUD í alvöru glugga. **Skoða:** bera saman við mynd 22 á bls. 21 (einingar 1–9, 13 og 14; rúnir, innsigli og Boss-stika koma í M4–M6). Athugið að RMB-slotið sýnir „8“ en mockup-myndin „-8“ (mínusinn var ólæsilegur ofan á tákninu).
 - Athugasemd: Blossi (Q) er kominn með ljós, kostnað og cooldown (ákvörðun #26); hann vankar ekki óvini fyrr en í M4. Pickups verða ekki til í leiknum fyrr en óvinir sleppa þeim í M4.
 
+### M4 · Bardagi (hlið staðið: 556 próf græn, `--smoke` skilar 0 í 1800 og 9000 skrefum, skjámyndir `build/screens/m4.png` og `m4_fight.png`)
+
+- `[x]` Atgeir: sveifla gerir 12 damage í 110° boga og gefur 1 lýsi; kast kostar 8 lýsi og fer í gegnum alla óvini: `test_swing_12_in_light_6_in_dark_and_two_kill`, `test_swing_arc_is_110`, `test_swing_hits_all_in_arc_and_oil_once`, `test_throw_costs_8_and_flies_260_for_220`, `test_throw_pierces_three_draugar`, `test_throw_without_oil_does_nothing` (test_weapons.py); bogaprófið á 54° og 56° í test_collision.py.
+- `[x]` Draugur fer í gegnum Chase → Windup (350 ms) → Attack → Recover (500 ms); í myrkri tekur hann 6 damage af 12: `test_draugur_chase_to_windup_within_18_px`, `test_draugur_windup_attack_recover_chase_timing`, `test_stunned_overrides_any_state` (test_fsm.py), `test_draugur_dark_takes_half_damage` (test_enemies.py).
+- `[x]` Tilberi stelur 15 lýsi og skilar 20 ef hann er drepinn á flóttanum: `test_tilberi_steals_15_and_flees`, `test_tilberi_killed_while_fleeing_refunds_20`, `test_tilberi_vanishes_after_6000_ms_without_kill_event`.
+- `[x]` Óvinir utan ljóss eru 25% hraðari og aðeins augun eru teiknuð: `test_speed_dark_bonus`, `test_draw_dark_only_eyes_in_emissive`, `test_draw_lit_visible_draws_sprite`, `test_draw_not_visible_draws_nothing`.
+- `[x]` Skuggabaldur birtist 8 s eftir að lýsið klárast og hverfur þegar lýsi fæst: Skuggabaldur-prófin í test_state_stack.py (8000 ms en ekki 7900 ms, 160 px frá Sunnu, hverfur í sama skrefi og lýsi fæst) og test_enemies.py (ódrepandi, fer í gegnum veggi, 2 damage á 1500 ms fresti).
+- `[x]` Bardagaherbergi læsist, spawnar eftir budget með 800 ms telegraph og opnast þegar síðasti óvinur deyr; innsigli brotnar: `test_killing_all_opens_doors_breaks_seal_and_banner`, `test_budget_follows_walking_order_not_index`, `test_four_seals_open_gate_not_three`, `test_elite_room_spawns_mori_and_breaks_no_seal` (test_state_stack.py) og test_spawner.py (`test_each_spawn_waits_exactly_800_ms`, `test_spawn_never_closer_than_96_px_and_on_room_floor`, `test_never_more_than_14_alive`, `test_plan_purchases_budget_caps_pool_and_nothing_left`).
+- `[x]` Þegar líf fer í 0 opnast Game over með réttum tölum: `test_death_game_over_after_1500_ms_with_summary`, `test_game_over_texts_and_draw`, `test_game_over_enter_starts_new_run`; sést á `build/screens/m4_gameover.png`.
+- `[x]` F8 (debug) spawnar 150 drauga: `test_debug_f8_spawns_150_and_f5_skips_room`; mælt án glugga: uppfærsla og teikning 6.2 ms á ramma að meðaltali, hæst 10.1 ms (markið er 16.6 ms).
+- `[m]` „FPS helst í 60“ með 150 draugum í alvöru glugga. **Skoða:** `DEBUG = True` í config.py, F3 og svo F8 í bardagaherbergi.
+- `[x]` `pytest` grænt: test_damage.py, test_fsm.py, test_collision.py, test_pool.py, test_spawner.py (556 próf alls).
+- `[m]` Tilfinning bardagans. **Skoða:** bera bardagaherbergi á 1. hæð saman við mynd 1 á bls. 3 (sveiflubogi, damage-tala, rauð miðunarlína, augu í myrkri); hvort hit stop (40 ms), hristingur og knockback finnist rétt; hvort rauða vignette-ið við 0 lýsi (sjá `build/screens/m4.png`) sé of áberandi (ákvörðun #32).
+- Athugasemd: á 2. og 3. hæð spawnast aðeins þær óvinategundir sem eru til (ákvörðun #40) og enginn Boss er í Boss-salnum fyrr en í M6; stiginn stendur þar áfram.
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -110,6 +123,14 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 30 | M3 | Kafli 13 segir að reykur 3. hæðar stígi „frá eldstæðum“, en þar logar ekkert eldstæði í byrjun; keilubreidd og fall sumra agnaforskrifta er ekki gefið. | Ambient-agnir dreifast um alla sýnina í öllum biome (hraun: upp 12 px/s; ís: á ská niður 20 px/s; hellir: upp 8 px/s). Ógefin gildi (dash 90° keila, petrify 120° niður, pickup 60° að marki, boss_death í þremur 50 agna bylgjum) eru nafngreindir fastar í particles.py. | „Aðeins innan skjás“ (kafli 16) gildir um ambient; annars sæist enginn reykur á 3. hæð. | 13, 16 |
 | 31 | M3 | Hvernig fade milli skjáa (250 ms í svart og til baka) fer saman við fixed timestep og próf. | Fade er eingöngu sjónrænt: skipt er um state strax og `PostFX` teiknar mynd af gamla skjánum sem dofnar í svart og svo svart sem dofnar burt. `Game` á eitt `PostFX` fyrir fade; `RunState` annað fyrir blossa og vignette. Vignette við lágt lýsi er í `danger`-lit og vex línulega frá 20 lýsi niður í 0. | Rökfræðin bíður aldrei eftir teikningu; rautt er leyft fyrir lágt lýsi (kafli 14). | 14, 15 |
 | 32 | M3 | Hve sterkt vignette við lágt lýsi á að vera (ekki í skjalinu). | Dauft: mesta alpha 70 við jaðar og byrjar við 75% frá miðju. | Mynd 5 sýnir hreina mynd jafnvel við 0 lýsi; fyrri útgáfa (alpha 120 frá 60%) lagði rauða móðu yfir hálfan skjáinn við 13 lýsi. | 14, 15 |
+| 33 | M4 | Hvernig árásir óvina og Bossa eru prófaðar á móti Sunnu („formpróf á virkum ramma“, `iframe_dodge` einu sinni per árás). | Sameiginleg færsla `Attack` í `combat/collision.py`: form (hringur, geiri, strik með breidd, gjörð), telegraph-tími, virkur gluggi, damage og uppruni. `CollisionSystem.update_attacks` prófar Sunnu á virkum römmum; hver árás hittir eða er forðuð einu sinni. Telegraph er teiknað í `danger`-lit í emissive-laginu. | Allir óvinir og Bossar nota sömu fjögur formin (kafli 24); telegraph á öllu (stoð 2). | 11, 24 |
+| 34 | M4 | Knockback: taflan í kafla 29 kallar það „hraða“, en config gefur `knockback_px`. | Knockback er hliðrun í px sem er farin á 100 ms gegnum `move_circle` (veggir stöðva hana). | `knockback_px` og `hurt_knockback_px` eru vegalengdir í config. | 8, 9, 23 |
+| 35 | M4 | Hvernig óvinir ná í hæðina, Sunnu, ljósið o.fl. án þess að `entities/` flytji inn úr `states/`. | Óvinir fá einn hlut, `world` (í leiknum `RunState`, í prófum gervihlutur) með `floor`, `player`, `flow`, `lightmap`, `visible`, `bus`, `rng`, `collision`, `spawn_projectile` og `spawn_pickup`. Bardagi og loot nota eigið `random.Random` (`RunState.rng`). | Reglan um tengsl eininga í kafla 19; óvini má prófa án glugga. | 13, 19, 24 |
+| 36 | M4 | Smáatriði óvina sem kafli 11 gefur ekki. | Draugur: höggið er hringur með radíus `hit_range` um drauginn, viðvörun allan Windup-tímann, virkt í 100 ms. Tilberi: stelur ekki meðan Sunna er í i-frames; stelur mest því lýsi sem til er; flýr að tile með hæsta FlowField-gildi; endurgreiðslan (20) fer beint í lampann. Útilegumaður: miðunarlínan er brotalína þar til hún læsist (450 ms), heil eftir það; 300 ms hlé eftir kast. Skuggabaldur: fastur hraði 70 px/s (enginn myrkursbónus), cooldown byrjar líka ef Sunna forðast með i-frames. Vera sést aðeins ef tile-ið hennar er í sjónlínu Sunnu (annars sæjust augu gegnum veggi). `test_enemies.py` verður til í M4 (kafli 27 setur hana í M7) því reglan um HP eftir biome er skrifuð núna. | Næst spjöldunum í kafla 11 og reglunni um að próf fylgi kóðanum. | 8, 11, 27 |
+| 37 | M4 | Smáatriði vopna og damage-talna sem skjalið gefur ekki eða er í mótsögn um. | Hreyfing Sunnu er ekki læst í árás (staðan „attack“ varir 120 ms; Dash hættir við hana). Sveifla hittir aðeins óvini sem Sunna hefur sjónlínu á. Damage-tölur nota `DMG_NUM` úr config (14, crit 20), ekki 26 úr atburðatöflunni í kafla 16, og eru teiknaðar í heimsskala og tvöfaldaðar (pixlaútlit eins og á mynd 1). Tilberi fer aftur að flýja eftir vönkun ef hann ber lýsi. 10 damage Blossa á draug er ekki helmingað (Blossinn lýsir hann upp). | Config ræður yfir töflum; kafli 7 segir að halda megi grunnárás inni. | 7, 9, 16, 23 |
+| 38 | M4 | Smáatriði bardagaherbergja, verðlauna og Game over sem skjalið gefur ekki. | Budget bardagaherbergis ræðst af röðinni sem Sunna gengur í þau (fyrsta fær 6, fjórða 9 á 1. hæð). Hurðir lokast aðeins þegar Sunna er komin inn á innra gólf herbergis. Fjórða innsiglið sýnir „Hliðið er opið.“ í stað „Innsigli brotið.“; Elite-herbergi brýtur ekkert innsigli. Verðlaun (30%): einn pickup í miðju herbergis, jafnt milli lýsis (6), hjarta (2 líf) og silfurs (magn = budget herbergisins). „Í baðstofuna“ á Game over byrjar nýtt run þar til baðstofan kemur í M8. Damage-tölur rísa með ease_out_cubic en dofna í lokin (1 − ease_in_cubic), svo þær séu læsilegar. | „Eftir því hvar það er í röðinni á hæðinni“ (kafli 11); upphæð verðlauna er ekki í config. | 5, 11, 13, 14, 16 |
+| 39 | M4 | Hvaðan run-seed kemur; „Byrja“ notaði alltaf `fallback_seed`. | Hvert nýtt run fær seed úr `random.SystemRandom()` (`Game.new_seed()`); aðeins `--smoke` og próf nota `fallback_seed`. Kortagerð, bardagi og agnir nota áfram aðeins `random.Random(seed)`. | Roguelike þarf nýja hæð í hvert sinn; seed runsins sést í pásu og á lokaskjá (kafli 13). | 13 |
+| 40 | M4 | Atriði sem komu upp í M4-4. | (a) Þar til óvinir M7 eru til er pool 2. og 3. hæðar síað niður á tegundir sem eru í `ENEMY_CLASSES` og Elite sem er ekki til (Vatnanykur, Leppalúði) er sleppt: bráðabirgðalausn sem er tekin út í M7. (b) Ef Sunna er farin út úr herberginu þegar 150 ms læsingartíminn er liðinn læsist ekkert (annars gæti hún lokast úti). (c) `room_cleared` er sent af RunState, ekki WaveDirector, því RunState á innsiglin og hurðirnar. (d) Seed runsins vantar enn á Game over-skjáinn (kafli 13 biður um það en taflan í kafla 14 hefur ekkert pláss); bætt við í M5-2 neðst til vinstri í stærð 16. (e) Samantekt Game over er tekin á dauðastundu, ekki eftir 1500 ms fade. | Leikurinn má aldrei hrynja á hæðum 2 og 3 (stiginn er opinn); læsing má ekki loka Sunnu úti. | 11, 13, 14, 20 |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

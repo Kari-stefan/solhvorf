@@ -232,7 +232,8 @@ def test_main_menu_enter_switches_to_run(menu_game):
     tap(menu_game, KEYS["confirm"][0])
     assert len(menu_game.stack) == 1
     assert isinstance(menu_game.stack.top, RunState)
-    assert menu_game.stack.top.seed == WORLD["fallback_seed"]
+    # M4-4: „Byrja“ fær nýtt seed úr game.new_seed() (ákvörðun #39).
+    assert 1 <= menu_game.stack.top.seed <= 2 ** 31 - 1
 
 
 def test_main_menu_s_skips_disabled_and_enter_quits(menu_game):
@@ -602,10 +603,14 @@ def test_gates_open_after_load_and_close_blocks(run_game):
     floor = run.floor
     gates = _gates(run)
     assert gates
-    assert all(not g.closed for g in gates)
+    # M4-4: hliðið að Boss-sal er lokað í byrjun; hurðir bardagaherbergja opnar.
+    assert all(not g.closed for g in gates if g.kind == "door")
+    boss_gate = next(g for g in gates if g.kind == "gate")
+    assert boss_gate.closed
+    assert floor.blocked == set(boss_gate.tiles)
+    boss_gate.open()
     assert not floor.blocked
     assert sum(g.kind == "gate" for g in gates) == 1
-    boss_gate = next(g for g in gates if g.kind == "gate")
     assert sorted(boss_gate.tiles) == sorted(floor.boss_room.doors[0])
     expected_doors = sum(len(r.doors) for r in floor.rooms if r.type in ("combat", "elite"))
     assert sum(g.kind == "door" for g in gates) == expected_doors
@@ -1465,3 +1470,802 @@ def test_pause_to_menu_and_stairs_start_fade(run_game):
     tap(run_game, "return")
     assert isinstance(run_game.stack.top, MainMenuState)
     assert run_game.fx.fading
+
+
+# ── M4-2: óvinir í RunState ───────────────────────
+from pygame.math import Vector2  # noqa: E402
+
+
+def _free_spots(run, n, min_d=24, max_d=70):
+    """Gólf-px nálægt Sunnu (í byrjunarherberginu), án veggja."""
+    floor = run.floor
+    out = []
+    p = run.player.pos
+    for dy in range(-max_d, max_d + 1, 12):
+        for dx in range(-max_d, max_d + 1, 12):
+            pos = p + Vector2(dx, dy)
+            d = (pos - p).length()
+            if min_d <= d <= max_d and not floor.is_wall(*floor.tile_at(pos)):
+                out.append(pos)
+    assert len(out) >= n
+    return out[:n]
+
+
+def test_run_spawn_enemy_added_at_end_of_step(run_game):
+    run = run_game.stack.top
+    e = run.spawn_enemy("draugur", run.player.pos + Vector2(40, 0))
+    assert e.world is run and e.max_hp == 24
+    assert e in run.spawn_queue and e not in run.enemies
+    run_game.step_frame(FIXED_DT, [])
+    assert e in run.enemies and e in run.entities
+    assert run.spawn_queue == []
+    assert any("1" in line for line in run.debug_info() if "Óvinir" in line)
+
+
+def test_run_many_enemies_update_and_draw_300_frames(run_game):
+    run = run_game.stack.top
+    ids = ["draugur", "tilberi", "utilegumadur", "skuggabaldur"]
+    spots = _free_spots(run, 12)
+    for i, pos in enumerate(spots):
+        run.spawn_enemy(ids[i % len(ids)], pos, elite=(i == 0))
+    for i in range(300):
+        run_game.step_frame(FIXED_DT, [])
+    assert any(e.enemy_id == "skuggabaldur" for e in run.enemies)
+    run.draw(run_game.screen, 0.5)
+
+
+def test_run_flare_stuns_draugur_within_80_only(run_game):
+    run = run_game.stack.top
+    p = Vector2(run.player.pos)
+    near = run.spawn_enemy("draugur", p + Vector2(60, 0))
+    far = run.spawn_enemy("draugur", p + Vector2(0, 100))
+    run_game.step_frame(FIXED_DT, [])
+    near.pos, far.pos = p + Vector2(60, 0), p + Vector2(0, 100)
+    assert run.player.flare()
+    run_game.step_frame(FIXED_DT, [])
+    assert near.stunned and near.hp == 24 - 10
+    assert not far.stunned and far.hp == 24
+
+
+def test_run_dead_enemy_removed_and_kills_counted(run_game):
+    run = run_game.stack.top
+    e = run.spawn_enemy("draugur", run.player.pos + Vector2(40, 0))
+    run_game.step_frame(FIXED_DT, [])
+    n0 = run.particles.count
+    e.take_damage(1000)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.kills == 1
+    assert run.particles.count > n0
+    assert any(p.kind == "silver" for p in run.pickups)
+    for _ in range(13):
+        run_game.step_frame(FIXED_DT, [])
+    assert e not in run.enemies and e not in run.entities
+
+
+def test_run_rng_per_floor_is_deterministic(game):
+    from solhvorf.states.run import RunState
+    a = RunState(game)
+    game.stack.switch(a, seed=1234)
+    x = a.rng.random()
+    b = RunState(game)
+    game.stack.switch(b, seed=1234)
+    assert b.rng.random() == x
+
+
+def test_run_attack_telegraph_hidden_outside_visible(run_game):
+    from solhvorf.combat.collision import Attack
+    run = run_game.stack.top
+    seen = run.collision.add_attack(Attack("circle", 1, 300, 100, center=run.player.pos,
+                                           radius=10))
+    hidden = run.collision.add_attack(Attack("circle", 1, 300, 100, center=(-100, -100),
+                                             radius=10))
+    fx = run._effects()
+    assert seen in fx and hidden not in fx
+
+
+# ── M4-3: vopn, hit stop, damage numbers og sprungur í RunState ──
+def _mouse(etype, button, pos):
+    return pygame.event.Event(etype, pos=(int(pos[0]), int(pos[1])), button=button)
+
+
+def _screen_of(run, world_pos):
+    from solhvorf.config import SCALE
+    ox, oy = run.camera.offset()
+    return ((world_pos[0] - ox) * SCALE, (world_pos[1] - oy) * SCALE)
+
+
+def _draugur_ahead(run_game, dx=20):
+    run = run_game.stack.top
+    d = run.spawn_enemy("draugur", run.player.pos + Vector2(dx, 0))
+    run_game.step_frame(FIXED_DT, [])
+    d.pos = run.player.pos + Vector2(dx, 0)
+    d.prev_pos = Vector2(d.pos)
+    d.lit = True
+    return run, d
+
+
+def test_run_lmb_hits_draugur_and_gains_oil(run_game):
+    run, d = _draugur_ahead(run_game)
+    run.player.lantern.oil = 50.0
+    target = _screen_of(run, d.pos)
+    run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, target)])
+    assert d.hp == 24 - 12
+    assert run.player.lantern.oil == pytest.approx(51.0, abs=0.05)
+    assert run.ctx.damage_dealt == 12
+    assert run.damage_numbers.count == 1
+
+
+def test_run_rmb_throws_and_costs_8(run_game):
+    run = run_game.stack.top
+    run.player.lantern.oil = 50.0
+    target = _screen_of(run, run.player.pos + Vector2(60, 0))
+    run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 3, target)])
+    assert len(run.projectiles.active) == 1
+    assert run.projectiles.active[0].owner == "player"
+    assert run.player.lantern.oil == pytest.approx(42.0, abs=0.05)
+    assert run.projectiles.active[0] in run._effects()
+
+
+def test_run_hit_stop_freezes_game_but_not_particles(run_game):
+    run, d = _draugur_ahead(run_game)
+    target = _screen_of(run, d.pos)
+    run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, target)])
+    assert d.hp == 12
+    assert run.hit_stop_ms == pytest.approx(40)
+    assert run.time_scale == 0.0
+    ps = run.particles
+
+    def hit_age():
+        return max(m - l for m, l in zip(ps.max_life, ps.life) if m <= 300)
+
+    pos0, t0, age0 = Vector2(d.pos), run.ctx.time_s, hit_age()
+    for i in range(2):
+        run_game.step_frame(FIXED_DT, [])
+        assert d.pos == pos0 and d.prev_pos == d.pos
+        assert run.ctx.time_s == t0
+        assert hit_age() == pytest.approx(age0 + (i + 1) * FIXED_DT * 1000, abs=0.01)
+    run_game.step_frame(FIXED_DT, [])            # 40 ms búin: leikurinn heldur áfram
+    assert run.hit_stop_ms == 0.0
+    assert run.ctx.time_s > t0
+
+
+def test_run_hit_particles_in_enemy_color(run_game):
+    run, d = _draugur_ahead(run_game)
+    run.particles.clear()
+    run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, _screen_of(run, d.pos))])
+    colors = set(run_game.assets.sprite_colors("draugur"))
+    hit = [c for c, m in zip(run.particles.color, run.particles.max_life) if m <= 300]
+    assert len(hit) >= 6 and all(tuple(c) in colors for c in hit)
+
+
+def test_run_longer_hit_stop_wins(run_game):
+    run = run_game.stack.top
+    run.hit_stop(90)
+    run.hit_stop(40)
+    assert run.hit_stop_ms == 90
+    run.hit_stop_ms = 0.0
+    run.hit_stop(40)
+    run.hit_stop(90)
+    assert run.hit_stop_ms == 90
+
+
+def test_run_feel_hit_stops_from_table(run_game):
+    run = run_game.stack.top
+    run.hit_stop_ms = 0.0
+    run.player.take_damage(1, "lava")
+    run_game.events.flush()
+    assert run.hit_stop_ms == 90
+    run.hit_stop_ms = 0.0
+    run.player.lantern.oil = 100.0
+    assert run.player.flare()
+    run_game.events.flush()
+    assert run.hit_stop_ms == 60
+    run.hit_stop_ms = 0.0
+    run_game.events.emit("enemy_killed", enemy_id="draugur", elite=True, pos=Vector2(0, 0))
+    run_game.events.flush()
+    assert run.hit_stop_ms == 100
+    run.hit_stop_ms = 0.0
+    run_game.events.emit("damage_dealt", amount=24, crit=True, source=run.player,
+                         pos=Vector2(run.player.pos), target=None)
+    run_game.events.flush()
+    assert run.hit_stop_ms == 70
+
+
+def test_run_slow_motion_halves_speed(test_room_game):
+    run = test_room_game.stack.top
+    test_room_game.step_frame(FIXED_DT, [kdown("d")])
+    x0 = run.player.pos.x
+    run.slow_motion(0.5, 600)
+    assert run.time_scale == 0.5
+    for _ in range(30):                              # 500 ms
+        test_room_game.step_frame(FIXED_DT, [])
+    assert run.player.pos.x - x0 == pytest.approx(90 * 0.5 * 0.5, abs=0.5)
+    for _ in range(6):                               # 600 ms búin
+        test_room_game.step_frame(FIXED_DT, [])
+    assert run.time_scale == 1.0
+    x1 = run.player.pos.x
+    for _ in range(30):
+        test_room_game.step_frame(FIXED_DT, [])
+    assert run.player.pos.x - x1 == pytest.approx(45, abs=0.5)
+
+
+# ── DamageNumbers ─────────────────────────────────
+def test_damage_dealt_event_spawns_number(run_game):
+    run = run_game.stack.top
+    run_game.events.emit("damage_dealt", amount=12, crit=False, source=None,
+                         pos=Vector2(run.player.pos), target=None)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.damage_numbers.count == 1
+    assert any("1" in line for line in run.debug_info() if "Damage" in line)
+
+
+def test_damage_number_rises_20_and_dies_after_600(game):
+    from solhvorf.render.fx import DamageNumbers
+    dn = DamageNumbers(game.assets)
+    num = dn.spawn(12, (100, 100))
+    cam = (0, 0)
+    y0 = dn.screen_pos(num, cam)[1]
+    dn.update(0.3)
+    assert 0 < num.rise < 20 and 0 < num.alpha < 255
+    dn.update(0.2999)
+    assert dn.count == 1
+    assert num.rise == pytest.approx(20, abs=0.01)
+    assert y0 - dn.screen_pos(num, cam)[1] == pytest.approx(40, abs=0.02)
+    dn.update(0.0002)
+    assert dn.count == 0
+
+
+def test_damage_number_crit_and_pool(game):
+    from solhvorf.config import COLORS, DMG_NUM, UI
+    from solhvorf.render.fx import DamageNumbers
+    dn = DamageNumbers(game.assets)
+    plain = dn.spawn(12, (0, 0))
+    crit = dn.spawn(24, (0, 0), crit=True)
+    assert plain.color == UI["text"] and plain.size == DMG_NUM["size"]
+    assert crit.color == COLORS["focus"] == "#FFD166" and crit.size == DMG_NUM["crit_size"]
+    assert (dn.image(24, crit.size, crit.color).get_height()
+            > dn.image(24, plain.size, plain.color).get_height())
+    dn.clear()
+    for i in range(1, 42):
+        dn.spawn(i, (0, 0))
+        assert dn.count <= DMG_NUM["pool"]
+    assert dn.count == 40
+    assert sorted(n.amount for n in dn.entries) == list(range(2, 42))
+    assert dn.pool.created == 40
+
+
+def test_player_hit_makes_no_number(run_game):
+    run = run_game.stack.top
+    run.player.take_damage(1, "lava")
+    run_game.step_frame(FIXED_DT, [])
+    assert run.damage_numbers.count == 0
+
+
+def test_damage_number_draw_changes_pixels_over_enemy(run_game):
+    run, d = _draugur_ahead(run_game)
+    run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, _screen_of(run, d.pos))])
+    assert run.damage_numbers.count == 1
+    num = run.damage_numbers.entries[0]
+    cam = run.camera.offset(1.0)
+    x, y = run.damage_numbers.screen_pos(num, cam)
+    box = pygame.Rect(0, 0, 40, 30)
+    box.center = (round(x), round(y))
+    surf = pygame.Surface(WINDOW)
+    surf.fill((60, 60, 60))
+    before = pygame.image.tobytes(surf.subsurface(box), "RGB")
+    run.damage_numbers.draw(surf, cam)
+    assert pygame.image.tobytes(surf.subsurface(box), "RGB") != before
+    # Talan er yfir óvininum (hærra á skjá en miðja hans).
+    assert y < (d.pos.y - cam[1]) * 2
+    run.draw(run_game.screen, 1.0)
+
+
+# ── Glóandi sprungur ──────────────────────────────
+def _on_tile(run, tile):
+    floor = run.floor
+    tx, ty = floor.tile_at(run.player.pos)
+    floor.tiles[ty][tx] = tile
+
+
+def test_crack_hurts_after_600_ms(run_game):
+    from solhvorf.world.floor import T_CRACK
+    run = run_game.stack.top
+    hp0 = run.player.hp
+    _on_tile(run, T_CRACK)
+    for _ in range(35):                              # 583 ms
+        run_game.step_frame(FIXED_DT, [])
+    assert run.player.hp == hp0
+    run_game.step_frame(FIXED_DT, [])                # 600 ms
+    assert run.player.hp == hp0 - 1
+
+
+def test_crack_timer_restarts_when_stepping_off(run_game):
+    from solhvorf.world.floor import T_CRACK
+    run = run_game.stack.top
+    hp0 = run.player.hp
+    _on_tile(run, T_CRACK)
+    for _ in range(30):
+        run_game.step_frame(FIXED_DT, [])
+    _on_tile(run, T_FLOOR)
+    run_game.step_frame(FIXED_DT, [])
+    _on_tile(run, T_CRACK)
+    for _ in range(35):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.player.hp == hp0
+    run_game.step_frame(FIXED_DT, [])
+    assert run.player.hp == hp0 - 1
+
+
+def test_plain_floor_does_not_hurt(run_game):
+    run = run_game.stack.top
+    hp0 = run.player.hp
+    _on_tile(run, T_FLOOR)
+    for _ in range(100):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.player.hp == hp0
+
+
+# ── HUD og Blossi ─────────────────────────────────
+def test_hud_attack_used_cooldowns(game):
+    from solhvorf.ui.layout import HUD
+    hud, bus = _hud(game)
+    ready = _hud_surface(hud)
+    bus.emit("attack_used", slot="lmb", cooldown_ms=420)
+    bus.emit("attack_used", slot="rmb", cooldown_ms=900)
+    bus.flush()
+    assert hud.cooldown_fraction("lmb") == pytest.approx(1.0)
+    assert hud.cooldown_fraction("rmb") == pytest.approx(1.0)
+    cooling = _hud_surface(hud)
+    for key in ("slot_lmb", "slot_rmb"):
+        r = pygame.Rect(HUD[key]["rect"])
+        assert (pygame.image.tobytes(cooling.subsurface(r), "RGB")
+                != pygame.image.tobytes(ready.subsurface(r), "RGB"))
+    hud.update(0.419)
+    assert hud.cooldown_fraction("lmb") > 0
+    hud.update(0.002)
+    assert hud.cooldown_fraction("lmb") == 0.0
+    assert hud.cooldown_fraction("rmb") > 0
+    r = pygame.Rect(HUD["slot_lmb"]["rect"])
+    assert (pygame.image.tobytes(_hud_surface(hud).subsurface(r), "RGB")
+            == pygame.image.tobytes(ready.subsurface(r), "RGB"))
+
+
+def test_flare_on_dark_draugur_does_10_and_emits_damage_dealt():
+    from solhvorf.entities.enemies import Draugur
+    from tests.test_enemies import make_world
+    world = make_world(player_x=300, lit=False)
+    d = Draugur(world, (100, 100))
+    d.lit = False
+    d.on_flare()
+    assert d.hp == 24 - 10
+    dealt = world.bus.of("damage_dealt")
+    assert len(dealt) == 1 and dealt[0]["amount"] == 10
+    assert dealt[0]["source"] is world.player
+
+
+def test_smoke_bot_600_steps_with_enemies(run_game):
+    from solhvorf.smoke import SmokeBot
+    run = run_game.stack.top
+    ids = ["draugur", "draugur", "tilberi", "utilegumadur"]
+    for i, pos in enumerate(_free_spots(run, 6)):
+        run.spawn_enemy(ids[i % len(ids)], pos)
+    bot = SmokeBot(WORLD["fallback_seed"])
+    for i in range(600):
+        run_game.step_frame(FIXED_DT, bot.events(i))
+        if run_game.stack.top is not run:
+            break
+    run_game.stack.top.draw(run_game.screen, 0.5)
+
+
+# ── M4-4: bardagaherbergi, innsigli, Skuggabaldur, Game over, seed og debug ──
+import random  # noqa: E402
+
+from solhvorf.config import ENEMIES, LAMP, TIMING, WAVES  # noqa: E402
+
+MS_PER_STEP = FIXED_DT * 1000
+LOCK_STEPS = round(TIMING["door_lock_ms"] / MS_PER_STEP)        # 9
+TELEGRAPH_STEPS = round(WAVES["telegraph_ms"] / MS_PER_STEP)    # 48
+
+
+def _steps(game, n):
+    for _ in range(n):
+        game.step_frame(FIXED_DT, [])
+
+
+def _room_gates(run, room):
+    return run.room_gates[room.index]
+
+
+def _open_tile_near_center(run, room):
+    floor = run.floor
+    cx, cy = room.center_px()
+    tiles = [(tx, ty) for tx, ty in room.interior_tiles() if not floor.is_wall(tx, ty)]
+    tx, ty = min(tiles, key=lambda t: ((t[0] + 0.5) * TILE - cx) ** 2
+                 + ((t[1] + 0.5) * TILE - cy) ** 2)
+    return Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE)
+
+
+def _place(run, pos):
+    run.player.pos = Vector2(pos)
+    run.player.prev_pos = Vector2(pos)
+
+
+def _enter(run, room):
+    _place(run, _open_tile_near_center(run, room))
+    run.player.iframes_ms = 1e9          # Sunna meiðist ekki í prófunum
+
+
+def _living(run):
+    return [e for e in run.director.enemies if e.alive and not e.dead]
+
+
+def _clear_room(game, run, room, max_steps=4000):
+    """Gengið inn í herbergið og hver óvinur drepinn um leið og hann birtist."""
+    _enter(run, room)
+    for _ in range(max_steps):
+        game.step_frame(FIXED_DT, [])
+        for e in _living(run):
+            e.take_damage(10000)
+        if room.state == "cleared":
+            return
+    raise AssertionError("herbergið hreinsaðist ekki")
+
+
+def _record(game, *names):
+    log = []
+    for name in names:
+        game.events.subscribe(name, lambda _n=name, **d: log.append((_n, d)))
+    return log
+
+
+def test_boss_gate_closed_and_combat_doors_open_after_load(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    assert run.boss_gates and all(g.closed and g.kind == "gate" for g in run.boss_gates)
+    for room in floor.rooms:
+        if room.type in ("combat", "elite"):
+            gates = _room_gates(run, room)
+            assert len(gates) == len(room.doors)
+            assert all(not g.closed for g in gates)
+    assert floor.blocked == {t for g in run.boss_gates for t in g.tiles}
+
+
+def test_combat_room_locks_after_150_ms_and_spawns_after_800(run_game):
+    run = run_game.stack.top
+    log = _record(run_game, "doors_locked", "room_entered")
+    room = run.floor.rooms_of_type("combat")[0]
+    gates = _room_gates(run, room)
+    _enter(run, room)
+    _steps(run_game, LOCK_STEPS - 1)
+    assert not any(g.closed for g in gates)            # 133 ms: ekki enn
+    assert not any(n == "doors_locked" for n, _ in log)
+    _steps(run_game, 1)
+    assert all(g.closed for g in gates)                # 150 ms
+    _steps(run_game, 1)
+    assert ("doors_locked", {"index": room.index}) in log
+    assert ("room_entered", {"room_type": "combat", "index": room.index}) in log
+    d = run.director
+    assert d.active and d.room is room and d.pending
+    assert run.enemies == []
+    _steps(run_game, TELEGRAPH_STEPS - 2)
+    assert not d.enemies                               # viðvörunin stendur enn
+    _steps(run_game, 1)
+    assert d.enemies and all(e in run.enemies for e in d.enemies)
+    assert sum(e.threat for e in d.enemies if not e.elite) <= d.budget
+    run.draw(run_game.screen, 0.5)                     # viðvörunarhringir og óvinir
+    _steps(run_game, 30)
+    assert all(g.closed for g in gates)                # meðan þeir lifa
+
+
+def test_killing_all_opens_doors_breaks_seal_and_banner(run_game):
+    run = run_game.stack.top
+    log = _record(run_game, "room_cleared")
+    room = run.floor.rooms_of_type("combat")[0]
+    gates = _room_gates(run, room)
+    _clear_room(run_game, run, room)
+    assert not any(g.closed for g in gates)
+    assert room.state == "cleared"
+    assert run.ctx.seals == 1 and run.ctx.rooms_cleared == 1
+    _steps(run_game, 1)
+    assert log == [("room_cleared", {"index": room.index, "seals": 1})]
+    assert run.hud.banner_text == "Innsigli brotið."
+    assert run.hud.seals_text() == "Innsigli 1 / 4"
+    run.draw(run_game.screen, 0.5)
+
+
+def test_hud_shows_seals_zero_at_start(run_game):
+    run = run_game.stack.top
+    _steps(run_game, 1)
+    assert run.hud.seals_text() == "Innsigli 0 / 4"
+
+
+def test_budget_follows_walking_order_not_index(run_game):
+    run = run_game.stack.top
+    rooms = sorted(run.floor.rooms_of_type("combat"), key=lambda r: -r.index)
+    budgets = []
+    for room in rooms:
+        _enter(run, room)
+        _steps(run_game, LOCK_STEPS + 1)
+        budgets.append(run.director.budget)
+        _clear_room(run_game, run, room)
+    assert budgets == WAVES["budgets"][1] == [6, 7, 8, 9]
+
+
+def test_four_seals_open_gate_not_three(run_game):
+    run = run_game.stack.top
+    rooms = run.floor.rooms_of_type("combat")
+    for room in rooms[:3]:
+        _clear_room(run_game, run, room)
+    assert all(g.closed for g in run.boss_gates)
+    _steps(run_game, 1)
+    assert run.hud.seals_text() == "Innsigli 3 / 4"
+    _clear_room(run_game, run, rooms[3])
+    assert not any(g.closed for g in run.boss_gates)
+    assert run.hud.banner_text == "Hliðið er opið."
+    _steps(run_game, 1)
+    assert run.ctx.seals == 4
+    assert run.hud.seals_text() is None                # innsiglalínan hverfur
+    run.draw(run_game.screen, 0.5)
+
+
+def test_elite_room_spawns_mori_and_breaks_no_seal(run_game):
+    run = run_game.stack.top
+    room = run.floor.rooms_of_type("elite")[0]
+    _enter(run, room)
+    _steps(run_game, LOCK_STEPS + 1 + TELEGRAPH_STEPS)
+    d = run.director
+    elites = [e for e in d.enemies if e.elite]
+    assert len(elites) == 1
+    mori = elites[0]
+    assert mori.enemy_id == "draugur" and mori.max_hp == 53
+    others = [e for e in d.enemies if not e.elite]
+    assert sum(e.threat for e in others) <= 4 and d.budget == 4
+    n0 = len(run.pickups)
+    mori.take_damage(10000)
+    _steps(run_game, 1)
+    drops = run.pickups[n0:]
+    assert any(p.kind == "heart" and p.amount == 2 for p in drops)
+    assert any(p.kind == "silver" and p.amount == 15 for p in drops)
+    banner = run.hud.banner_text
+    _clear_room(run_game, run, room)
+    assert room.state == "cleared"
+    assert run.ctx.seals == 0 and run.ctx.rooms_cleared == 1
+    assert run.hud.banner_text == banner               # enginn borði
+    assert run.ctx.fights_started == 0
+
+
+def test_cleared_room_does_not_restart(run_game):
+    run = run_game.stack.top
+    room = run.floor.rooms_of_type("combat")[0]
+    _clear_room(run_game, run, room)
+    _place(run, run.floor.start_room.center_px())
+    _steps(run_game, 5)
+    _enter(run, room)
+    _steps(run_game, LOCK_STEPS + TELEGRAPH_STEPS + 10)
+    assert not run.director.active
+    assert not any(g.closed for g in _room_gates(run, room))
+    assert run.ctx.fights_started == 1
+
+
+def test_reward_about_30_percent(run_game):
+    run = run_game.stack.top
+    room = run.floor.rooms_of_type("combat")[0]
+    hits = 0
+    kinds = set()
+    for seed in range(200):
+        run.rng = random.Random(seed)
+        p = run.roll_reward(room, 7)
+        if p is not None:
+            hits += 1
+            kinds.add(p.kind)
+            assert p.pos == Vector2(room.center_px())
+            assert p.amount == {"oil": LAMP["drop_oil"], "heart": 2, "silver": 7}[p.kind]
+    assert abs(hits / 200 - WAVES["reward_chance"]) <= 0.10
+    assert kinds == {"oil", "heart", "silver"}
+
+
+def _shadows(run):
+    return [e for e in run.enemies if e.enemy_id == "skuggabaldur"]
+
+
+def _center_room(run):
+    fc = Vector2(run.floor.w * TILE / 2, run.floor.h * TILE / 2)
+    return min(run.floor.rooms, key=lambda r: (Vector2(r.center_px()) - fc).length())
+
+
+def test_shadow_appears_after_8000_ms_160_px_away(run_game):
+    run = run_game.stack.top
+    _place(run, _open_tile_near_center(run, _center_room(run)))
+    run.player.iframes_ms = 1e9
+    lantern = run.player.lantern
+    lantern.spend(lantern.oil)
+    assert lantern.oil == 0
+    steps_7900 = round(7900 / MS_PER_STEP)
+    _steps(run_game, steps_7900 + 1)                   # +1: atburðurinn afhentur
+    assert _shadows(run) == []
+    for _ in range(10):
+        _steps(run_game, 1)
+        if _shadows(run):
+            break
+    (s,) = _shadows(run)
+    assert abs((s.pos - run.player.pos).length() - ENEMIES["skuggabaldur"]["spawn_dist"]) <= 1
+    _steps(run_game, 900)
+    assert len(_shadows(run)) == 1                     # aldrei fleiri en einn
+    lantern.gain(10)
+    _steps(run_game, 1)
+    assert _shadows(run) == [] and not s.alive         # hverfur í sama skrefi
+
+
+def test_shadow_not_if_oil_within_8_s(run_game):
+    run = run_game.stack.top
+    run.player.iframes_ms = 1e9
+    lantern = run.player.lantern
+    lantern.spend(lantern.oil)
+    _steps(run_game, 300)
+    lantern.gain(20)
+    _steps(run_game, 400)
+    assert _shadows(run) == []
+
+
+def _other_room(run):
+    for room in run.floor.rooms:
+        if room is not run.floor.start_room and room.type not in ("combat", "elite"):
+            return room
+    raise AssertionError("ekkert annað herbergi")
+
+
+def test_enemies_sleep_outside_sunna_room(run_game):
+    run = run_game.stack.top
+    run.player.iframes_ms = 1e9
+    far_room = _other_room(run)
+    far = run.spawn_enemy("draugur", _open_tile_near_center(run, far_room))
+    near = run.spawn_enemy("draugur", _free_spots(run, 1, min_d=40, max_d=60)[0])
+    _steps(run_game, 1)
+    assert run.floor.room_at(far.pos) is far_room
+    assert run.floor.room_at(near.pos) is run.floor.start_room
+    far.fsm.set_state("chase")
+    near.fsm.set_state("chase")
+    p_far, p_near = Vector2(far.pos), Vector2(near.pos)
+    _steps(run_game, 30)
+    assert far.pos == p_far
+    assert near.pos != p_near
+
+
+def test_death_game_over_after_1500_ms_with_summary(run_game):
+    from solhvorf.states.game_over import GameOverState
+    from solhvorf.states.run import RunState
+    run = run_game.stack.top
+    log = _record(run_game, "run_ended")
+    killer = run.spawn_enemy("draugur", _free_spots(run, 1, min_d=40, max_d=60)[0])
+    _steps(run_game, 1)
+    run.ctx.kills = 7
+    run.ctx.damage_dealt = 250
+    run.ctx.silver = 131
+    run.player.iframes_ms = 0
+    run.player.take_damage(1000, killer)
+    assert run.player.dead
+    _steps(run_game, 1)
+    time_at_death = run.ctx.time_s
+    steps = round(TIMING["game_over_fade_ms"] / MS_PER_STEP)     # 90
+    _steps(run_game, steps - 1)
+    assert isinstance(run_game.stack.top, RunState)              # 1483 ms: ekki enn
+    _steps(run_game, 1)
+    over = run_game.stack.top
+    assert isinstance(over, GameOverState)
+    s = over.summary
+    assert s["result"] == "death"
+    assert s["time_s"] == pytest.approx(time_at_death)
+    assert s["kills"] == 7 and s["damage_dealt"] == 250 and s["silver"] == 131
+    assert s["biome_index"] == 1 and s["biome"] == "hraun"
+    assert s["seed"] == WORLD["fallback_seed"] and s["killed_by"] == "draugur"
+    assert s["weapon"] == "atgeir" and s["runes"] == [] and s["rooms_cleared"] == 0
+    _steps(run_game, 5)
+    ended = [d for n, d in log if n == "run_ended"]
+    assert len(ended) == 1
+    assert ended[0]["result"] == "death" and ended[0]["silver"] == 131
+    assert ended[0]["biome"] == "hraun"
+    assert ended[0]["time_s"] == pytest.approx(time_at_death)
+
+
+def test_death_fade_grows_to_black(run_game):
+    run = run_game.stack.top
+    run.player.take_damage(1000, "lava")
+    _steps(run_game, 1)
+    assert run.fx.fade_out_alpha() == 0
+    _steps(run_game, 45)
+    assert 100 < run.fx.fade_out_alpha() < 160
+    _steps(run_game, 44)
+    assert run.fx.fade_out_alpha() < 255                # 1483 ms
+    _steps(run_game, 1)
+    assert run.fx.fade_out_alpha() == 255               # 1500 ms: alsvart og Game over
+
+
+def _summary(**kw):
+    s = {"result": "death", "biome_index": 1, "biome": "hraun", "time_s": 125.0,
+         "kills": 12, "damage_dealt": 340, "rooms_cleared": 2, "runes": [], "silver": 131,
+         "seed": 42, "weapon": "atgeir", "killed_by": "draugur"}
+    s.update(kw)
+    return s
+
+
+@pytest.fixture
+def over_game(game):
+    from solhvorf.states.game_over import GameOverState
+    game.stack.switch(GameOverState(game), summary=_summary())
+    return game
+
+
+def test_game_over_texts_and_draw(over_game):
+    over = over_game.stack.top
+    assert over.title_text() == "LJÓSIÐ SLOKKNAÐI"
+    assert over.cause_text() == "Í Hraunhellum · Draugur"
+    assert over.silver_text() == "+131 silfur lagt inn"
+    rows = dict(over.stat_rows())
+    assert rows == {"Tími": "02:05", "Hæð": "1. hæð · Hraunhellar", "Kills": "12",
+                    "Damage": "340", "Rúnir": "0"}
+    over_game.step_frame(FIXED_DT, [])
+    over.draw(over_game.screen, 0.5)
+    assert tuple(over_game.screen.get_at((5, 5)))[:3] == _rgb("#0B0C12")
+
+
+def test_game_over_unknown_killer_shows_only_biome(game):
+    from solhvorf.states.game_over import GameOverState
+    over = GameOverState(game)
+    game.stack.switch(over, summary=_summary(killed_by=None, biome="is"))
+    assert over.cause_text() == "Í Íshellum"
+
+
+def test_game_over_enter_starts_new_run(over_game):
+    from solhvorf.states.run import RunState
+    tap(over_game, KEYS["confirm"][0])
+    top = over_game.stack.top
+    assert isinstance(top, RunState) and len(over_game.stack) == 1
+    assert 1 <= top.seed <= 2 ** 31 - 1
+
+
+def test_game_over_d_and_enter_goes_to_menu(over_game):
+    from solhvorf.states.main_menu import MainMenuState
+    tap(over_game, KEYS["move_right"][0])
+    tap(over_game, KEYS["confirm"][0])
+    assert isinstance(over_game.stack.top, MainMenuState)
+
+
+def test_new_seed_and_fallback_and_start_events(game):
+    from solhvorf.states.run import RunState
+    a, b = game.new_seed(), game.new_seed()
+    assert a != b
+    assert all(1 <= x <= 2 ** 31 - 1 for x in (a, b))
+    log = _record(game, "run_started", "floor_entered")
+    run = RunState(game)
+    game.stack.switch(run)
+    assert run.seed == WORLD["fallback_seed"]
+    game.step_frame(FIXED_DT, [])
+    assert ("run_started", {"weapon": "atgeir", "seed": WORLD["fallback_seed"]}) in log
+    assert ("floor_entered", {"biome": "hraun"}) in log
+
+
+def test_debug_f8_spawns_150_and_f5_skips_room(run_game, monkeypatch):
+    from solhvorf import config
+    run = run_game.stack.top
+    run.player.iframes_ms = 1e9
+    start = run.floor.start_room
+    monkeypatch.setattr(config, "DEBUG", False)
+    tap(run_game, "f8")
+    tap(run_game, "f5")
+    assert run.enemies == [] and run.floor.room_at(run.player.pos) is start
+    monkeypatch.setattr(config, "DEBUG", True)
+    tap(run_game, "f8")
+    assert sum(e.enemy_id == "draugur" for e in run.enemies) == 150
+    assert all(run.floor.room_at(e.pos) is start for e in run.enemies)
+    for _ in range(60):
+        run_game.step_frame(FIXED_DT, [])
+    run.draw(run_game.screen, 0.5)
+    rooms = sorted(run.floor.rooms, key=lambda r: r.index)
+    expected = rooms[(rooms.index(start) + 1) % len(rooms)]
+    tap(run_game, "f5")
+    assert run.floor.room_at(run.player.pos) is expected
+
+
+def test_smoke_1500_steps_returns_zero():
+    from solhvorf.game import Game
+    assert Game(headless=True).run(smoke_steps=1500) == 0

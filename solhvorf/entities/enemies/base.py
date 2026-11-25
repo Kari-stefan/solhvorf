@@ -1,0 +1,361 @@
+"""Enemy: grunnklasi óvina (kafli 11 og 20).
+
+Hver tegund er undirklasi sem notar sömu StateMachine (mynd 9) og yfirskrifar
+þær stöður sem hún þarf. Óvinur talar aðeins við einn hlut, `world` (RunState
+í leiknum), sem hefur floor, player, flow, lightmap, visible, bus, rng,
+collision, spawn_projectile(**kwargs) og spawn_pickup(kind, pos, amount).
+
+Sameiginlegar stöður: idle, chase, windup, attack, recover og stunned.
+Utan ljóss eru óvinir 25% hraðari og aðeins augun eru teiknuð (emissive).
+"""
+
+import pygame
+from pygame.math import Vector2
+
+from ...combat.collision import has_los as _has_los
+from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, TILE, TIMING, WORLD
+from ...core.fsm import StateMachine
+from ..actor import Actor
+from ..entity import Entity
+
+HEART_HP = 2                # hjarta sem Elite sleppir: 2 líf (kafli 8: „hvert hjarta er 2 líf“)
+OUTLINE_BLINK_OFFSETS = ((1, 0), (-1, 0), (0, 1), (0, -1))   # hvít útlína í Windup
+_MOVE_EPS = 1e-9
+_TIMER_EPS_MS = 1e-6         # 12 × (1000 / 60) má ná 200 þótt summan verði 199.999…
+
+
+_body_cache = {}
+
+
+def body_only(assets, name, flip=False, white=False, elite=False):
+    """Sprite án útlínu (útlínupixlar gegnsæir); í cache. Notað í hvítu Windup-útlínunni."""
+    key = (name, bool(flip), bool(white), bool(elite))
+    img = _body_cache.get(key)
+    if img is not None:
+        return img
+    img = assets.sprite(name, flip=flip, white=white, elite=elite).copy()
+    sil = assets.sprite(name, flip=flip, white=True, elite=elite)
+    w, h = img.get_size()
+    for y in range(h):
+        for x in range(w):
+            c = sil.get_at((x, y))
+            if c.a == 0 or (c.r, c.g, c.b) != (255, 255, 255):
+                img.set_at((x, y), (0, 0, 0, 0))
+    _body_cache[key] = img
+    return img
+
+
+def enemy_hp(cfg, biome_index=None, elite=False):
+    """round(hp × BIOME_HP_STEP ** max(0, biome − eigið biome)); Elite × ELITE["hp_mult"]."""
+    base = cfg.get("hp")
+    if base is None:
+        return 1
+    own = cfg.get("biome")
+    hp = float(base)
+    if own is not None and biome_index is not None:
+        hp *= BIOME_HP_STEP ** max(0, int(biome_index) - int(own))
+    hp = round(hp)
+    if elite:
+        hp = round(hp * ELITE["hp_mult"])
+    return max(1, int(hp))
+
+
+def target_pos(target):
+    """Vector2 úr Vector2/tuple eða hlut með `pos`."""
+    pos = getattr(target, "pos", None)
+    return Vector2(pos) if pos is not None else Vector2(target)
+
+
+class Enemy(Actor):
+    enemy_id = None
+    chase_state = "chase"           # staðan sem idle, recover og stunned fara í
+
+    def __init__(self, world, pos, biome_index=None, elite=False):
+        cfg = ENEMIES[self.enemy_id]
+        self.world = world
+        self.cfg = cfg
+        self.elite = bool(elite)
+        radius = float(cfg["radius"])
+        if self.elite:
+            radius *= ELITE["size_mult"]
+        super().__init__(pos, radius=radius, sprite=self.enemy_id,
+                         max_hp=enemy_hp(cfg, biome_index, self.elite),
+                         floor=getattr(world, "floor", None), bus=getattr(world, "bus", None))
+        self.source_id = self.enemy_id
+        self.threat = int(cfg.get("threat", 0) or 0)
+        self.lit = True
+        self.has_loot = False
+        self.vulnerable_mult = 1.0
+        self.death_ms = 0.0
+        self.attack = None              # Attack sem óvinurinn bjó til (telegraph)
+        self.fsm = StateMachine(owner=self, initial="idle")
+
+    # ── Eiginleikar ───────────────────────────────
+    @property
+    def dark_mult(self):
+        return 1.0 if self.lit else LAMP["dark_speed_mult"]
+
+    @property
+    def speed(self):
+        return self.cfg["speed"] * self.dark_mult
+
+    @property
+    def dark_halved(self):
+        return False
+
+    @property
+    def player(self):
+        return getattr(self.world, "player", None)
+
+    def player_alive(self):
+        p = self.player
+        return p is not None and not getattr(p, "dead", False)
+
+    def dist_to(self, target):
+        return (target_pos(target) - self.pos).length()
+
+    # ── Sjónlína og hreyfing ──────────────────────
+    def _is_wall(self, tx, ty):
+        floor = self.world.floor
+        return floor is not None and floor.is_wall(tx, ty)
+
+    def has_los(self, target):
+        return _has_los(self._is_wall, self.pos, target_pos(target))
+
+    def sees_player(self):
+        if not self.player_alive():
+            return False
+        p = self.player
+        return (self.dist_to(p) <= WORLD["fov_tiles"] * TILE) and self.has_los(p)
+
+    def move_toward(self, goal, dt, speed):
+        """Færir í átt að goal um mest speed × dt (fer ekki fram hjá)."""
+        d = Vector2(goal) - self.pos
+        dist = d.length()
+        if dist <= _MOVE_EPS:
+            return
+        step = speed * dt
+        self._move_by(d * min(1.0, step / dist))
+
+    def move_dir(self, direction, dt, speed):
+        d = Vector2(direction)
+        if d.length_squared() <= _MOVE_EPS:
+            return
+        self._move_by(d.normalize() * (speed * dt))
+
+    def steer_to(self, target, dt, speed=None):
+        """Bein lína ef sjónlína er til; annars miðja næsta tile úr FlowField."""
+        speed = self.speed if speed is None else speed
+        tpos = target_pos(target)
+        goal = tpos
+        if not self.has_los(tpos):
+            floor = self.world.floor
+            flow = getattr(self.world, "flow", None)
+            if floor is not None and flow is not None:
+                tx, ty = floor.tile_at(self.pos)
+                nx, ny = flow.next_step(tx, ty)
+                if (nx, ny) != (tx, ty):
+                    goal = Vector2((nx + 0.5) * TILE, (ny + 0.5) * TILE)
+        self.move_toward(goal, dt, speed)
+
+    def away_from_player(self):
+        p = self.player
+        if p is None:
+            return Vector2(0, 0)
+        d = self.pos - p.pos
+        if d.length_squared() <= _MOVE_EPS:
+            return Vector2(-self.facing, 0)
+        return d
+
+    # ── Árásir ────────────────────────────────────
+    def add_attack(self, attack):
+        self.attack = attack
+        collision = getattr(self.world, "collision", None)
+        if collision is not None:
+            collision.add_attack(attack)
+        return attack
+
+    def cancel_attack(self):
+        """Árás í aðdraganda (telegraph) fellur niður."""
+        a = self.attack
+        self.attack = None
+        if a is None or a.phase != "telegraph":
+            return
+        collision = getattr(self.world, "collision", None)
+        if collision is not None and a in collision.attacks:
+            collision.attacks.remove(a)
+
+    # ── Viðbrögð ──────────────────────────────────
+    def on_flare(self):
+        if self.dead:
+            return
+        self.stun(FLARE["stun_ms"])
+
+    def on_hurt(self, amount, source):
+        if self.fsm.state == "idle":
+            self.fsm.set_state(self.chase_state)
+
+    def resume_state(self):
+        """Staðan sem farið er í eftir vönkun."""
+        return self.chase_state
+
+    def die(self, source=None):
+        if self.dead:
+            return
+        super().die(source)
+        self.cancel_attack()
+        self.death_ms = 0.0
+        self._emit("enemy_killed", enemy_id=self.enemy_id, elite=self.elite, lit=self.lit,
+                   had_loot=self.has_loot, pos=Vector2(self.pos))
+        self.drop_loot()
+
+    def drop_loot(self):
+        world = self.world
+        rng = getattr(world, "rng", None)
+        spawn = getattr(world, "spawn_pickup", None)
+        if rng is None or spawn is None:
+            return
+        pos = Vector2(self.pos)
+        silver = self.cfg.get("silver")
+        if silver:
+            spawn("silver", pos, rng.randint(*silver))
+        if rng.random() < LAMP["drop_chance"]:
+            spawn("oil", pos, LAMP["drop_oil"])
+        if self.elite:
+            spawn("silver", pos, ELITE["silver"])
+            if ELITE["heart_drop"]:
+                spawn("heart", pos, HEART_HP)
+
+    # ── Sameiginlegar stöður (mynd 9) ─────────────
+    def state_idle(self, dt):
+        if self.sees_player():
+            self.fsm.set_state(self.chase_state)
+
+    def state_chase(self, dt):
+        if self.player is not None:
+            self.steer_to(self.player, dt)
+
+    def state_windup(self, dt):
+        if self.fsm.elapsed(self.cfg["windup_ms"]):
+            self.fsm.set_state("attack")
+
+    def state_attack(self, dt):
+        self.fsm.set_state("recover")
+
+    def state_recover(self, dt):
+        if self.fsm.elapsed(self.cfg.get("recover_ms", 0)):
+            self.fsm.set_state(self.chase_state)
+
+    def enter_stunned(self):
+        self.cancel_attack()
+
+    def state_stunned(self, dt):
+        if not self.stunned:
+            self.fsm.set_state(self.resume_state())
+
+    # ── Uppfærsla (Template Method) ───────────────
+    def update(self, dt):
+        Actor.update(self, dt)
+        lightmap = getattr(self.world, "lightmap", None)
+        self.lit = lightmap.is_lit(self.pos) if lightmap is not None else True
+        if self.dead:
+            self.death_ms += dt * 1000.0
+            if self.death_ms >= TIMING["death_fade_ms"] - _TIMER_EPS_MS:
+                self.alive = False
+            return
+        if self.stunned and self.fsm.state != "stunned":
+            self.fsm.set_state("stunned")
+        self.fsm.update(dt)
+        self._update_facing()
+
+    def _update_facing(self):
+        moved = self.pos - self.prev_pos
+        self.moving = moved.length_squared() > 1e-12
+        if self.moving:
+            if moved.x > 0:
+                self.facing = 1
+            elif moved.x < 0:
+                self.facing = -1
+            return
+        p = self.player
+        if p is not None:
+            dx = p.pos.x - self.pos.x
+            if dx > 0:
+                self.facing = 1
+            elif dx < 0:
+                self.facing = -1
+
+    # ── Teikning ──────────────────────────────────
+    def seen(self):
+        """True ef Sunna sér tile verunnar (annars sæjust augu í gegnum veggi)."""
+        world = self.world
+        if getattr(world, "see_all", False):
+            return True
+        floor = world.floor
+        if floor is None:
+            return True
+        return floor.tile_at(self.pos) in world.visible
+
+    def show_sprite(self):
+        return self.lit or getattr(self.world, "see_all", False)
+
+    def fade_alpha(self):
+        if not self.dead:
+            return 255
+        t = min(1.0, self.death_ms / TIMING["death_fade_ms"])
+        return max(0, int(round(255 * (1.0 - t))))
+
+    def outline_blink(self):
+        """Í Windup blikkar útlínan hvít TIMING["telegraph_blink_hz"] sinnum á sekúndu."""
+        if self.dead or self.fsm.state != "windup":
+            return False
+        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
+        return int(self.fsm.time_ms // half_period) % 2 == 0
+
+    def sprite_image(self):
+        return Entity.assets.sprite(self.sprite, flip=self.facing == -1,
+                                    white=self.hit_flash_ms > 0, elite=self.elite)
+
+    def _blit(self, surf, img, pos, alpha):
+        if alpha < 255:
+            img = img.copy()
+            img.set_alpha(alpha)
+        surf.blit(img, pos)
+
+    def draw(self, surf, cam, alpha):
+        if not self.sprite or Entity.assets is None:
+            return
+        if not self.seen() or not self.show_sprite():
+            return
+        a = self.fade_alpha()
+        if a <= 0:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        if not self.dead:
+            self.draw_shadow(surf, sx, sy)
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        top += self.bob_offset()
+        if self.outline_blink():
+            # Hvíta útgáfan hliðruð um 1 px í fjórar áttir undir sprite-inu; sprite-ið
+            # er þá teiknað án dökku útlínunnar svo útlínan sjálf verður hvít.
+            flip = self.facing == -1
+            white = Entity.assets.sprite(self.sprite, flip=flip, white=True, elite=self.elite)
+            for ox, oy in OUTLINE_BLINK_OFFSETS:
+                surf.blit(white, (left + ox, top + oy))
+            img = body_only(Entity.assets, self.sprite, flip, self.hit_flash_ms > 0, self.elite)
+        self._blit(surf, img, (left, top), a)
+
+    def draw_emissive(self, surf, cam, alpha):
+        if not self.sprite or Entity.assets is None or not self.seen():
+            return
+        a = self.fade_alpha()
+        if a <= 0:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        eyes = Entity.assets.sprite(self.sprite, flip=self.facing == -1, eyes=True,
+                                    elite=self.elite)
+        left, top = self.sprite_topleft(eyes, sx, sy)
+        self._blit(surf, eyes, (left, top + self.bob_offset()), a)
+        if not self.dead:
+            super().draw_emissive(surf, cam, alpha)

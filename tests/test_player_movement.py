@@ -532,3 +532,185 @@ def test_run_barrel_e_gives_oil(run_game):
     assert barrel not in run.props and barrel not in run.barrels
     assert barrel not in run.entities
     assert run.particles.count > 0
+
+
+# ── M4-1: Sunna tekur damage (Actor), i-frames, knockback og dauði ──
+class _Rec:
+    def __init__(self):
+        self.events = []
+
+    def emit(self, event, **data):
+        self.events.append((event, data))
+
+    def of(self, name):
+        return [d for e, d in self.events if e == name]
+
+
+class _Src:
+    def __init__(self, pos, source_id="draugur"):
+        self.pos = Vector2(pos)
+        self.source_id = source_id
+
+
+def _hurt_player():
+    bus = _Rec()
+    f = make_floor()
+    p = Player(center_of(W // 2, H // 2), f, bus=bus)
+    return p, bus
+
+
+def test_take_damage_hp_iframes_knockback_events():
+    p, bus = _hurt_player()
+    start = Vector2(p.pos)
+    src = _Src(start + Vector2(-20, 0))
+    assert p.take_damage(1, src)
+    assert p.hp == PLAYER["max_hp"] - 1
+    assert p.iframes_ms == PLAYER["iframes_ms"] == 800
+    assert p.invulnerable
+    assert bus.of("player_hit") == [{"amount": 1, "source_id": "draugur"}]
+    assert bus.of("hp_changed") == [{"hp": p.hp, "max_hp": p.max_hp}]
+    # Knockback 14 px beint frá source á um 100 ms (6 skref).
+    step(p, 6)
+    moved = p.pos - start
+    assert moved.length() == pytest.approx(PLAYER["hurt_knockback_px"], abs=1)
+    assert moved.x > 0 and abs(moved.y) < 1e-6
+    step(p, 6)
+    assert (p.pos - start).length() == pytest.approx(PLAYER["hurt_knockback_px"], abs=1)
+    # Annað högg innan i-frames skilar False.
+    assert not p.take_damage(1, src)
+    assert p.hp == PLAYER["max_hp"] - 1
+    assert len(bus.of("player_hit")) == 1
+
+
+def test_iframes_last_800_ms_after_hit():
+    p, _ = _hurt_player()
+    assert p.take_damage(1, "lava")
+    step(p, 47)                         # 783 ms
+    assert not p.take_damage(1, "lava")
+    step(p, 1)                          # 800 ms
+    assert p.take_damage(1, "lava")
+    assert p.hp == PLAYER["max_hp"] - 2
+
+
+def test_string_source_id_and_no_knockback():
+    p, bus = _hurt_player()
+    start = Vector2(p.pos)
+    assert p.take_damage(1, "lava")
+    step(p, 10)
+    assert p.pos == start
+    assert bus.of("player_hit")[0]["source_id"] == "lava"
+
+
+def test_no_damage_in_dash_iframes():
+    p, bus = _hurt_player()
+    p.move_input = Vector2(1, 0)
+    assert p.dash()
+    step(p, 2)
+    assert not p.take_damage(1, _Src(p.pos + Vector2(-10, 0)))
+    assert p.hp == PLAYER["max_hp"]
+    assert bus.of("player_hit") == []
+
+
+def test_hurt_blinks_but_dash_iframes_do_not():
+    p, _ = _hurt_player()
+    p.move_input = Vector2(1, 0)
+    p.dash()
+    seen = set()
+    for _ in range(10):
+        step(p)
+        seen.add(p.hurt_blink_hidden)
+    assert seen == {False}
+    for _ in range(60):
+        step(p)
+    p.move_input = Vector2(0, 0)
+    assert p.take_damage(1, "lava")
+    seen = set()
+    for _ in range(40):
+        step(p)
+        seen.add(p.hurt_blink_hidden)
+    assert seen == {True, False}
+    step(p, 60)
+    assert not p.hurt_blink_hidden
+
+
+def test_death_sends_player_died_once_and_stands_still():
+    p, bus = _hurt_player()
+    p.hp = 1
+    assert p.take_damage(2, _Src(p.pos + Vector2(0, -10), "tilberi"))
+    assert p.hp == 0
+    assert p.dead and p.state == "dead"
+    assert bus.of("player_died") == [{"source_id": "tilberi"}]
+    p.iframes_ms = 0.0
+    assert not p.take_damage(1, "lava")
+    assert len(bus.of("player_died")) == 1
+    pos = Vector2(p.pos)
+    p.move_input = Vector2(1, 1)
+    assert not p.dash()
+    assert not p.flare()
+    step(p, 30)
+    assert p.pos == pos
+    assert not p.moving
+
+
+def test_hp_never_below_zero():
+    p, _ = _hurt_player()
+    assert p.take_damage(99, "lava")
+    assert p.hp == 0
+
+
+def test_knockback_stops_at_wall():
+    bus = _Rec()
+    f = make_floor()
+    # Sunna rétt við vinstri vegginn (x = 16); högg frá hægri ýtir henni að honum.
+    p = Player(Vector2(TILE + PLAYER["radius"] + 3, center_of(2, 5).y), f, bus=bus)
+    assert p.take_damage(1, _Src(p.pos + Vector2(10, 0)))
+    step(p, 12)
+    assert p.pos.x == pytest.approx(TILE + PLAYER["radius"], abs=0.01)
+    assert not circle_hits_wall(f.is_wall, p.pos.x, p.pos.y, p.radius)
+
+
+def test_run_player_hit_flash_trauma_particles(run_game):
+    from solhvorf.config import FEEL
+    from solhvorf.strings import FEEL_KEYS
+    run = run_game.stack.top
+    player = run.player
+    before = run.particles.count
+    trauma0 = run.camera.trauma
+    assert player.take_damage(1, "lava")
+    run_game.step_frame(FIXED_DT, [])
+    assert run.fx.flash_alpha() > 0
+    assert run.particles.count > before
+    assert run.camera.trauma > trauma0
+    assert FEEL[FEEL_KEYS["player_hurt"]]["particles"] == "hurt"
+
+
+def test_run_dead_player_does_not_crash(run_game):
+    run = run_game.stack.top
+    run.player.hp = 1
+    assert run.player.take_damage(1, "lava")
+    pos = Vector2(run.player.pos)
+    for _ in range(30):
+        run_game.step_frame(FIXED_DT, [pygame.event.Event(
+            pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0)])
+    assert run.player.dead
+    assert run.player.pos == pos
+
+
+def test_run_spawn_projectile_and_release(run_game):
+    from solhvorf.config import POOLS
+    run = run_game.stack.top
+    player = run.player
+    shots = [run.spawn_projectile(pos=player.pos + Vector2(30, 0), velocity=(0, 0),
+                                  damage=1, owner="enemy", radius=2, max_range=100)
+             for _ in range(POOLS["projectiles"])]
+    assert all(s is not None for s in shots)
+    assert run.projectiles.created == 256
+    extra = run.spawn_projectile(pos=player.pos, velocity=(100, 0), damage=1,
+                                 owner="player", radius=2, max_range=50)
+    assert extra is shots[0]                    # elsta skot óvinar endurnýtt
+    assert extra.owner == "player"
+    assert run.projectiles.created == 256
+    for s in run.projectiles.active:
+        s.alive = False
+    run_game.step_frame(FIXED_DT, [])
+    assert run.projectiles.active == []

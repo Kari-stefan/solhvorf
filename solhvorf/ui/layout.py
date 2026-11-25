@@ -38,13 +38,26 @@ PAUSE = {
     "run_info": {"pos": (640, 548), "size": 16, "align": "center"},
 }
 
+# ── Skjár: Game over og sigur (GameOverState / VictoryState) ──
+GAME_OVER = {
+    "title": {"pos": (640, 150), "size": 72, "align": "center"},
+    "cause": {"pos": (640, 214), "size": 22, "align": "center"},
+    "stats": {"rect": (340, 250, 600, 250), "size": 24},
+    "silver": {"pos": (640, 540), "size": 36, "align": "center"},
+    "ach": {"pos": (640, 580), "size": 18, "align": "center"},
+    "btn_hub": {"rect": (400, 620, 220, 52)},
+    "btn_menu": {"rect": (660, 620, 220, 52)},
+}
+GAME_OVER_STATS_PAD = 32    # bil frá hlið spjalds að heiti (vinstri) og gildi (hægri)
+GAME_OVER_STATS_ROWS = 5    # Tími · Hæð · Kills · Damage · Rúnir, jafnt dreift lóðrétt
+
 # ── F3-yfirlag (kafli 27; staðsetning ekki í kafla 14) ──
 DEBUG_OVERLAY = {
     "pos": (8, 8), "size": 18, "align": "left", "line_h": 20,
 }
 
 # ── HUD (kafli 14, HUD-taflan, einingar 1–14) ──────
-# Einingar 10–12 eru ekki teiknaðar enn (M4–M6); aðeins hnitin.
+# Einingar 10 og 12 eru ekki teiknaðar enn (M5–M6); aðeins hnitin.
 HUD = {
     "hearts": {"pos": (24, 14), "size": (42, 48), "max": 5},            # 1
     "oil_bar": {"rect": (32, 66, 244, 22), "text_size": 24},             # 2

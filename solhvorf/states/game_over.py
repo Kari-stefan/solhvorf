@@ -1,0 +1,134 @@
+"""GameOverState: yfirlit eftir dauða (kafli 14, „Skjár: Game over og sigur“; kafli 21).
+
+Ekki overlay. `enter(summary=...)` sendir `run_ended` nákvæmlega einu sinni
+(silfrið lagt inn; MetaProgression og vistun koma í M8). „Í baðstofuna“ byrjar
+nýtt run þar til baðstofan kemur í M8 (ákvörðun #38).
+"""
+
+import pygame
+
+from .. import strings
+from ..config import COLORS, SILVER, UI
+from ..ui import layout
+from ..ui.widgets import (Button, button_list_input, draw_panel, draw_text,
+                          draw_text_spec, focus_first, focused_index, set_focus)
+from .base import GameState
+
+L = layout.GAME_OVER
+SECONDS_PER_MINUTE = 60
+
+
+def format_time(seconds):
+    total = int(seconds)
+    return f"{total // SECONDS_PER_MINUTE:02d}:{total % SECONDS_PER_MINUTE:02d}"
+
+
+def kept_silver(silver):
+    """Silfur sem er lagt inn eftir dauða: int(silver × SILVER["kept_on_death"])."""
+    return int(silver * SILVER["kept_on_death"])
+
+
+class GameOverState(GameState):
+    is_overlay = False
+
+    def __init__(self, game=None):
+        super().__init__(game)
+        self.summary = {}
+        self.buttons = []
+        self._mouse = None
+        self._ended_sent = False
+
+    # ── Líftími ───────────────────────────────────
+    def enter(self, summary=None, **kwargs):
+        self.summary = dict(summary or {})
+        G = strings.GAME_OVER
+        self.buttons = [
+            Button(L["btn_hub"]["rect"], G["btn_hub"], self._to_hub),
+            Button(L["btn_menu"]["rect"], G["btn_menu"], self._to_menu),
+        ]
+        focus_first(self.buttons)
+        self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
+        if not self._ended_sent and self.game is not None:
+            self._ended_sent = True
+            s = self.summary
+            self.game.events.emit("run_ended", result=s.get("result", "death"),
+                                  time_s=s.get("time_s", 0.0),
+                                  silver=kept_silver(s.get("silver", 0)),
+                                  biome=s.get("biome"))
+
+    # ── Textar ────────────────────────────────────
+    def title_text(self):
+        return strings.GAME_OVER["title"]
+
+    def cause_text(self):
+        s = self.summary
+        biome = strings.BIOME_NAMES_DATIVE.get(s.get("biome"), "")
+        killer = strings.ENEMY_NAMES.get(s.get("killed_by"))
+        if killer:
+            return strings.GAME_OVER["cause"].format(biome=biome, killer=killer)
+        return strings.GAME_OVER["cause_biome"].format(biome=biome)
+
+    def silver_text(self):
+        return strings.GAME_OVER["silver"].format(n=kept_silver(self.summary.get("silver", 0)))
+
+    def stat_rows(self):
+        """Fimm línur (heiti, gildi): Tími, Hæð, Kills, Damage, Rúnir."""
+        G = strings.GAME_OVER
+        s = self.summary
+        biome_name = strings.BIOME_NAMES.get(s.get("biome"), "")
+        return [
+            (G["time"], format_time(s.get("time_s", 0.0))),
+            (G["floor"], G["floor_value"].format(n=s.get("biome_index", 1), biome=biome_name)),
+            (G["kills"], str(s.get("kills", 0))),
+            (G["damage"], str(s.get("damage_dealt", 0))),
+            (G["runes"], str(len(s.get("runes", ())))),
+        ]
+
+    # ── Aðgerðir ──────────────────────────────────
+    def _to_hub(self):
+        # Baðstofan kemur í M8: þangað til byrjar nýtt run.
+        from .run import RunState
+        self.game.fade()
+        self.game.stack.switch(RunState(self.game), seed=self.game.new_seed())
+
+    def _to_menu(self):
+        from .main_menu import MainMenuState
+        self.game.fade()
+        self.game.stack.switch(MainMenuState(self.game))
+
+    # ── Inntak og uppfærsla ───────────────────────
+    def handle_input(self, inp):
+        # A/D færa fókus milli hnappanna tveggja (W/S gera það í button_list_input).
+        i = focused_index(self.buttons)
+        if inp.pressed("move_left") and i > 0:
+            set_focus(self.buttons, i - 1)
+        if inp.pressed("move_right") and 0 <= i < len(self.buttons) - 1:
+            set_focus(self.buttons, i + 1)
+        self._mouse = button_list_input(self.buttons, inp, self._mouse)
+
+    def update(self, dt):
+        if self.game is not None:
+            self.game.events.flush()
+
+    # ── Teikning ──────────────────────────────────
+    def draw(self, surf, alpha):
+        surf.fill(pygame.Color(COLORS["bg"]))
+        assets = self.game.assets
+        draw_text_spec(surf, assets, self.title_text(), L["title"], UI["text"])
+        draw_text_spec(surf, assets, self.cause_text(), L["cause"], UI["text_dim"])
+
+        spec = L["stats"]
+        rect = pygame.Rect(spec["rect"])
+        draw_panel(surf, rect)
+        rows = self.stat_rows()
+        row_h = rect.h / layout.GAME_OVER_STATS_ROWS
+        pad = layout.GAME_OVER_STATS_PAD
+        for n, (label, value) in enumerate(rows):
+            y = int(rect.y + row_h * (n + 0.5))
+            draw_text(surf, assets, label, (rect.x + pad, y), spec["size"], UI["text_dim"], "left")
+            draw_text(surf, assets, value, (rect.right - pad, y), spec["size"], UI["text"], "right")
+
+        draw_text_spec(surf, assets, self.silver_text(), L["silver"], COLORS["focus"])
+        # L["ach"]: ný achievements koma í M9.
+        for b in self.buttons:
+            b.draw(surf, assets)

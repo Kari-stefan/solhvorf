@@ -35,6 +35,32 @@ BIOME_NAMES = {
     "hellir": "Grýluhellir",
 }
 
+# Í þágufalli: „Í Hraunhellum“ (Game over, kafli 14)
+BIOME_NAMES_DATIVE = {
+    "hraun": "Hraunhellum",
+    "is": "Íshellum",
+    "hellir": "Grýluhelli",
+}
+
+# ── Heiti óvina, Bossa og annars sem getur drepið (kafli 29) ──
+ENEMY_NAMES = {
+    "draugur": "Draugur",
+    "tilberi": "Tilberi",
+    "utilegumadur": "Útilegumaður",
+    "nykur": "Nykur",
+    "skoffin": "Skoffín",
+    "skotta": "Skotta",
+    "stufur": "Stúfur",
+    "hurdaskellir": "Hurðaskellir",
+    "ketkrokur": "Ketkrókur",
+    "skuggabaldur": "Skuggabaldur",
+    "kertasnikir": "Kertasníkir",
+    "natttroll": "Nátttröllið",
+    "jolakottur": "Jólakötturinn",
+    "gryla": "Grýla",
+    "lava": "Glóandi sprunga",
+}
+
 # ── Borðar í leiknum (kafli 4, „Texti í leiknum“) ──
 BANNERS = {
     "low_oil": "Lýsið er að klárast.",
@@ -55,6 +81,23 @@ HUD = {
     "slot_flare": "Q",
     "slot_dash": "BIL",
     "rmb_cost": "{cost}",
+    "seals": "Innsigli {n} / {total}",
+}
+
+# ── Game over (kafli 14, „Skjár: Game over og sigur“) ──
+GAME_OVER = {
+    "title": "LJÓSIÐ SLOKKNAÐI",
+    "cause": "Í {biome} · {killer}",
+    "cause_biome": "Í {biome}",
+    "time": "Tími",
+    "floor": "Hæð",
+    "floor_value": "{n}. hæð · {biome}",
+    "kills": "Kills",
+    "damage": "Damage",
+    "runes": "Rúnir",
+    "silver": "+{n} silfur lagt inn",
+    "btn_hub": "Í baðstofuna",
+    "btn_menu": "Aðalvalmynd",
 }
 
 # ── [E]-ábendingar (HUD-eining 14) ─────────────────
@@ -98,6 +141,8 @@ DEBUG = {
     "floor": "Hæð: seed {seed} · {attempts} tilraunir",
     "biome": "Biome: {n} · {name}",
     "particles": "Agnir: {n}",
+    "enemies": "Óvinir: {n}",
+    "damage_numbers": "Damage-tölur: {n}",
 }
 
 # ── Skipanalína (main.py) ──────────────────────────

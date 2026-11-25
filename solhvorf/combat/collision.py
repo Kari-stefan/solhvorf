@@ -1,14 +1,18 @@
-"""Veggjaárekstur: hringur á móti tile-AABB (kafli 24).
+"""Árekstrar (kafli 24): hringur á móti tile-AABB, formpróf, DDA, árásir og CollisionSystem.
 
 Færsla fer x-ás fyrst og svo y-ás, svo verur stöðvast við vegg og renna
-meðfram honum. CollisionSystem kemur í M4.
+meðfram honum. Formprófin eru hrein föll (horn í gráðum, 0° til hægri,
+y vex niður) og prófuð án teikningar.
 """
 
 import math
 
+import pygame
 from pygame.math import Vector2
 
-from ..config import TILE
+from ..config import COLORS, TILE, TIMING
+from ..core.spatial import SpatialHash
+from .damage import compute_damage
 
 # Nákvæmni snertingar: helmingunarleit þar til bilið er minna en þetta (px).
 _CONTACT_EPS = 0.001
@@ -84,3 +88,458 @@ def move_circle(is_wall, pos, radius, delta):
             y, h = _move_axis(is_wall, x, y, radius, sy, 1)
             hit_y = hit_y or h
     return Vector2(x, y), hit_x, hit_y
+
+
+# ── Hrein formpróf (kafli 24): horn í gráðum, 0° til hægri, y vex niður ──
+def dist_point_segment(p, a, b):
+    """Fjarlægð punkts p frá strikinu a→b."""
+    px, py = float(p[0]), float(p[1])
+    ax, ay = float(a[0]), float(a[1])
+    bx, by = float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    l2 = dx * dx + dy * dy
+    if l2 <= 0.0:
+        return math.hypot(px - ax, py - ay)
+    t = ((px - ax) * dx + (py - ay) * dy) / l2
+    t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def angle_diff(a_deg, b_deg):
+    """a − b í gráðum, klemmt í [−180, 180)."""
+    return (a_deg - b_deg + 180.0) % 360.0 - 180.0
+
+
+def sector_hit(origin, direction_deg, arc_deg, range_px, target_pos, target_radius=0.0):
+    """hit = d <= range + r and abs(a) <= arc / 2 + degrees(asin(min(1, r / d))); d == 0 hittir."""
+    dx = float(target_pos[0]) - float(origin[0])
+    dy = float(target_pos[1]) - float(origin[1])
+    d = math.hypot(dx, dy)
+    r = float(target_radius)
+    if d == 0.0:
+        return True
+    if d > range_px + r:
+        return False
+    a = angle_diff(math.degrees(math.atan2(dy, dx)), direction_deg)
+    return abs(a) <= arc_deg / 2 + math.degrees(math.asin(min(1.0, r / d)))
+
+
+def circle_hit(center, radius, target_pos, target_radius=0.0):
+    d = math.hypot(float(target_pos[0]) - float(center[0]),
+                   float(target_pos[1]) - float(center[1]))
+    return d <= radius + target_radius
+
+
+def segment_hit(p0, p1, width, target_pos, target_radius=0.0):
+    """Strik með breidd: fjarlægð frá strikinu <= width / 2 + r."""
+    return dist_point_segment(target_pos, p0, p1) <= width / 2 + target_radius
+
+
+def ring_hit(center, radius, thickness, target_pos, target_radius=0.0):
+    """Gjörð: abs(d − radius) <= thickness / 2 + r."""
+    d = math.hypot(float(target_pos[0]) - float(center[0]),
+                   float(target_pos[1]) - float(center[1]))
+    return abs(d - radius) <= thickness / 2 + target_radius
+
+
+def swept_hit(p0, p1, proj_radius, target_pos, target_radius):
+    """Skot sem fer úr p0 í p1 í einu skrefi: strikið á móti hring (kafli 24)."""
+    return dist_point_segment(target_pos, p0, p1) <= proj_radius + target_radius
+
+
+def raycast_wall(is_wall, p0, p1):
+    """DDA-ganga eftir tile-gridinu: fyrsti punktur á p0→p1 inni í vegg-tile (Vector2), eða None."""
+    x0, y0 = float(p0[0]), float(p0[1])
+    x1, y1 = float(p1[0]), float(p1[1])
+    tx, ty = math.floor(x0 / TILE), math.floor(y0 / TILE)
+    if is_wall(tx, ty):
+        return Vector2(x0, y0)
+    dx, dy = x1 - x0, y1 - y0
+    if dx == 0.0 and dy == 0.0:
+        return None
+    inf = math.inf
+    if dx > 0:
+        step_x, t_max_x, t_dx = 1, ((tx + 1) * TILE - x0) / dx, TILE / dx
+    elif dx < 0:
+        step_x, t_max_x, t_dx = -1, (tx * TILE - x0) / dx, -TILE / dx
+    else:
+        step_x, t_max_x, t_dx = 0, inf, inf
+    if dy > 0:
+        step_y, t_max_y, t_dy = 1, ((ty + 1) * TILE - y0) / dy, TILE / dy
+    elif dy < 0:
+        step_y, t_max_y, t_dy = -1, (ty * TILE - y0) / dy, -TILE / dy
+    else:
+        step_y, t_max_y, t_dy = 0, inf, inf
+    while True:
+        if t_max_x < t_max_y:
+            t = t_max_x
+            tx += step_x
+            t_max_x += t_dx
+        else:
+            t = t_max_y
+            ty += step_y
+            t_max_y += t_dy
+        if t > 1.0:
+            return None
+        if is_wall(tx, ty):
+            return Vector2(x0 + dx * t, y0 + dy * t)
+
+
+def has_los(is_wall, p0, p1):
+    return raycast_wall(is_wall, p0, p1) is None
+
+
+# ── Árásarform óvina með telegraph ────────────────
+ATTACK_SHAPES = {
+    "circle": ("center", "radius"),
+    "sector": ("origin", "direction_deg", "arc_deg", "range_px"),
+    "segment": ("p0", "p1", "width"),
+    "ring": ("center", "radius", "thickness"),
+}
+_POINT_PARAMS = ("center", "origin", "p0", "p1")
+SECTOR_DRAW_STEP_DEG = 8        # bogi geirans teiknaður sem marghyrningur með ≤ 8° bilum
+TELEGRAPH_LINE_PX = 1           # útlína formsins meðan á telegraph stendur
+_PHASE_EPS_MS = 1e-6
+
+
+class Attack:
+    """Árásarform óvinar: "telegraph" → "active" → "done" (kafli 11 og 24).
+
+    Færibreytur formsins eru eigindi (t.d. attack.p1) og mega breytast meðan á
+    telegraph stendur. Virka fasinn varir í minnst einn ramma.
+    """
+
+    def __init__(self, shape, damage, telegraph_ms, active_ms, source=None,
+                 source_id=None, **params):
+        if shape not in ATTACK_SHAPES:
+            raise ValueError(shape)
+        missing = [k for k in ATTACK_SHAPES[shape] if k not in params]
+        if missing:
+            raise ValueError(missing)
+        self.shape = shape
+        self.damage = int(damage)
+        self.telegraph_ms = float(telegraph_ms)
+        self.active_ms = float(active_ms)
+        self.source = source
+        self._source_id = source_id
+        for k, v in params.items():
+            setattr(self, k, Vector2(v) if k in _POINT_PARAMS else v)
+        self.phase = "telegraph"
+        self.time_ms = 0.0          # tími í núverandi fasa
+        self.resolved = False
+        self.dodged = False
+
+    @property
+    def source_id(self):
+        if self._source_id is not None:
+            return self._source_id
+        return getattr(self.source, "source_id", None)
+
+    @property
+    def pos(self):
+        """Uppruni formsins; knockback Sunnu er frá honum."""
+        if self.shape == "sector":
+            return self.origin
+        if self.shape == "segment":
+            return self.p0
+        return self.center
+
+    @property
+    def active(self):
+        return self.phase == "active"
+
+    @property
+    def done(self):
+        return self.phase == "done"
+
+    def update(self, dt):
+        if self.phase == "done":
+            return
+        self.time_ms += dt * 1000.0
+        if self.phase == "telegraph":
+            if self.time_ms >= self.telegraph_ms - _PHASE_EPS_MS:
+                self.time_ms = max(0.0, self.time_ms - self.telegraph_ms)
+                self.phase = "active"
+        elif self.time_ms >= self.active_ms - _PHASE_EPS_MS:
+            self.phase = "done"
+
+    def shape_hits(self, target_pos, target_radius=0.0):
+        s = self.shape
+        if s == "circle":
+            return circle_hit(self.center, self.radius, target_pos, target_radius)
+        if s == "sector":
+            return sector_hit(self.origin, self.direction_deg, self.arc_deg,
+                              self.range_px, target_pos, target_radius)
+        if s == "segment":
+            return segment_hit(self.p0, self.p1, self.width, target_pos, target_radius)
+        return ring_hit(self.center, self.radius, self.thickness, target_pos, target_radius)
+
+    def hits(self, target_pos, target_radius):
+        return self.phase == "active" and self.shape_hits(target_pos, target_radius)
+
+    # ── Teikning (emissive-lagið) ─────────────────
+    def telegraph_visible(self):
+        """Útlínan blikkar TIMING["telegraph_blink_hz"] sinnum á sekúndu."""
+        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
+        return int(self.time_ms // half_period) % 2 == 0
+
+    def draw_emissive(self, surf, cam, alpha=None):
+        if self.phase == "done":
+            return
+        if self.phase == "telegraph":
+            if not self.telegraph_visible():
+                return
+            width = TELEGRAPH_LINE_PX
+        else:
+            width = 0                       # fyllt þegar virkt
+        color = pygame.Color(COLORS["danger"])
+        ox, oy = cam[0], cam[1]
+
+        def scr(v):
+            return (round(v[0] - ox), round(v[1] - oy))
+
+        s = self.shape
+        if s == "circle":
+            pygame.draw.circle(surf, color, scr(self.center), max(1, round(self.radius)), width)
+        elif s == "ring":
+            c = scr(self.center)
+            outer = max(1, round(self.radius + self.thickness / 2))
+            inner = max(0, round(self.radius - self.thickness / 2))
+            if width:
+                pygame.draw.circle(surf, color, c, outer, width)
+                if inner > 0:
+                    pygame.draw.circle(surf, color, c, inner, width)
+            else:
+                pygame.draw.circle(surf, color, c, outer, max(1, outer - inner))
+        elif s == "sector":
+            o = Vector2(self.origin)
+            n = max(2, math.ceil(self.arc_deg / SECTOR_DRAW_STEP_DEG) + 1)
+            start = self.direction_deg - self.arc_deg / 2
+            pts = [scr(o)]
+            for i in range(n):
+                a = math.radians(start + self.arc_deg * i / (n - 1))
+                pts.append(scr(o + Vector2(math.cos(a), math.sin(a)) * self.range_px))
+            pygame.draw.polygon(surf, color, pts, width)
+        else:
+            p0, p1 = Vector2(self.p0), Vector2(self.p1)
+            d = p1 - p0
+            if d.length_squared() <= 0:
+                pygame.draw.circle(surf, color, scr(p0), max(1, round(self.width / 2)), width)
+                return
+            n = Vector2(-d.y, d.x).normalize() * (self.width / 2)
+            pts = [scr(p0 + n), scr(p1 + n), scr(p1 - n), scr(p0 - n)]
+            pygame.draw.polygon(surf, color, pts, width)
+
+
+# ── CollisionSystem (kafli 20 og 24) ──────────────
+SEPARATION_SPEED = 60       # óvinir ýtast í sundur á 60 px/s (kafli 11 og 24)
+QUERY_MARGIN_PX = 16        # spássía á fyrirspurnum: verur hreyfast eftir rebuild()
+
+
+def _is_down(obj):
+    return not obj.alive or getattr(obj, "dead", False)
+
+
+class CollisionSystem:
+    """Allir árekstrar hvers skrefs: óvinir hver á móti öðrum, árásir og skot."""
+
+    def __init__(self, floor, bus=None):
+        self.floor = floor
+        self.bus = bus
+        self.hash = SpatialHash()
+        self.attacks = []
+        self._max_radius = 0.0
+
+    def _emit(self, event, **data):
+        if self.bus is not None:
+            self.bus.emit(event, **data)
+
+    def _is_wall(self, tx, ty):
+        return self.floor is not None and self.floor.is_wall(tx, ty)
+
+    # ── SpatialHash ───────────────────────────────
+    def rebuild(self, enemies):
+        h = self.hash
+        h.clear()
+        max_r = 0.0
+        for e in enemies:
+            if not e.alive:
+                continue
+            h.insert(e, e.pos.x, e.pos.y, e.radius)
+            max_r = max(max_r, e.radius)
+        self._max_radius = max_r
+
+    def near(self, pos, radius):
+        return self.hash.query_circle(float(pos[0]), float(pos[1]), radius + QUERY_MARGIN_PX)
+
+    # ── Óvinur á móti óvini ───────────────────────
+    def separate(self, enemies, dt):
+        max_move = SEPARATION_SPEED * dt
+        if max_move <= 0:
+            return
+        pushes = []
+        order = None                # röð í enemies: jafntefli á sama stað (endurtakanlegt)
+        for a in enemies:
+            if _is_down(a):
+                continue
+            push = Vector2(0, 0)
+            for b in self.near(a.pos, a.radius + self._max_radius):
+                if b is a or _is_down(b):
+                    continue
+                diff = a.pos - b.pos
+                d = diff.length()
+                overlap = a.radius + b.radius - d
+                if overlap <= 0:
+                    continue
+                if d > 0:
+                    away = diff / d
+                else:
+                    if order is None:
+                        order = {id(e): i for i, e in enumerate(enemies)}
+                    ia = order[id(a)]
+                    ib = order.get(id(b), len(enemies))
+                    away = Vector2(1, 0) if ia < ib else Vector2(-1, 0)
+                push += away * (overlap / 2)
+            if push.length_squared() > 0:
+                if push.length() > max_move:
+                    push.scale_to_length(max_move)
+                pushes.append((a, push))
+        for a, push in pushes:
+            if self.floor is not None:
+                a.pos, _, _ = move_circle(self.floor.is_wall, a.pos, a.radius, push)
+            else:
+                a.pos += push
+
+    # ── Árásir Sunnu ──────────────────────────────
+    def melee(self, origin, direction_deg, arc_deg, range_px):
+        out = []
+        for e in self.near(origin, range_px + self._max_radius):
+            if _is_down(e):
+                continue
+            if sector_hit(origin, direction_deg, arc_deg, range_px, e.pos, e.radius):
+                out.append(e)
+        return out
+
+    def deal_damage(self, target, base, bonus=0.0, crit=False, source=None, knockback=None):
+        if _is_down(target):
+            return 0
+        amount = compute_damage(base, bonus=bonus, crit=crit,
+                                vulnerable=getattr(target, "vulnerable_mult", 1.0),
+                                dark_draugur=getattr(target, "dark_halved", False))
+        if not target.take_damage(amount, source):
+            return 0
+        if knockback is not None and hasattr(target, "apply_knockback"):
+            target.apply_knockback(knockback)
+        self._emit("damage_dealt", amount=amount, crit=bool(crit), source=source,
+                   pos=Vector2(target.pos), target=target)
+        return amount
+
+    # ── Árásarform óvina á móti Sunnu ─────────────
+    def add_attack(self, attack):
+        self.attacks.append(attack)
+        return attack
+
+    @staticmethod
+    def _can_hit(player):
+        return player is not None and not getattr(player, "dead", False)
+
+    def update_attacks(self, dt, player):
+        for a in self.attacks:
+            a.update(dt)
+            if a.phase != "active" or a.resolved or not self._can_hit(player):
+                continue
+            if not a.hits(player.pos, player.radius):
+                continue
+            if player.invulnerable:
+                a.resolved = True
+                a.dodged = True
+                self._emit("iframe_dodge", source_id=a.source_id)
+            elif player.take_damage(a.damage, a):
+                a.resolved = True
+        if any(a.phase == "done" for a in self.attacks):
+            self.attacks = [a for a in self.attacks if a.phase != "done"]
+
+    # ── Skot (kafli 22, skref 4–5) ────────────────
+    def step_projectiles(self, projectiles, enemies, player, dt):
+        for p in list(projectiles):
+            if p.alive:
+                self._step_projectile(p, player, dt)
+
+    def _segment_candidates(self, p0, p1, pad):
+        x0, x1 = min(p0.x, p1.x) - pad, max(p0.x, p1.x) + pad
+        y0, y1 = min(p0.y, p1.y) - pad, max(p0.y, p1.y) + pad
+        return self.hash.query(x0, y0, x1, y1)
+
+    def _step_projectile(self, p, player, dt):
+        p.prev_pos = Vector2(p.pos)
+        p0 = Vector2(p.pos)
+        step = p.velocity * dt
+        dist = step.length()
+        remaining = max(0.0, p.max_range - p.traveled)
+        expire = False
+        if dist >= remaining:
+            if dist > 0:
+                step *= remaining / dist
+            expire = True
+        p1 = p0 + step
+        wall = raycast_wall(self._is_wall, p0, p1)
+        end = Vector2(wall) if wall is not None else p1
+        source = p.source if p.source is not None else p
+
+        if p.owner == "player":
+            seg = end - p0
+            seg_l2 = seg.length_squared()
+
+            def along(e):
+                return (e.pos - p0).dot(seg) / seg_l2 if seg_l2 > 0 else 0.0
+
+            pad = p.radius + self._max_radius + QUERY_MARGIN_PX
+            for e in sorted(self._segment_candidates(p0, end, pad), key=along):
+                if _is_down(e) or id(e) in p.hit_ids:
+                    continue
+                if not swept_hit(p0, end, p.radius, e.pos, e.radius):
+                    continue
+                p.hit_ids.add(id(e))
+                self.deal_damage(e, p.damage, source=source)
+                p.pierce -= 1
+                if p.pierce <= 0:
+                    self._kill_projectile(p, p0 + seg * max(0.0, min(1.0, along(e))), p0)
+                    return
+        elif p.owner == "enemy" and self._can_hit(player) and "player" not in p.hit_ids:
+            if swept_hit(p0, end, p.radius, player.pos, player.radius):
+                if player.invulnerable:
+                    # Forðast með i-frames: talið einu sinni, skotið heldur áfram.
+                    p.hit_ids.add("player")
+                    self._emit("iframe_dodge", source_id=p.source_id)
+                elif player.take_damage(p.damage, p):
+                    p.hit_ids.add("player")
+                    self._kill_projectile(p, Vector2(player.pos), p0)
+                    return
+
+        if wall is not None:
+            self._emit("projectile_hit_wall", pos=Vector2(wall))
+            self._kill_projectile(p, end, p0)
+        else:
+            p.traveled += (end - p0).length()
+            p.pos = end
+            if expire:
+                self._kill_projectile(p, end, p0)
+
+    def _kill_projectile(self, p, pos, p0):
+        pos = Vector2(pos)
+        if p.pos == p0:
+            p.traveled += (pos - p0).length()
+        p.pos = pos
+        p.alive = False
+        if p.owner == "player" and p.blast_radius > 0:
+            self._blast(p, pos)
+
+    def _blast(self, p, center):
+        """Skot sem springur: damage á óvini innan blast_radius sem skotið hitti ekki beint."""
+        source = p.source if p.source is not None else p
+        for e in self.near(center, p.blast_radius + self._max_radius):
+            if _is_down(e) or id(e) in p.hit_ids:
+                continue
+            if circle_hit(center, p.blast_radius, e.pos, e.radius):
+                p.hit_ids.add(id(e))
+                self.deal_damage(e, p.damage, source=source)

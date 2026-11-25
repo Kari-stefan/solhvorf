@@ -1,6 +1,7 @@
 """Game: gluggi, þjónustur og fixed-timestep lykkja (kafli 22)."""
 
 import os
+import random
 
 import pygame
 
@@ -18,6 +19,7 @@ from .ui import layout
 from .ui.widgets import draw_text
 
 MS_PER_S = 1000.0
+SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
 
 
 class Game:
@@ -43,6 +45,8 @@ class Game:
         Entity.assets = self.assets
 
         self.running = True
+        self.smoke = False             # --smoke: hvert run notar fallback_seed
+        self._seed_rng = random.SystemRandom()
         self.show_fps = False
         self.accumulator = 0.0
         self.frame_dt = 0.0
@@ -117,6 +121,7 @@ class Game:
         else:
             from .smoke import SmokeBot
             from .states.run import RunState
+            self.smoke = True
             seed = WORLD["fallback_seed"]
             self.stack.switch(RunState(self), seed=seed)
             bot = SmokeBot(seed)
@@ -129,6 +134,13 @@ class Game:
         if screenshot is not None:
             self.save_screenshot(screenshot)
         return 0
+
+    def new_seed(self):
+        """Nýtt run-seed úr random.SystemRandom() (1..2³¹ − 1); --smoke notar alltaf
+        WORLD["fallback_seed"]. Kortagerð og bardagi nota aðeins random.Random(seed)."""
+        if self.smoke:
+            return WORLD["fallback_seed"]
+        return self._seed_rng.randint(SEED_MIN, SEED_MAX)
 
     def fade(self, ms=UI["fade_ms"]):
         """Fade milli skjáa: eingöngu sjónrænt, blokkar ekki (kafli 14).

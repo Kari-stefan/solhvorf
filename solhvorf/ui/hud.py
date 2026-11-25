@@ -17,6 +17,7 @@ from ..config import COLORS, LAMP, OUTLINE, TIMING, UI, WEAPONS, WINDOW
 from .layout import (DIM_ALPHA, HUD as L, HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
                      SLOT_LABEL_SIZE, TAB_MAP_SCALE)
+from ..world.run_context import SEALS_REQUIRED
 from .widgets import BORDER_PX, draw_panel
 
 MS_PER_S = 1000.0
@@ -64,14 +65,17 @@ class HUD:
         self.floor_index = 1
         self.biome_name = ""
         self.weapon = "atgeir"
+        self.seals = 0                      # brotin innsigli á þessari hæð (eining 11)
         self.time = 0.0                     # eigin klukka HUD (blikk)
         self.banner_text = None
         self.banner_ms = 0.0
-        self.cooldowns = {"flare": [0.0, 0.0], "dash": [0.0, 0.0]}   # [eftir, alls] ms
+        self.cooldowns = {"lmb": [0.0, 0.0], "rmb": [0.0, 0.0],
+                          "flare": [0.0, 0.0], "dash": [0.0, 0.0]}   # [eftir, alls] ms
         self._sprites = {}
         self._texts = {}
         self._dim = None
         self._cool = None
+        self._slot_dim = None
         if bus is not None:
             bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
             bus.subscribe("oil_low", self._on_oil_low, owner=self)
@@ -80,6 +84,9 @@ class HUD:
             bus.subscribe("silver_changed", self._on_silver_changed, owner=self)
             bus.subscribe("dash_used", self._on_dash_used, owner=self)
             bus.subscribe("flare_used", self._on_flare_used, owner=self)
+            bus.subscribe("attack_used", self._on_attack_used, owner=self)
+            bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
+            bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
 
     # ── Líftími ───────────────────────────────────
     def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir"):
@@ -133,6 +140,19 @@ class HUD:
     def _on_silver_changed(self, silver, **_):
         self.silver = silver
 
+    def _on_room_cleared(self, seals=None, **_):
+        if seals is not None:
+            self.seals = int(seals)
+
+    def _on_floor_entered(self, **_):
+        self.seals = 0
+
+    def seals_text(self):
+        """„Innsigli n / 4“, eða None þegar hliðið er opið (öll innsigli brotin)."""
+        if self.seals >= SEALS_REQUIRED:
+            return None
+        return strings.HUD["seals"].format(n=self.seals, total=SEALS_REQUIRED)
+
     def _start_cooldown(self, slot, ms):
         ms = float(ms or 0.0)
         self.cooldowns[slot] = [ms, ms]
@@ -142,6 +162,10 @@ class HUD:
 
     def _on_flare_used(self, cooldown_ms=0.0, **_):
         self._start_cooldown("flare", cooldown_ms)
+
+    def _on_attack_used(self, slot, cooldown_ms=0.0, **_):
+        if slot in ("lmb", "rmb"):
+            self._start_cooldown(slot, cooldown_ms)
 
     def cooldown_fraction(self, slot):
         """Hlutfall cooldowns sem er eftir (1 → 0); 0 þegar slotið er tilbúið."""
@@ -234,6 +258,8 @@ class HUD:
         if floor is not None and floor.rooms and self.minimap is not None:
             self.minimap.draw_small(surf, floor, player_pos, reveal_all)
         self._draw_floor_label(surf, time_s)
+        if floor is not None and floor.rooms:
+            self._draw_seals(surf)
         self._draw_slots(surf)
         self._draw_banner(surf)
         if prompt:
@@ -299,13 +325,24 @@ class HUD:
         self._blit_text(surf, format_time(time_s), (x, y + spec["line_h"]), spec["size"],
                         UI["text"], spec["align"])
 
+    def _draw_seals(self, surf):
+        text = self.seals_text()
+        if text is None:
+            return
+        spec = L["seals"]
+        self._blit_text(surf, text, spec["pos"], spec["size"], COLORS["focus"], spec["align"])
+
     def _draw_slots(self, surf):
         weapon_icon = self._sprite("w_" + self.weapon)
         for key in SLOT_KEYS:
             rect = pygame.Rect(L[key]["rect"])
             draw_panel(surf, rect)
-            if key in ("slot_lmb", "slot_rmb"):
+            if key == "slot_lmb":
                 surf.blit(weapon_icon, weapon_icon.get_rect(center=rect.center))
+                self._draw_dim(surf, rect, self.cooldown_fraction("lmb"))
+            elif key == "slot_rmb":
+                surf.blit(weapon_icon, weapon_icon.get_rect(center=rect.center))
+                self._draw_cooldown(surf, rect, self.cooldown_fraction("rmb"))
             elif key == "slot_flare":
                 icon = self._sprite(FLARE_ICON)
                 surf.blit(icon, icon.get_rect(center=rect.center))
@@ -330,6 +367,16 @@ class HUD:
         for x0 in (cx - DASH_ARROW_W, cx):
             pygame.draw.polygon(surf, color, [(x0, cy - half_h), (x0 + DASH_ARROW_W, cy),
                                               (x0, cy + half_h)])
+
+    def _draw_dim(self, surf, rect, frac):
+        """Grunnárás: hálfgegnsæ dökk hula yfir öllu slotinu meðan cooldown líður."""
+        if frac <= 0:
+            return
+        inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+        if self._slot_dim is None or self._slot_dim.get_size() != inner.size:
+            self._slot_dim = pygame.Surface(inner.size, pygame.SRCALPHA)
+            self._slot_dim.fill((0, 0, 0, COOLDOWN_ALPHA))
+        surf.blit(self._slot_dim, inner.topleft)
 
     def _draw_cooldown(self, surf, rect, frac):
         """Dökk hula sem hverfur réttsælis frá toppi (cooldown fyllist réttsælis)."""

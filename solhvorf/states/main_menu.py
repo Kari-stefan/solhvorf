@@ -10,7 +10,7 @@ import random
 import pygame
 
 from .. import strings
-from ..config import COLORS, PALETTE, TITLE, UI, VERSION, WINDOW, WORLD
+from ..config import COLORS, PALETTE, TITLE, UI, VERSION, WINDOW
 from ..ui import layout
 from ..ui.widgets import Button, button_list_input, draw_text_spec, focus_first
 from .base import GameState
@@ -157,7 +157,7 @@ class MainMenuState(GameState):
     def _play(self):
         from .run import RunState
         self.game.fade()
-        self.game.stack.switch(RunState(self.game), seed=WORLD["fallback_seed"])
+        self.game.stack.switch(RunState(self.game), seed=self.game.new_seed())
 
     def _quit(self):
         self.game.quit()

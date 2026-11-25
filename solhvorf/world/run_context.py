@@ -2,6 +2,8 @@
 
 from .biome import BIOME_ORDER, Biome
 
+SEALS_REQUIRED = 4      # kafli 13, „Innsigli“: fjögur innsigli opna hliðið að Boss-sal
+
 
 class RunContext:
     def __init__(self, seed, weapon="atgeir"):
@@ -15,6 +17,7 @@ class RunContext:
         self.damage_dealt = 0
         self.rooms_cleared = 0
         self.runes = []
+        self.fights_started = 0     # bardagaherbergi sem hafa byrjað á þessari hæð
 
     @property
     def biome(self):
@@ -25,4 +28,5 @@ class RunContext:
             return False
         self.biome_index += 1
         self.seals = 0
+        self.fights_started = 0
         return True

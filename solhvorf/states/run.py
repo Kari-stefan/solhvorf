@@ -4,6 +4,12 @@ M2: alvöru hæð úr seed (FloorGenerator), sjónlína (Fov), FlowField,
 Props (hlið, hurðir og stigi), minimap, Tab-kort og F6 (debug).
 M3: lampi (Lantern), LightMap (ljós og sjónlínumaski), EventBus og F7 (debug);
 eldstæði (Brazier), tunnur (Barrel), pickups, agnir (ParticleSystem) og Blossi.
+M4: CollisionSystem, óvinir (spawn_enemy, spawn_queue), skot úr ObjectPool og
+árásarform óvina; rng bardaga og loot. Vopn Sunnu (Weapon), DamageNumbers,
+hit stop og slow motion (time_scale), game feel úr FEEL og glóandi sprungur.
+Bardagaherbergi (WaveDirector, læstar hurðir, innsigli og hlið Boss-salar),
+Skuggabaldur án lýsis, verur sofa utan herbergis Sunnu, dauði og
+GameOverState; F5 og F8 (debug).
 
 `test_room=True` heldur prufuherbergi M1: Floor(24, 16) með 20 × 12 tiles af
 gólfi í (2, 2)–(21, 13), 2 tiles af vegg allt í kring og þremur 2 × 2
@@ -11,19 +17,28 @@ súlum; engin þoka, ekkert minimap og enginn stigi.
 """
 
 import math
+import random
 
 import pygame
 from pygame.math import Vector2
 
 from .. import config, strings
-from ..config import (FEEL, FLARE, LAMP, PLAYER, POOLS, SCALE, TILE, TIMING, UI,
-                      VIEW, WINDOW, WORLD)
+from ..combat.collision import CollisionSystem
+from ..combat.weapons import WEAPON_CLASSES
+from ..combat.collision import TELEGRAPH_LINE_PX
+from ..config import (COLORS, ELITE, ENEMIES, FEEL, FLARE, LAMP, PLAYER, POOLS, SCALE, TILE,
+                      TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
+from ..core.pool import ObjectPool
+from ..core.rng import mix_seed
+from ..entities.enemies import ENEMY_CLASSES
+from ..entities.enemies.base import HEART_HP
 from ..entities.pickup import Pickup
 from ..entities.player import Player
+from ..entities.projectile import Projectile
 from ..entities.props import Barrel, Brazier, Gate, Stairs
-from ..render.fx import PostFX
+from ..render.fx import DamageNumbers, PostFX
 from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
 from ..ui import layout
@@ -35,7 +50,8 @@ from ..world.floor import Floor, T_CRACK, T_FLOOR, T_WALL
 from ..world.flow import FlowField
 from ..world.fov import Fov
 from ..world.generator import FloorGenerator
-from ..world.run_context import RunContext
+from ..world.run_context import SEALS_REQUIRED, RunContext
+from ..world.spawner import WaveDirector
 from .base import GameState
 
 # ── Prufuherbergi (M1), í tiles ──
@@ -68,6 +84,26 @@ PICKUP_PARTICLE_COLORS = {"oil": "#FFD166", "silver": "#B9BED0"}
 AMBIENT_DRIFT_SPEED = {"hraun": 12, "is": 20, "hellir": 8}   # px/s (kafli 13, Particles)
 AMBIENT_DRIFT_DEG = {"hraun": -90, "is": 45, "hellir": -90}  # upp; snjór á ská niður
 PARTICLE_SEED_SALT = 0x5A17             # agnir fá eigið seed út frá seed runsins
+
+# ── Bardagi og loot (kafli 13: eigið Random, ekki kortagerðarinnar) ──
+COMBAT_SEED_SALT = 0xC0B7A7             # rng bardaga og loot = Random(floor-seed ^ salt)
+ELITE_DEATH_COLOR = "#FFD166"           # death_big: litir sprite-sins og #FFD166 (kafli 16)
+
+# ── Leikmaður meiðist (kafli 16), ekki í config.py ──
+HURT_FLASH_ALPHA = 70                   # rauður blossi yfir skjáinn, alpha 70 → 0
+HURT_FLASH_MS = 200                     # á 200 ms
+
+# ── Bardagaherbergi (kafli 5, mynd 3; kafli 11 og 13) ──
+REWARD_KINDS = ("oil", "heart", "silver")   # verðlaun hreinsaðs herbergis: jafnar líkur
+SPAWN_RING_RADIUS = TILE // 2 - 1       # rauður viðvörunarhringur á spawn-stað (px)
+SHADOW_ID = "skuggabaldur"
+
+# ── Debug (kafli 27) ──
+DEBUG_SPAWN_COUNT = 150                 # F8: 150 draugar (álagspróf)
+DEBUG_SPAWN_ID = "draugur"
+DEBUG_SPAWN_RADIUS_TILES = 12           # F8 á gangi: innan 12 tiles frá Sunnu
+
+_TIMER_EPS_MS = 1e-6                    # tímamælir undir þessu (ms) telst búinn
 
 
 def ambient_drift(biome_id):
@@ -112,6 +148,34 @@ class ActiveFlare:
         pygame.draw.circle(surf, color, center, r, FLARE_RING_WIDTH)
 
 
+class SpawnWarnings:
+    """Emissive-lagið: rauður hringur (útlína) á hverjum stað í director.pending.
+
+    Blikkar TIMING["telegraph_blink_hz"] sinnum á sekúndu eins og önnur telegraphs
+    og sést aðeins ef staðurinn er í sjónlínu Sunnu (kafli 8)."""
+
+    def __init__(self, run):
+        self.run = run
+
+    def draw_emissive(self, surf, cam, alpha=None):
+        run = self.run
+        pending = run.director.pending
+        if not pending:
+            return
+        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
+        total = float(WAVES["telegraph_ms"])
+        color = pygame.Color(COLORS["danger"])
+        check = not run.see_all and run.floor is not None
+        for _, pos, ms_left, _ in pending:
+            if check and run.floor.tile_at(pos) not in run.visible:
+                continue
+            elapsed = max(0.0, total - ms_left)
+            if int(elapsed // half_period) % 2:
+                continue
+            center = (round(pos.x - cam[0]), round(pos.y - cam[1]))
+            pygame.draw.circle(surf, color, center, SPAWN_RING_RADIUS, TELEGRAPH_LINE_PX)
+
+
 def build_test_floor():
     floor = Floor(*TEST_FLOOR_SIZE)
     floor.fill_rect(*TEST_ROOM, T_FLOOR)
@@ -146,6 +210,33 @@ class RunState(GameState):
         self.pickups = []
         self.particles = ParticleSystem()
         self.flares = []                # ActiveFlare sem lýsa
+        self.collision = CollisionSystem(None)
+        self.enemies = []
+        self.spawn_queue = []
+        self.rng = random.Random(0)
+        self.projectiles = ObjectPool(Projectile, POOLS["projectiles"])
+        self.damage_numbers = DamageNumbers(game.assets if game is not None else None)
+        self.hit_stop_ms = 0.0          # hit stop: leikjahlutinn frosinn (óskalaður tími)
+        self.slowmo_scale = 1.0
+        self.slowmo_ms = 0.0            # slow motion: tími eftir
+        self._crack_ms = 0.0            # samfelldur tími Sunnu á glóandi sprungu
+        # Bardagaherbergi
+        self.director = WaveDirector(self)
+        self.spawn_warnings = SpawnWarnings(self)
+        self.room = None                # herbergið sem Sunna er í (None á gangi)
+        self.room_gates = {}            # room.index -> [Gate] (combat og elite)
+        self.boss_gates = []
+        self._room_tile = None
+        self._lock_room = None          # herbergi sem læsist eftir door_lock_ms
+        self._lock_ms = 0.0
+        self._fight_room = None
+        self._fight_budget = 0
+        # Skuggabaldur og dauði
+        self.shadow = None
+        self._shadow_ms = None          # ms án lýsis (None = ekki talið)
+        self._death_ms = None           # ms frá dauða Sunnu (None = lifandi)
+        self._death_summary = None
+        self._pending_game_over = False
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -167,12 +258,16 @@ class RunState(GameState):
         self.lightmap = LightMap()
         self.particles = ParticleSystem(seed=self.seed ^ PARTICLE_SEED_SALT)
         self.fx = PostFX()
+        self._death_ms = None
+        self._death_summary = None
+        self._pending_game_over = False
         if self.game is not None:
             self.minimap = Minimap(self.game.assets)
             if self.hud is not None:
                 self.hud.close()
             self.hud = HUD(self.game.assets, self.game.events, self.minimap)
             self._subscribe(self.game.events)
+            self.game.events.emit("run_started", weapon=self.ctx.weapon, seed=self.seed)
         if self.test_room:
             self._load_test_room()
         else:
@@ -193,10 +288,29 @@ class RunState(GameState):
         bus.subscribe("barrel_opened", self._on_barrel_opened, owner=self)
         bus.subscribe("pickup_taken", self._on_pickup_taken, owner=self)
         bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
+        bus.subscribe("player_hit", self._on_player_hit, owner=self)
+        bus.subscribe("enemy_killed", self._on_enemy_killed, owner=self)
+        bus.subscribe("damage_dealt", self._on_damage_dealt, owner=self)
+        bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
+        bus.subscribe("player_died", self._on_player_died, owner=self)
 
     @property
     def _bus(self):
         return self.game.events if self.game is not None else None
+
+    @property
+    def bus(self):
+        """EventBus fyrir óvini (heimsviðmótið), eða None."""
+        return self._bus
+
+    @property
+    def see_all(self):
+        """Prufuherbergi og F6: engin sjónlína, allt sést."""
+        return self.test_room or self.reveal_all
+
+    def _seed_rng(self):
+        self.rng = random.Random(mix_seed(self.ctx.seed, self.ctx.biome_index)
+                                 ^ COMBAT_SEED_SALT)
 
     def _reset_floor_objects(self):
         self.braziers = []
@@ -204,10 +318,31 @@ class RunState(GameState):
         self.pickups = []
         self.flares = []
         self.particles.clear()
+        self.collision = CollisionSystem(self.floor, self._bus)
+        self.enemies = []
+        self.spawn_queue = []
+        self.projectiles = ObjectPool(Projectile, POOLS["projectiles"])
+        self.damage_numbers.clear()
+        self.hit_stop_ms = 0.0
+        self.slowmo_scale = 1.0
+        self.slowmo_ms = 0.0
+        self._crack_ms = 0.0
+        self._seed_rng()
+        self.director.reset()
+        self.room = None
+        self._room_tile = None
+        self._lock_room = None
+        self._lock_ms = 0.0
+        self._fight_room = None
+        self._fight_budget = 0
+        self.shadow = None              # Skuggabaldur fylgir ekki milli hæða
+        self._shadow_ms = None
 
     def _start_player(self, pos):
         bus = self.game.events if self.game is not None else None
         self.player = Player(Vector2(pos), self.floor, bus=bus)
+        # Vopnið fylgir Sunnu milli hæða (ctx.weapon).
+        self.player.equip(WEAPON_CLASSES[self.ctx.weapon](self.player, self))
         self.camera = Camera()
         self.camera.set_bounds(self.floor.w * TILE, self.floor.h * TILE)
         self.camera.follow(self.player.pos)
@@ -238,6 +373,8 @@ class RunState(GameState):
         rx, ry, rw, rh = TEST_ROOM
         self._start_player(((rx + rw / 2) * TILE, (ry + rh / 2) * TILE))
         self.props = []
+        self.room_gates = {}
+        self.boss_gates = []
         self.entities = [self.player]
         self.visible = set()
         self._last_tile = None
@@ -259,22 +396,30 @@ class RunState(GameState):
             self.game.assets.floor_surface(floor, ctx.biome)
         self._start_player(floor.start_room.center_px())
 
-        # Props: hlið Boss-salar, hurðir bardagaherbergja (allt opið í M2) og stigi.
+        # Props: hlið Boss-salar (lokað þar til öll innsigli eru brotin), hurðir
+        # bardagaherbergja (opnar þar til Sunna gengur inn) og stigi.
         props = []
         boss = floor.boss_room
+        self.boss_gates = []
         if boss is not None:
             for door in boss.doors:
-                props.append(Gate(floor, door, kind="gate"))
+                gate = Gate(floor, door, kind="gate", closed=True)
+                self.boss_gates.append(gate)
+                props.append(gate)
+        self.room_gates = {}
         done = set()
         for room in floor.rooms:
             if room.type not in GATED_ROOM_TYPES:
                 continue
+            gates = self.room_gates.setdefault(room.index, [])
             for door in room.doors:
                 key = frozenset(door)
                 if key in done:
                     continue
                 done.add(key)
-                props.append(Gate(floor, door, kind="door"))
+                gate = Gate(floor, door, kind="door")
+                gates.append(gate)
+                props.append(gate)
         if boss is not None:
             props.append(Stairs(boss.center_px(), on_use=self.next_floor))
 
@@ -301,6 +446,8 @@ class RunState(GameState):
         self._collect_lights()
         self._reset_hud()
         self._clear_buffer()
+        if self._bus is not None:
+            self._bus.emit("floor_entered", biome=ctx.biome.id)
 
     def next_floor(self):
         """Stiginn: skipt um hæð í lok update (aldrei í miðri uppfærslu)."""
@@ -329,43 +476,354 @@ class RunState(GameState):
         self.entities.append(pickup)
         return pickup
 
-    # ── Hlustendur á EventBus ─────────────────────
+    def spawn_enemy(self, enemy_id, pos, elite=False):
+        """Ný vera í spawn_queue; fer í enemies (og entities) í lok skrefs (kafli 24)."""
+        enemy = ENEMY_CLASSES[enemy_id](self, Vector2(pos), biome_index=self.ctx.biome_index,
+                                        elite=elite)
+        self.spawn_queue.append(enemy)
+        return enemy
+
+    def _flush_spawn_queue(self):
+        if not self.spawn_queue:
+            return
+        queue, self.spawn_queue = self.spawn_queue, []
+        for enemy in queue:
+            if enemy.alive:
+                self.enemies.append(enemy)
+                self.entities.append(enemy)
+
+    def spawn_projectile(self, **kwargs):
+        """Úthlutar skoti úr poolinu og kallar á reset(**kwargs); fullt pool endurnýtir
+        elsta skot óvinar (kafli 24). Skilar skotinu eða None."""
+        proj = self.projectiles.acquire(steal=lambda p: p.owner == "enemy")
+        if proj is None:
+            return None
+        return proj.reset(**kwargs)
+
+    # ── Bardagaherbergi (kafli 5, mynd 3; kafli 13, „Innsigli“) ──
+    def _emit(self, event, **data):
+        if self._bus is not None:
+            self._bus.emit(event, **data)
+
+    def _banner(self, key):
+        if self.hud is not None:
+            self.hud.banner(strings.BANNERS[key])
+
+    def _gates_changed(self):
+        """Hurð eða hlið opnaðist eða lokaðist: sjónlína strax endurreiknuð."""
+        self._last_tile = None
+        for b in self.braziers:
+            if b.lit:
+                b.refresh_sight()
+
+    def _update_rooms(self, dt):
+        """Skref 3: núverandi herbergi, læsing hurða og WaveDirector."""
+        floor = self.floor
+        if self.test_room or floor is None or not floor.rooms:
+            return
+        player = self.player
+        tile = floor.tile_at(player.pos)
+        if tile != self._room_tile:
+            self._room_tile = tile
+            room = floor.room_at(player.pos)
+            if room is not self.room:
+                self.room = room
+                if room is not None:
+                    self._emit("room_entered", room_type=room.type, index=room.index)
+        room = self.room
+        director = self.director
+        if director.active:
+            director.update(dt)
+            if director.cleared:
+                self._finish_fight()
+            return
+        if (self._lock_room is None and room is not None and room.type in GATED_ROOM_TYPES
+                and room.state != "cleared" and not player.dead):
+            self._lock_room = room
+            self._lock_ms = float(TIMING["door_lock_ms"])
+        if self._lock_room is not None:
+            self._lock_ms -= dt * 1000.0
+            if self._lock_ms <= _TIMER_EPS_MS:
+                lock_room, self._lock_room = self._lock_room, None
+                # Sunna gæti hafa stigið aftur út á 150 ms: þá læsist ekkert.
+                if lock_room is room:
+                    self._start_fight(lock_room)
+
+    def fight_pool(self):
+        """Pool biome; aðeins tegundir sem eru til sem klasar (hinar koma í M7)."""
+        return {k: v for k, v in self.ctx.biome.pool.items() if k in ENEMY_CLASSES}
+
+    def _start_fight(self, room):
+        for gate in self.room_gates.get(room.index, ()):
+            gate.close()
+        self._gates_changed()
+        self._emit("doors_locked", index=room.index)
+        ctx = self.ctx
+        biome = ctx.biome
+        elite_id = None
+        if room.type == "elite":
+            budget = biome.elite_budget
+            elite_id = ELITE["names"][ctx.biome_index][0]
+            if elite_id not in ENEMY_CLASSES:
+                elite_id = None
+        else:
+            budgets = biome.budgets
+            budget = budgets[min(ctx.fights_started, len(budgets) - 1)]
+            ctx.fights_started += 1
+        self._fight_room = room
+        self._fight_budget = budget
+        self.director.start(room, budget, self.rng, elite_id, pool=self.fight_pool())
+
+    def _finish_fight(self):
+        room = self._fight_room
+        self._fight_room = None
+        if room is None:
+            return
+        for gate in self.room_gates.get(room.index, ()):
+            gate.open()
+        room.state = "cleared"
+        ctx = self.ctx
+        ctx.rooms_cleared += 1
+        opened = False
+        if room.type == "combat":
+            ctx.seals += 1
+            if ctx.seals == SEALS_REQUIRED:
+                for gate in self.boss_gates:
+                    gate.open()
+                opened = True
+        self._gates_changed()
+        self._emit("room_cleared", index=room.index, seals=ctx.seals)
+        if room.type == "combat":
+            self._banner("gate_open" if opened else "seal_broken")
+        self.roll_reward(room, self._fight_budget)
+
+    def roll_reward(self, room, budget):
+        """Með líkum WAVES["reward_chance"]: einn pickup í miðju herbergis (lýsi,
+        hjarta eða silfur = budget, jafnar líkur). Skilar pickup eða None."""
+        rng = self.rng
+        if rng.random() >= WAVES["reward_chance"]:
+            return None
+        kind = rng.choice(REWARD_KINDS)
+        amount = {"oil": LAMP["drop_oil"], "heart": HEART_HP, "silver": int(budget)}[kind]
+        return self.spawn_pickup(kind, Vector2(room.center_px()), amount)
+
+    def _awake(self, enemy, player_room):
+        """Kafli 24: verur sofa nema í herbergi Sunnu eða á gangi; Skuggabaldur sefur aldrei."""
+        if player_room is None or enemy.enemy_id == SHADOW_ID:
+            return True
+        room = self.floor.room_at(enemy.pos)
+        return room is None or room is player_room
+
+    # ── Skuggabaldur (kafli 8, „Þegar lýsið klárast“) ──
+    def _update_shadow(self, dt):
+        if self._shadow_ms is None or self.shadow is not None or self.player.dead:
+            return
+        self._shadow_ms += dt * 1000.0
+        if self._shadow_ms >= LAMP["shadow_delay_ms"] - _TIMER_EPS_MS:
+            self._shadow_ms = None
+            self.shadow = self.spawn_enemy(SHADOW_ID, self._shadow_spawn_pos())
+
+    def _shadow_spawn_pos(self):
+        player = self.player
+        angle = self.rng.uniform(0.0, 2.0 * math.pi)
+        dist = ENEMIES[SHADOW_ID]["spawn_dist"]
+        pos = player.pos + Vector2(math.cos(angle), math.sin(angle)) * dist
+        floor = self.floor
+        if floor is not None:
+            r = ENEMIES[SHADOW_ID]["radius"]
+            pos.x = max(r, min(floor.w * TILE - r, pos.x))
+            pos.y = max(r, min(floor.h * TILE - r, pos.y))
+        return pos
+
+    def _on_oil_empty(self, **_):
+        if self.shadow is None and self._shadow_ms is None:
+            self._shadow_ms = 0.0
+
+    def _dismiss_shadow(self):
+        self._shadow_ms = None
+        if self.shadow is not None:
+            self.shadow.alive = False
+            self.shadow = None
+
+    # ── Dauði Sunnu og Game over (kafli 14 og 21) ──
+    def _on_player_died(self, source_id=None, **_):
+        if self._death_ms is not None:
+            return
+        self._death_ms = 0.0
+        self._death_summary = self.summary(killed_by=source_id)
+        self.fx.fade_out(TIMING["game_over_fade_ms"])
+
+    def summary(self, killed_by=None, result="death"):
+        ctx = self.ctx
+        return {
+            "result": result,
+            "biome_index": ctx.biome_index,
+            "biome": ctx.biome.id,
+            "time_s": ctx.time_s,
+            "kills": ctx.kills,
+            "damage_dealt": ctx.damage_dealt,
+            "rooms_cleared": ctx.rooms_cleared,
+            "runes": list(ctx.runes),
+            "silver": ctx.silver,
+            "seed": ctx.seed,
+            "weapon": ctx.weapon,
+            "killed_by": killed_by,
+        }
+
+    def _game_over(self):
+        from .game_over import GameOverState
+        self._pending_game_over = False
+        self.game.fade()
+        self.game.stack.switch(GameOverState(self.game), summary=self._death_summary)
+
+    # ── Debug: F5 og F8 (kafli 27) ──
+    @staticmethod
+    def _open_tiles(floor, tiles):
+        return [(tx, ty) for tx, ty in tiles
+                if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
+
+    def _debug_skip_room(self):
+        floor = self.floor
+        if self.test_room or floor is None or not floor.rooms:
+            return
+        rooms = sorted(floor.rooms, key=lambda r: r.index)
+        current = floor.room_at(self.player.pos)
+        i = rooms.index(current) if current in rooms else -1
+        room = rooms[(i + 1) % len(rooms)]
+        cx, cy = room.center_px()
+        tiles = self._open_tiles(floor, room.interior_tiles())
+        if tiles:
+            tx, ty = min(tiles, key=lambda t: ((t[0] + 0.5) * TILE - cx) ** 2
+                         + ((t[1] + 0.5) * TILE - cy) ** 2)
+            cx, cy = (tx + 0.5) * TILE, (ty + 0.5) * TILE
+        player = self.player
+        player.pos = Vector2(cx, cy)
+        player.prev_pos = Vector2(player.pos)
+        self.camera.follow(player.pos)
+        self.camera.snap()
+        self._last_tile = None
+
+    def _debug_spawn(self):
+        floor = self.floor
+        player = self.player
+        room = floor.room_at(player.pos) if floor.rooms else None
+        if room is not None:
+            tiles = self._open_tiles(floor, room.interior_tiles())
+        else:
+            px, py = floor.tile_at(player.pos)
+            r = DEBUG_SPAWN_RADIUS_TILES
+            near = [(x, y) for y in range(py - r, py + r + 1) for x in range(px - r, px + r + 1)
+                    if (x - px) ** 2 + (y - py) ** 2 <= r * r]
+            tiles = self._open_tiles(floor, near)
+        if not tiles:
+            return
+        for _ in range(DEBUG_SPAWN_COUNT):
+            tx, ty = self.rng.choice(tiles)
+            self.spawn_enemy(DEBUG_SPAWN_ID, ((tx + 0.5) * TILE, (ty + 0.5) * TILE))
+
+    # ── Hit stop og slow motion (kafli 16 og 22) ──
+    @property
+    def time_scale(self):
+        """0 í hit stop, slowmo_scale í slow motion, annars 1."""
+        if self.hit_stop_ms > 0:
+            return 0.0
+        if self.slowmo_ms > 0:
+            return self.slowmo_scale
+        return 1.0
+
+    def hit_stop(self, ms):
+        """Frystir leikjahlutann í ms (óskalaður tími); lengra hit stop gildir."""
+        self.hit_stop_ms = max(self.hit_stop_ms, float(ms or 0.0))
+
+    def slow_motion(self, scale, ms):
+        """time_scale = scale í ms (leikjahlutinn keyrir með dt × scale)."""
+        self.slowmo_scale = float(scale)
+        self.slowmo_ms = max(0.0, float(ms))
+
+    # ── Game feel (kafli 16, FEEL) ────────────────
     @staticmethod
     def _feel(key):
         return FEEL[strings.FEEL_KEYS[key]]
 
+    def _apply_feel(self, key, pos=None, color=None, direction=None):
+        """Áhrif atburðar úr FEEL: hit stop, trauma og agnir (hljóð kemur í M9)."""
+        feel = self._feel(key)
+        if feel["hit_stop_ms"]:
+            self.hit_stop(feel["hit_stop_ms"])
+        if feel["trauma"] and self.camera is not None:
+            self.camera.add_trauma(feel["trauma"])
+        if feel["particles"] and pos is not None:
+            self.particles.emit(feel["particles"], pos, color=color or None,
+                                direction=direction)
+        return feel
+
+    # ── Hlustendur á EventBus ─────────────────────
+    def _on_player_hit(self, **_):
+        self.fx.flash(COLORS["danger"], HURT_FLASH_ALPHA, HURT_FLASH_MS)
+        pos = self.player.pos if self.player is not None else None
+        self._apply_feel("player_hurt", pos)
+
+    def _on_enemy_killed(self, enemy_id, elite=False, pos=None, **_):
+        self.ctx.kills += 1
+        if pos is None:
+            return
+        colors = None
+        if self.game is not None:
+            colors = self.game.assets.sprite_colors(enemy_id)
+            if elite:
+                colors.append(ELITE_DEATH_COLOR)
+        self._apply_feel("elite_die" if elite else "enemy_die", pos, color=colors)
+
+    def _on_damage_dealt(self, amount, crit=False, source=None, pos=None, target=None, **_):
+        self.ctx.damage_dealt += amount
+        if pos is None or (target is not None and target is self.player):
+            return                  # damage sem Sunna tekur sýnir enga tölu
+        self.damage_numbers.spawn(amount, pos, crit)
+        if crit:
+            self._apply_feel("crit", pos)
+            return
+        direction = None
+        src = None if isinstance(source, str) else getattr(source, "pos", None)
+        if src is not None:
+            d = Vector2(pos) - Vector2(src)
+            if d.length_squared() > 0:
+                direction = d
+        colors = None
+        sprite = getattr(target, "sprite", None)
+        if self.game is not None and sprite:
+            colors = self.game.assets.sprite_colors(sprite)
+        self._apply_feel("melee_hit", pos, color=colors, direction=direction)
+
     def _on_flare_used(self, pos, **_):
+        center = Vector2(pos)
+        r2 = FLARE["radius"] ** 2
+        for enemy in self.enemies:
+            if enemy.alive and not enemy.dead                     and (enemy.pos - center).length_squared() <= r2:
+                enemy.on_flare()
         tiles = None
         if not self.test_room and self.floor is not None:
             tx, ty = self.floor.tile_at(pos)
             tiles = frozenset(Fov.compute(self.floor, tx, ty,
                                           sight_radius_tiles(FLARE["radius"])))
         self.flares.append(ActiveFlare(pos, tiles))
-        feel = self._feel("flare")
-        self.particles.emit(feel["particles"], pos)
-        if self.camera is not None:
-            self.camera.add_trauma(feel["trauma"])
+        self._apply_feel("flare", pos)
         self.fx.flash(FLARE_FLASH_COLOR, FLARE_FLASH_ALPHA, FLARE_FLASH_MS)
 
     def _on_oil_changed(self, oil, **_):
         self.fx.set_vignette(vignette_strength(oil))
+        if oil > 0:
+            self._dismiss_shadow()      # Skuggabaldur hverfur um leið og lýsi fæst
 
     def _on_brazier_changed(self, pos, lit, **_):
         if not lit:
             return
-        feel = self._feel("ignite")
-        self.particles.emit(feel["particles"], Vector2(pos) + Vector2(BRAZIER_FLAME_OFFSET))
-        if self.camera is not None:
-            self.camera.add_trauma(feel["trauma"])
+        self._apply_feel("ignite", Vector2(pos) + Vector2(BRAZIER_FLAME_OFFSET))
 
     def _on_dash_used(self, **_):
         player = self.player
         if player is None:
             return
-        feel = self._feel("dash")
-        self.particles.emit(feel["particles"], player.pos, direction=-player.dash_dir)
-        if feel["trauma"] and self.camera is not None:
-            self.camera.add_trauma(feel["trauma"])
+        self._apply_feel("dash", player.pos, direction=-player.dash_dir)
 
     def _on_barrel_opened(self, pos, **_):
         if self.player is None:
@@ -390,10 +848,14 @@ class RunState(GameState):
 
     # ── Inntak ────────────────────────────────────
     def handle_input(self, inp):
-        if inp.pressed("pause"):
+        if inp.pressed("pause") and self._death_ms is None:
             from .pause import PauseState
             self.game.stack.push(PauseState(self.game), run=self)
             return
+        if config.DEBUG and inp.pressed("debug_skip_room"):
+            self._debug_skip_room()
+        if config.DEBUG and inp.pressed("debug_spawn"):
+            self._debug_spawn()
         if config.DEBUG and inp.pressed("debug_reveal"):
             self.reveal_all = not self.reveal_all
         if config.DEBUG and inp.pressed("debug_oil") and self.player is not None:
@@ -485,12 +947,72 @@ class RunState(GameState):
                     lightmap.add_light((cx, cy), radius, CRACK_LIGHT_COLOR, kind="crack")
 
     def update(self, dt):
+        # Hit stop og slow motion: leikjahlutinn (skref 1–7) fær dt × time_scale;
+        # skref 8–10 keyra alltaf með óskalaðan dt (kafli 16 og 22).
+        real_ms = dt * 1000.0
+        game_ms = real_ms
+        if self.hit_stop_ms > 0:
+            used = min(real_ms, self.hit_stop_ms)
+            self.hit_stop_ms -= used
+            if self.hit_stop_ms <= _TIMER_EPS_MS:
+                self.hit_stop_ms = 0.0
+            game_ms = real_ms - used
+        scale = 1.0
+        if self.slowmo_ms > 0 and game_ms > _TIMER_EPS_MS:
+            scale = self.slowmo_scale
+            self.slowmo_ms -= game_ms
+            if self.slowmo_ms <= _TIMER_EPS_MS:
+                self.slowmo_ms = 0.0
+        if game_ms > _TIMER_EPS_MS and scale > 0:
+            self._update_game(game_ms / 1000.0 * scale)
+        else:
+            self._freeze()
+        self._update_always(dt)
+
+    def _freeze(self):
+        """Hit stop: engin hreyfing, svo interpolation í teikningu titrar ekki."""
+        for e in self.entities:
+            e.prev_pos = Vector2(e.pos)
+        for e in self.enemies:
+            e.prev_pos = Vector2(e.pos)
+        for p in self.projectiles.active:
+            p.prev_pos = Vector2(p.pos)
+
+    def _update_cracks(self, dt):
+        """Glóandi sprungur (kafli 13): samfellt lengur en crack_grace_ms á T_CRACK-tile
+        gefur crack_damage og tíminn byrjar aftur; núllstillist utan sprungu."""
+        rules = self.ctx.biome.rules
+        grace = rules.get("crack_grace_ms")
+        player = self.player
+        floor = self.floor
+        if grace is None or player.dead or floor is None:
+            self._crack_ms = 0.0
+            return
+        tx, ty = floor.tile_at(player.pos)
+        if not floor.in_bounds(tx, ty) or floor.tiles[ty][tx] != T_CRACK:
+            self._crack_ms = 0.0
+            return
+        self._crack_ms += dt * 1000.0
+        if self._crack_ms >= grace - _TIMER_EPS_MS:
+            self._crack_ms = 0.0
+            player.take_damage(rules.get("crack_damage", 1), "lava")
+
+    def _update_game(self, dt):
+        """Skref 1–7 (leikjahlutinn) með skalaðan dt."""
         inp = self.game.input
         player = self.player
 
         # 1. Input
         player.move_input = inp.move_vector()
         player.aim = inp.aim_world(self.camera.offset())
+        weapon = player.weapon
+        if weapon is not None:
+            self.collision.rebuild(self.enemies)
+            if weapon.primary(pressed=inp.buffered("primary"), held=inp.held("primary"),
+                              dt=dt):
+                inp.consume("primary")
+            if weapon.secondary(pressed=inp.buffered("secondary"), dt=dt):
+                inp.consume("secondary")
         if inp.buffered("dash") and player.can_dash():
             player.dash()
             inp.consume("dash")
@@ -502,11 +1024,26 @@ class RunState(GameState):
             player.interact()
             inp.consume("interact")
 
-        # 2. Player (Lantern brennur)
+        # 2. Player (Lantern brennur) og glóandi sprungur
         player.update(dt)
+        self._update_cracks(dt)
 
-        # 3. Er-í-ljósi: ljósalistinn með raunstöðu Sunnu
+        # 3. Er-í-ljósi: ljósalistinn með raunstöðu Sunnu; herbergi og WaveDirector;
+        #    Skuggabaldur; óvinir (sofa utan herbergis Sunnu, kafli 24)
         self._collect_lights()
+        self._update_rooms(dt)
+        self._update_shadow(dt)
+        player_room = self.room
+        for enemy in self.enemies:
+            if enemy.alive and self._awake(enemy, player_room):
+                enemy.update(dt)
+
+        # 4–5. Skot og collision
+        collision = self.collision
+        collision.rebuild(self.enemies)
+        collision.separate(self.enemies, dt)
+        collision.step_projectiles(self.projectiles.active, self.enemies, player, dt)
+        collision.update_attacks(dt, player)
 
         # 6. Props og pickups
         for prop in self.props:
@@ -517,7 +1054,13 @@ class RunState(GameState):
         # 7. Fov og FlowField
         self._update_sight()
 
-        # 8. Particles, Blossar og Camera
+        self.ctx.time_s += dt
+
+    def _update_always(self, dt):
+        """Skref 8–10 með óskalaðan dt: halda áfram í hit stop."""
+        player = self.player
+
+        # 8. Particles, Blossar, Camera, HUD, PostFX og damage numbers
         self._update_particles(dt)
         for fl in self.flares:
             fl.age_ms += dt * 1000.0
@@ -528,16 +1071,25 @@ class RunState(GameState):
         if self.hud is not None:
             self.hud.update(dt)
         self.fx.update(dt)
-
-        self.ctx.time_s += dt
+        self.damage_numbers.update(dt)
+        if self._death_ms is not None and not self._pending_game_over:
+            self._death_ms += dt * 1000.0
+            if self._death_ms >= TIMING["game_over_fade_ms"] - _TIMER_EPS_MS:
+                self._pending_game_over = True
 
         # 9. EventBus.flush()
         self.game.events.flush()
 
-        # 10. Hreinsun: dauðir pickups og opnaðar tunnur
+        # 10. Hreinsun: dauðir pickups, opnaðar tunnur, skot og óvinir; spawn_queue tæmd
+        if not all(e.alive for e in self.enemies):
+            self.enemies = [e for e in self.enemies if e.alive]
         self._remove_dead()
+        self.projectiles.release_dead()
+        self._flush_spawn_queue()
 
-        if self._pending_next_floor:
+        if self._pending_game_over:
+            self._game_over()
+        elif self._pending_next_floor:
             self._do_next_floor()
 
     def _update_particles(self, dt):
@@ -559,7 +1111,7 @@ class RunState(GameState):
                      area=(ox, oy, VIEW[0], VIEW[1]), drift=ambient_drift(biome.id))
 
     def _remove_dead(self):
-        if all(p.alive for p in self.pickups) and all(p.alive for p in self.props):
+        if all(e.alive for e in self.entities):
             return
         self.pickups = [p for p in self.pickups if p.alive]
         self.props = [p for p in self.props if p.alive]
@@ -574,15 +1126,32 @@ class RunState(GameState):
             lightmap = self.lightmap
         self.game.renderer.draw_world(surf, self.floor, self.entities,
                                       self.camera, alpha, lightmap=lightmap,
-                                      particles=self.particles, effects=self.flares)
+                                      particles=self.particles,
+                                      effects=self._effects())
         if self.reveal_all:
             self._draw_room_labels(surf, alpha)
+        # Lag 5: damage numbers í 1280 × 720, ofan á skalaða heiminn.
+        self.damage_numbers.draw(surf, self.camera.offset(alpha))
         if self.hud is not None:
             self.hud.draw(surf, self.floor, self.player.pos, self.time_s,
                           prompt=self._prompt_text(),
                           reveal_all=self.reveal_all,
                           map_held=self.game.input.held("map"))
         self.fx.draw(surf)
+
+    def _effects(self):
+        """Emissive-lagið: Blossar, virk skot og árásarform óvina (telegraphs).
+
+        Árásarform sjást aðeins ef uppruni þeirra er í sjónlínu (kafli 8)."""
+        attacks = self.collision.attacks
+        if attacks and not self.see_all and self.floor is not None:
+            visible, tile_at = self.visible, self.floor.tile_at
+            attacks = [a for a in attacks if tile_at(a.pos) in visible]
+        weapon = self.player.weapon if self.player is not None else None
+        effects = [*self.flares, *self.projectiles.active, *attacks, self.spawn_warnings]
+        if weapon is not None:
+            effects.append(weapon)
+        return effects
 
     def _prompt_text(self):
         prop = self.player.target_prop if self.player is not None else None
@@ -607,8 +1176,10 @@ class RunState(GameState):
     def debug_info(self):
         lines = [
             strings.DEBUG["entities"].format(n=len(self.entities)),
+            strings.DEBUG["enemies"].format(n=len(self.enemies)),
             strings.DEBUG["seed"].format(seed=self.seed),
             strings.DEBUG["particles"].format(n=self.particles.count),
+            strings.DEBUG["damage_numbers"].format(n=self.damage_numbers.count),
         ]
         if self.floor is not None and not self.test_room:
             lines.append(strings.DEBUG["floor"].format(seed=self.floor.seed,

@@ -63,6 +63,23 @@ class AssetFactory:
     def __init__(self):
         self._sprites = {}
         self._fonts = {}
+        self._colors = {}
+
+    def sprite_colors(self, name):
+        """RGB-litir sem sprite-ið notar (án augna), í röð fyrstu notkunar; í cache."""
+        cached = self._colors.get(name)
+        if cached is not None:
+            return list(cached)
+        out = []
+        for row in SPRITES[name]["grid"]:
+            for ch in row:
+                if ch in ".*":
+                    continue
+                c = _rgb(PALETTE[ch])
+                if c not in out:
+                    out.append(c)
+        self._colors[name] = tuple(out)
+        return list(out)
 
     # ── Sprites ───────────────────────────────────
     def sprite_size(self, name):
