@@ -11,8 +11,8 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 | Milestone | Heiti | Staða |
 |---|---|---|
 | M1 | Grunnur | lokið |
-| M2 | Kort | í vinnslu |
-| M3 | Ljós | ekki byrjað |
+| M2 | Kort | lokið |
+| M3 | Ljós | í vinnslu |
 | M4 | Bardagi | ekki byrjað |
 | M5 | Rúnir og sérherbergi | ekki byrjað |
 | M6 | Fyrsti Boss og heil hæð | ekki byrjað |
@@ -22,12 +22,13 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 ## Næsta skref
 
-M1 er lokið (commit „M1: Grunnur“, tag `m1`). M2 · Kort er skipt í tvö verk sem `coder` vinnur í röð:
+M1 og M2 eru lokið (tags `m1`, `m2`). M3 · Ljós er skipt í þrjú verk sem `coder` vinnur í röð:
 
-1. **M2-1 Rökfræði kortsins:** `core/rng.py` (mix_seed), Biome, Room, Floor (heill), FloorGenerator, Fov, FlowField, RunContext; test_generator.py, test_fov.py, test_flow_field.py.
-2. **M2-2 Samþætting og teikning:** Prop, Stairs, Gate, Minimap, sjónlínumaski í Renderer, útlit dyra/sprungna/svells/beina, RunState með alvöru hæð, Tab-kort, F6, stórt kort í pásu.
+1. **M3-1 Lampi og lightmap:** EventBus, Lantern, LightMap (tekur við sjónlínumaskanum úr Renderer), emissive-lag, sprunguljós; test_lantern.py, test_light.py.
+2. **M3-2 Eldstæði, tunnur, pickups, Blossi og agnir:** Brazier, Barrel, Pickup, ParticleSystem, Blossi (ljós, kostnaður, cooldown), F7.
+3. **M3-3 HUD og PostFX:** HUD (hjörtu, lýsismælir, silfur, slots, borði, ábending; tekur við minimap og hæðarheiti úr RunState), PostFX (blossar, fade, vignette við lágt lýsi).
 
-Svo hliðið (regla 8), commit „M2: Kort“, tag `m2`, push.
+Svo hliðið (regla 8), commit „M3: Ljós“, tag `m3`, push. Viðmiðunarmyndir fyrir M3: `build/pdf/p08_obj169/170/171_576x432.png` (mynd 5: 100, 45 og 0 lýsi) og `build/pdf/p03_obj148_1280x720.png` (mynd 1 og 22: HUD).
 
 ## Viðmið
 
@@ -45,6 +46,18 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[m]` F11 skiptir í fullscreen og til baka; F3 sýnir FPS sem helst í 60. F3-rofinn er prófaður (`test_f3_toggles_fps_overlay`), en fullscreen og raunveruleg rammatíðni þurfa alvöru glugga. **Skoða:** F11 tvisvar og F3 í prufuherberginu.
 - `[x]` `pytest` grænt: test_state_stack.py, test_player_movement.py, test_assets.py (195 próf).
 
+### M2 · Kort (hlið staðið: 250 próf græn, `--smoke 1800` skilar 0, skjámynd `build/screens/m2.png`)
+
+- `[x]` Nýtt run býr til 80 × 48 hæð með 10 herbergjum; sama seed gefur sömu hæð: `test_new_run_builds_80_by_48_floor_with_10_rooms`, `test_same_seed_same_floor` (test_state_stack.py og test_generator.py).
+- `[x]` Í 1000 seeds eru allar hæðir tengdar, með nákvæmlega 4 bardagaherbergi og eitt af hverri sértegund, og hverjar dyr 2 tiles: `test_size_and_room_types`, `test_all_floor_connected`, `test_doors`, `test_start_far_from_boss`, `test_corridors_only_touch_their_rooms`, `test_elite_is_optional`, `test_fallback_never_used` (test_generator.py). Aðallota mældi að auki 1800 önnur seeds í öllum biome.
+- `[x]` Myndavélin fylgir Sunnu og fer aldrei út fyrir hæðina: `test_camera_never_leaves_80x48_floor` (test_player_movement.py).
+- `[x]` Aðeins tiles í sjónlínu eru sýnd; það sem hefur sést áður er dimmt; ókannað er svart: `test_sight_after_enter`, `test_seen_never_shrinks_while_walking`, `test_fog_black_unexplored_and_lit_near_player`, `test_wall_blocks_sight`, `test_symmetry_on_generated_floor`; sést á `build/screens/m2.png`.
+- `[x]` Minimap í HUD sýnir aðeins herbergi sem hafa sést; Tab sýnir stóra kortið: `test_minimap_hides_unseen_rooms_and_stays_in_frame`, `test_tab_map_draws_large_map`.
+- `[x]` F6 (debug) sýnir alla hæðina og tegund hvers herbergis: `test_f6_toggles_reveal_only_with_debug`; sést á `build/screens/m2_f6.png`.
+- `[m]` Útlit hæðar, þoku og korta í alvöru glugga. **Skoða:** ganga um 1. hæð, halda Tab, fara í pásu (stóra kortið hægra megin). Til að prófa F6 þarf `DEBUG = True` í `solhvorf/config.py`. Kort af heilli hæð er á mynd 19 (bls. 19) og biome-litir á mynd 18 (bls. 18) í `honnunarskjal.pdf`; þær eru vektormyndir sem aðallotan gat ekki skoðað (ákvörðun #1), svo litir Íshella og Grýluhellis eru aðeins bornir saman við töfluna í kafla 13.
+- `[x]` `pytest` grænt: test_generator.py, test_fov.py, test_flow_field.py (250 próf alls).
+- Athugasemd: í M2 og M3 er hliðið að Boss-sal opið og stiginn stendur í salnum (ákvörðun #16), svo hægt er að ganga allar þrjár hæðirnar. Sunna rennur ekki enn á svelli (M7).
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -60,6 +73,15 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 9 | M1 | Sumar tölur í DESIGN.md eru ekki í kafla 23 (t.d. hreyfitaflan í kafla 15: 400 ms, 150 ms; eftirmyndir Dash 120 → 0 á 220 ms). | Nafngreindir fastar efst í einingunni sem notar þá, með tilvísun í kaflann. `config.py` er ekki breytt. | Kafli 23 fer óbreyttur í config.py. | 15, 16, 23 |
 | 11 | M1 | Kafli 14 segir að (x, y) sé „akkerispunktur texta“ en ekki hvar á textanum. | Miðjaður texti er miðjaður um (x, y) lárétt og lóðrétt; hægrijafnaður hefur hægri brún í x og vinstrijafnaður vinstri brún, báðir miðjaðir lóðrétt um y. Hnappatexti er í stærð 24. | Einfaldasta samræmda reglan; wireframes (vektor) er ekki hægt að skoða, sjá #1. | 14 |
 | 12 | M1 | Hvað gerist við afgang síðasta Dash-skrefsins (160 ms er 9.6 skref). | Dash fer nákvæmlega 64 px; afgangur skrefsins (um 6.7 ms) fer í venjulega göngu ef hreyfitakka er haldið. | Mýkri hreyfing; innan ± 1 px í prófinu. | 8 |
+| 14 | M2 | Skref 6 í kortagerðinni: hvað ef botnlangar eru færri en fjórir, og „fjærstu fyrst“ miðað við hvað? | Sérherbergin (Elite, kista, rúnasteinn, Huldukonan, í þeirri röð) fara fyrst í botnlanga, raðað eftir graf-fjarlægð frá byrjun, fjærstu fyrst; ef botnlangar duga ekki fá þau fjærstu herbergin sem eftir eru. Elite-herbergið er aldrei skurðpunktur í grafinu (alltaf valfrjálst); annars er hæðinni hafnað. *Endurskoðað í M2-1:* ströng regla („aðeins botnlangar“) gekk aldrei upp í mælingu (0 af 1350 gröfum höfðu fjóra botnlanga). Um 30% sérherbergja lenda í botnlanga; kista, rúnasteinn og Huldukonan geta legið á aðalleið. | Næsta túlkun við skjalið sem skilar hæð; kafli 13 segir Elite valfrjálst. | 13 |
+| 15 | M2 | `fallback_seed` er aðeins tryggt gilt í frumgerð höfundar, ekki í okkar útfærslu. | Eftir 200 misheppnaðar tilraunir byrjar leitin aftur frá `mix_seed(fallback_seed, biome)` og heldur áfram þar til hæð finnst. | Leikurinn má aldrei standa uppi án hæðar. | 13 |
+| 16 | M2 | Hliðið krefst innsigla (M4) og stiginn birtist þegar Boss deyr (M6), en hvorugt er til í M2. | Í M2 og M3 er hliðið opið og stiginn stendur í miðjum Boss-sal; frá M4 þarf fjögur innsigli og frá M6 birtist stiginn þegar Boss deyr. Stiginn á 3. hæð fer í aðalvalmynd þar til VictoryState kemur í M7. | Þannig er hægt að ganga allar þrjár hæðirnar strax í M2. | 13, 26 |
+| 17 | M2 | Hvað lokað hlið eða læst hurð stöðvar. | Lokað `Gate` stöðvar hreyfingu, sjónlínu og FlowField (tiles þess fara í `Floor.blocked`). | Ein regla á einum stað. | 13, 20 |
+| 18 | M2 | Minimap er 216 × 132 með 3 px á tile, en hæðin er 80 × 48 tiles (240 × 144 px); litir herbergjategunda og stærð Tab-kortsins eru ekki gefin. | Minimap fylgir Sunnu, klemmt við jaðra hæðar og klippt við rammann. Litir: byrjun `text`, bardagi `text_dim`, Elite #F08A3C, kista `focus`, rúnasteinn `ok`, Huldukonan #3E6FB5, Boss #8A5CC2 (ekkert rautt: það er frátekið fyrir hættu). Tab-kortið er 8 px á tile, miðjað, yfir dimmu. | Næst töflunni í kafla 14 án þess að klippa herbergi af. | 14 |
+| 19 | M2 | LightMap kemur í M3, en M2 á að sýna aðeins það sem er í sjónlínu. | Sjónlínumaski með 1 px á tile (í sjónlínu: full birta; séð áður: hálf; ókannað: svart) er margfaldaður yfir heiminn. LightMap tekur við honum í M3. | Uppfyllir viðmið M2 án þess að teikna tile fyrir tile í hverjum ramma. | 13, 15 |
+| 20 | M2 | Smáatriði sem kafli 13 gefur ekki: nágrannar í FlowField, samhverfa í Fov, hvar sprungur, svell og bein lenda. | FlowField er BFS með 4 nágrönnum. Fov notar samhverfa shadowcasting. Sprungur (1 af hverjum 41), svell (reitir 5 × 4 þar sem (bx + by) mod 3 = 0) og bein (skraut, 1 af hverjum 30) eru aðeins á gólfi inni í herbergjum; engar sprungur í byrjunarherbergi. | Prófin í kafla 27 krefjast samhverfu og „lækkar um 1“. | 13, 27 |
+| 21 | M2 | Bókstafleg kortagerð hafnaði of mörgu: 80 tilraunir að meðaltali og varahæðin notuð í 6% tilvika (skjalið: 13.3 og aldrei). | BSP klýfur stærsta reitinn sem hægt er að kljúfa, þvert á lengri hlið ef það gengur, annars á hinum ásnum. Báðar L-stefnur gangs eru reyndar áður en tenging er gefin upp á bátinn; spanning tree sleppir brún sem á engan gildan gang og tekur þá næstu. Tveir gangar mega deila dyrum (dyr eru samt alltaf nákvæmlega 2 tiles). Mælt á 3000 + 1800 seeds: 1.9 tilraunir að meðaltali, mest 10, varaleið aldrei notuð, 1.8 ms á hæð. | Engin regla kafla 13 er veikt; annars væru 6% hæða sama hæðin. | 13 |
+| 22 | M2 | Hvernig núverandi herbergi er „fyllt“ á minimap. | Fyllingin er litur tegundar blandaður til hálfs við lit spjaldsins; útlínan í lit tegundar. | Mynd 1 sýnir dempaða gráa fyllingu; óblandaður litur byrjunarherbergis var skjannahvítur. | 14 |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

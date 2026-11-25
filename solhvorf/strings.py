@@ -47,11 +47,34 @@ BANNERS = {
     "victory": "Sólin kemur upp.",
 }
 
+# ── HUD (kafli 14) ─────────────────────────────────
+HUD = {
+    "floor_label": "{n}. hæð · {biome}",
+}
+
+# ── [E]-ábendingar (HUD-eining 14) ─────────────────
+PROMPTS = {
+    "stairs": "[E] Niður á næstu hæð",
+}
+
+# ── Tegundir herbergja (kafli 13; F6 sýnir þær) ────
+ROOM_TYPES = {
+    "start": "Byrjun",
+    "combat": "Bardagi",
+    "elite": "Elite",
+    "chest": "Kista",
+    "rune": "Rúnasteinn",
+    "merchant": "Huldukonan",
+    "boss": "Boss-salur",
+}
+
 # ── F3-yfirlag (kafli 27) ──────────────────────────
 DEBUG = {
     "fps": "FPS {fps:.0f} · {ms:.1f} ms",
     "entities": "Verur: {n}",
     "seed": "Seed: {seed}",
+    "floor": "Hæð: seed {seed} · {attempts} tilraunir",
+    "biome": "Biome: {n} · {name}",
 }
 
 # ── Skipanalína (main.py) ──────────────────────────

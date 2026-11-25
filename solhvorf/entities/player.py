@@ -37,6 +37,7 @@ class Player(Entity):
         self.dash_elapsed_ms = 0.0
         self._afterimages_spawned = 0
         self.afterimages = []       # [pos: Vector2, facing: int, age_ms: float]
+        self.target_prop = None     # næsti Prop innan interact_radius (RunState setur)
 
     # ── Eiginleikar ───────────────────────────────
     @property
@@ -77,8 +78,9 @@ class Player(Entity):
         return False
 
     def interact(self):
-        # Notkun (E) kemur í M2/M3.
-        pass
+        """Notar Prop-ið sem RunState valdi (target_prop), ef það er til."""
+        if self.target_prop is not None:
+            self.target_prop.interact(self)
 
     # ── Uppfærsla ─────────────────────────────────
     def _update_facing(self, x):

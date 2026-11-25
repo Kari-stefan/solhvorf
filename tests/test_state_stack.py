@@ -195,6 +195,13 @@ def run_game(game):
     return game
 
 
+@pytest.fixture
+def test_room_game(game):
+    from solhvorf.states.run import RunState
+    game.stack.switch(RunState(game), seed=WORLD["fallback_seed"], test_room=True)
+    return game
+
+
 def test_game_screen_is_window_size(game):
     assert game.screen.get_size() == WINDOW
     assert game.running is True
@@ -262,8 +269,8 @@ def test_disabled_button_never_focused_or_activated():
     assert hits == []
 
 
-def test_run_state_interior_is_20_by_12(run_game):
-    run = run_game.stack.top
+def test_run_state_interior_is_20_by_12(test_room_game):
+    run = test_room_game.stack.top
     floor = run.floor
     assert (floor.w, floor.h) == (24, 16)
     cells = [(x, y) for y in range(floor.h) for x in range(floor.w) if not floor.is_wall(x, y)]
@@ -288,16 +295,16 @@ def test_run_state_interior_is_20_by_12(run_game):
     assert p.pos.y == pytest.approx(8 * TILE)
 
 
-def test_run_state_player_moves_right_and_stays_inside(run_game):
-    run = run_game.stack.top
+def test_run_state_player_moves_right_and_stays_inside(test_room_game):
+    run = test_room_game.stack.top
     p = run.player
     x0 = p.pos.x
-    run_game.step_frame(FIXED_DT, [kdown("d")])
+    test_room_game.step_frame(FIXED_DT, [kdown("d")])
     for _ in range(29):
-        run_game.step_frame(FIXED_DT, [])
+        test_room_game.step_frame(FIXED_DT, [])
     assert p.pos.x > x0 + 30
     for _ in range(570):
-        run_game.step_frame(FIXED_DT, [])
+        test_room_game.step_frame(FIXED_DT, [])
     assert p.pos.x <= 22 * TILE - p.radius + 1e-6
     assert p.pos.x > 21 * TILE
     assert 2 * TILE <= p.pos.y <= 14 * TILE
@@ -446,3 +453,443 @@ def test_smoke_bot_never_presses_forbidden_keys():
                 assert e.key not in forbidden
     assert {pygame.KEYDOWN, pygame.KEYUP, pygame.MOUSEMOTION,
             pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP} <= types
+
+
+# ── M2-2: alvöru hæð, sjónlína, Props, minimap og F6 ───────────────
+
+from solhvorf.world.biome import Biome  # noqa: E402
+from solhvorf.world.floor import T_FLOOR, T_ICE  # noqa: E402
+
+
+def _stairs(run):
+    from solhvorf.entities.props import Stairs
+    found = [p for p in run.props if isinstance(p, Stairs)]
+    assert len(found) == 1
+    return found[0]
+
+
+def _gates(run):
+    from solhvorf.entities.props import Gate
+    return [p for p in run.props if isinstance(p, Gate)]
+
+
+def _rgb(hex_color):
+    c = pygame.Color(hex_color)
+    return (c.r, c.g, c.b)
+
+
+def test_new_run_builds_80_by_48_floor_with_10_rooms(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    assert (floor.w, floor.h) == (WORLD["floor_w"], WORLD["floor_h"]) == (80, 48)
+    assert len(floor.rooms) == WORLD["rooms"] == 10
+    assert floor.biome == 1
+    assert run.ctx.biome_index == 1
+    assert floor.surface is not None
+    assert floor.surface.get_size() == (80 * TILE, 48 * TILE)
+    assert floor.room_at(run.player.pos) is floor.start_room
+    assert run.player.pos == pygame.math.Vector2(floor.start_room.center_px())
+    assert run.player in run.entities
+    assert all(p in run.entities for p in run.props)
+
+
+def test_same_seed_same_floor(game):
+    from solhvorf.states.run import RunState
+    a = RunState(game)
+    a.enter(seed=1234)
+    b = RunState(game)
+    b.enter(seed=1234)
+    assert a.floor.tiles == b.floor.tiles
+    c = RunState(game)
+    c.enter(seed=1235)
+    assert c.floor.tiles != a.floor.tiles
+
+
+def test_sight_after_enter(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    assert run.visible
+    assert run.visible <= floor.seen
+    assert floor.start_room.state == "active"
+    assert floor.boss_room.state == "unseen"
+    assert floor.boss_room.center_tile() not in floor.seen
+    assert run.flow.value(*floor.tile_at(run.player.pos)) == 0
+
+
+def test_seen_never_shrinks_while_walking(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    prev = set(floor.seen)
+    tiles = {floor.tile_at(run.player.pos)}
+    run_game.step_frame(FIXED_DT, [kdown("d"), kdown("s")])
+    for i in range(240):
+        if i == 120:
+            run_game.step_frame(FIXED_DT, [kup("d"), kdown("a")])
+        else:
+            run_game.step_frame(FIXED_DT, [])
+        assert prev <= floor.seen
+        assert run.visible <= floor.seen
+        prev = set(floor.seen)
+        tiles.add(floor.tile_at(run.player.pos))
+    assert len(tiles) > 3          # Sunna fór á ný tile
+
+
+def test_stairs_next_floor_through_biomes_then_menu(run_game):
+    from solhvorf.states.main_menu import MainMenuState
+    run = run_game.stack.top
+    first_floor = run.floor
+    run.next_floor()
+    assert run.floor is first_floor       # aldrei skipt í miðri uppfærslu
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.biome_index == 2
+    floor2 = run.floor
+    assert floor2 is not first_floor
+    assert floor2.biome == 2
+    assert any(T_ICE in row for row in floor2.tiles)
+    assert floor2.room_at(run.player.pos) is floor2.start_room
+    assert run.visible <= floor2.seen
+    assert floor2.boss_room.center_tile() not in floor2.seen
+    assert floor2.boss_room.state == "unseen"
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.biome_index == 3
+    assert run.floor.biome == 3
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    assert isinstance(run_game.stack.top, MainMenuState)
+
+
+def test_new_floor_seen_is_reset(run_game):
+    run = run_game.stack.top
+    # Gengið um 1. hæð svo seen stækki.
+    run_game.step_frame(FIXED_DT, [kdown("d")])
+    for _ in range(90):
+        run_game.step_frame(FIXED_DT, [])
+    run_game.step_frame(FIXED_DT, [kup("d")])
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    floor2 = run.floor
+    assert floor2.seen == run.visible     # aðeins það sem sést frá byrjun
+
+
+def test_e_at_stairs_goes_to_next_floor(run_game):
+    from solhvorf.config import PLAYER
+    run = run_game.stack.top
+    stairs = _stairs(run)
+    assert stairs.prompt_key == "stairs"
+    # Utan 22 px: ekkert skotmark og E gerir ekkert.
+    run.player.pos = stairs.pos + pygame.math.Vector2(PLAYER["interact_radius"] + 6, 0)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.player.target_prop is None
+    run_game.step_frame(FIXED_DT, [kdown("e")])
+    run_game.step_frame(FIXED_DT, [kup("e")])
+    assert run.ctx.biome_index == 1
+    for _ in range(20):                    # input buffer rennur út
+        run_game.step_frame(FIXED_DT, [])
+    # Innan 22 px: stiginn er skotmark og E fer niður.
+    run.player.pos = stairs.pos + pygame.math.Vector2(PLAYER["interact_radius"] - 4, 0)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.player.target_prop is stairs
+    run_game.step_frame(FIXED_DT, [kdown("e")])
+    assert run.ctx.biome_index == 2
+    assert run.floor.biome == 2
+    assert run.player.target_prop is not stairs
+
+
+def test_gates_open_after_load_and_close_blocks(run_game):
+    from solhvorf.world.fov import Fov
+    run = run_game.stack.top
+    floor = run.floor
+    gates = _gates(run)
+    assert gates
+    assert all(not g.closed for g in gates)
+    assert not floor.blocked
+    assert sum(g.kind == "gate" for g in gates) == 1
+    boss_gate = next(g for g in gates if g.kind == "gate")
+    assert sorted(boss_gate.tiles) == sorted(floor.boss_room.doors[0])
+    expected_doors = sum(len(r.doors) for r in floor.rooms if r.type in ("combat", "elite"))
+    assert sum(g.kind == "door" for g in gates) == expected_doors
+
+    g = boss_gate
+    room = floor.boss_room
+    (ax, ay), (bx, by) = g.tiles
+    if ay == by:     # dyr hlið við hlið: gengið lóðrétt í gegn
+        d = (0, 1) if room.contains_tile(ax, ay + 1) else (0, -1)
+    else:
+        d = (1, 0) if room.contains_tile(ax + 1, ay) else (-1, 0)
+    inside = (ax + d[0], ay + d[1])
+    outside = (ax - d[0], ay - d[1])
+    radius = WORLD["fov_tiles"]
+    assert room.contains_tile(*inside)
+    assert floor.is_floor_tile(*outside) and not floor.is_wall(*outside)
+    assert outside in Fov.compute(floor, *inside, radius)
+
+    g.close()
+    assert g.closed
+    for t in g.tiles:
+        assert t in floor.blocked
+        assert floor.is_wall(*t)
+    assert outside not in Fov.compute(floor, *inside, radius)
+    g.open()
+    assert not g.closed
+    assert not floor.blocked
+    assert not any(floor.is_wall(*t) for t in g.tiles)
+    assert outside in Fov.compute(floor, *inside, radius)
+
+
+def test_gate_pos_is_center_and_closed_gate_draws_bars():
+    from solhvorf.config import PALETTE
+    from solhvorf.entities.props import Gate
+    from solhvorf.world.floor import Floor, T_DOOR
+    f = Floor(10, 10)
+    f.fill_rect(1, 1, 8, 8, T_FLOOR)
+    f.tiles[4][3] = T_DOOR
+    f.tiles[4][4] = T_DOOR
+    g = Gate(f, [(3, 4), (4, 4)], kind="gate", closed=True)
+    assert g.pos == pygame.math.Vector2(4 * TILE, 4.5 * TILE)
+    assert f.blocked == {(3, 4), (4, 4)}
+    bar, beam = _rgb(PALETTE["s"]), _rgb(PALETTE["y"])
+    assert bar == _rgb("#B9BED0") and beam == _rgb("#FFD166")
+
+    def door_colors(gate):
+        surf = pygame.Surface((160, 160))
+        surf.fill((0, 0, 0))
+        gate.draw(surf, (0, 0), 1.0)
+        return {tuple(surf.get_at((x, y)))[:3]
+                for y in range(4 * TILE, 5 * TILE) for x in range(3 * TILE, 5 * TILE)}
+
+    colors = door_colors(g)
+    assert bar in colors and beam in colors
+    d = Gate(f, [(3, 4), (4, 4)], kind="door", closed=True)
+    colors = door_colors(d)
+    assert bar in colors and beam not in colors
+    d.open()
+    g.open()
+    assert not f.blocked
+    assert door_colors(g) == {(0, 0, 0)}
+
+
+def test_f6_toggles_reveal_only_with_debug(run_game, monkeypatch):
+    from solhvorf import config
+    run = run_game.stack.top
+    monkeypatch.setattr(config, "DEBUG", False)
+    tap(run_game, "f6")
+    assert run.reveal_all is False
+    monkeypatch.setattr(config, "DEBUG", True)
+    tap(run_game, "f6")
+    assert run.reveal_all is True
+    for _ in range(3):
+        run_game.step_frame(FIXED_DT, [])
+    tap(run_game, "f6")
+    assert run.reveal_all is False
+
+
+def test_drawing_real_floor_tab_reveal_and_pause(run_game, monkeypatch):
+    from solhvorf import config
+    from solhvorf.states.pause import PauseState
+    from solhvorf.ui import layout
+    run = run_game.stack.top
+    run_game.step_frame(FIXED_DT, [kdown("d")])
+    for _ in range(20):
+        run_game.step_frame(FIXED_DT, [])
+    # Tab haldið: dimma + stórt kort; leikurinn heldur áfram.
+    t = run.time_s
+    run_game.step_frame(FIXED_DT, [kdown("tab")])
+    for _ in range(5):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.time_s > t
+    run_game.step_frame(FIXED_DT, [kup("tab")])
+    # F6 í debug-ham
+    monkeypatch.setattr(config, "DEBUG", True)
+    tap(run_game, "f6")
+    assert run.reveal_all
+    for _ in range(5):
+        run_game.step_frame(FIXED_DT, [])
+    # Pása með stóra kortinu
+    tap(run_game, "escape")
+    assert isinstance(run_game.stack.top, PauseState)
+    for _ in range(5):
+        run_game.step_frame(FIXED_DT, [])
+    panel = pygame.Rect(layout.PAUSE["panel_map"]["rect"])
+    region = run_game.screen.subsurface(panel.inflate(-8, -8))
+    colors = {tuple(region.get_at((x, y)))[:3]
+              for y in range(0, region.get_height(), 2)
+              for x in range(0, region.get_width(), 2)}
+    assert len(colors) > 2          # meira en spjaldið eitt
+
+
+def test_tab_map_draws_large_map(run_game):
+    from solhvorf.config import UI
+    run = run_game.stack.top
+    run_game.step_frame(FIXED_DT, [])
+    before = pygame.image.tobytes(run_game.screen, "RGB")
+    run_game.step_frame(FIXED_DT, [kdown("tab")])
+    after = pygame.image.tobytes(run_game.screen, "RGB")
+    assert before != after
+    # Núverandi herbergi (byrjun) fyllt í sínum lit, 8 px á tile, miðjað á skjánum.
+    from solhvorf.ui.layout import ROOM_COLORS, TAB_MAP_SCALE
+    floor = run.floor
+    ox = (WINDOW[0] - floor.w * TAB_MAP_SCALE) // 2
+    oy = (WINDOW[1] - floor.h * TAB_MAP_SCALE) // 2
+    r = floor.start_room
+    probe = (ox + r.x * TAB_MAP_SCALE + 2, oy + r.y * TAB_MAP_SCALE + 2)
+    assert tuple(run_game.screen.get_at(probe))[:3] == tuple(pygame.Color(ROOM_COLORS["start"]).lerp(pygame.Color(UI["panel"]), 0.5))[:3]
+
+
+def _minimap_room_probe(floor, mm, player_pos, room):
+    """Skjápunktur á efri brún herbergis í litla kortinu (eða None)."""
+    from solhvorf.ui.layout import MINIMAP_SCALE
+    frame = mm.small_rect()
+    inner = frame.inflate(-4, -4)
+    vx, vy = mm.small_view_offset(floor, player_pos)
+    base_x, base_y = frame.x - vx, frame.y - vy
+    y = base_y + room.y * MINIMAP_SCALE
+    for tx in range(room.w):
+        x = base_x + (room.x + tx) * MINIMAP_SCALE
+        if inner.collidepoint(x, y):
+            return (x, y)
+    return None
+
+
+def test_minimap_hides_unseen_rooms_and_stays_in_frame(run_game):
+    from solhvorf.config import UI
+    from solhvorf.ui.layout import HUD, ROOM_COLORS
+    from solhvorf.ui.minimap import Minimap
+    run = run_game.stack.top
+    floor = run.floor
+    mm = Minimap(run_game.assets)
+    ppos = run.player.pos
+    room = probe = None
+    for r in floor.rooms:
+        if r.state == "unseen":
+            probe = _minimap_room_probe(floor, mm, ppos, r)
+            if probe is not None:
+                room = r
+                break
+    assert room is not None
+
+    sentinel = (1, 2, 3)
+    frame = pygame.Rect(HUD["minimap"]["rect"])
+    assert frame == pygame.Rect(1032, 32, 216, 132)
+    for reveal in (False, True):
+        surf = pygame.Surface(WINDOW)
+        surf.fill(sentinel)
+        mm.draw_small(surf, floor, ppos, reveal_all=reveal)
+        got = tuple(surf.get_at(probe))[:3]
+        if reveal:
+            assert got == _rgb(ROOM_COLORS[room.type])
+        else:
+            assert got == _rgb(UI["panel"])
+        # Enginn pixill utan rammans breytist.
+        outside = surf.copy()
+        outside.fill(sentinel, frame)
+        assert pygame.transform.average_color(outside)[:3] == sentinel
+        mask = pygame.mask.from_threshold(outside, sentinel, (1, 1, 1, 255))
+        assert mask.count() == WINDOW[0] * WINDOW[1]
+    # Byrjunarherbergið (núverandi) er fyllt í sínum lit.
+    sp = _minimap_room_probe(floor, mm, ppos, floor.start_room)
+    assert tuple(surf.get_at((sp[0] + 3, sp[1] + 3)))[:3] == tuple(pygame.Color(ROOM_COLORS["start"]).lerp(pygame.Color(UI["panel"]), 0.5))[:3]
+
+
+def test_room_colors_never_danger():
+    from solhvorf.config import ROOM_TYPES, UI
+    from solhvorf.ui.layout import ROOM_COLORS
+    assert set(ROOM_COLORS) == set(ROOM_TYPES)
+    assert UI["danger"].upper() not in {c.upper() for c in ROOM_COLORS.values()}
+
+
+def test_fog_black_unexplored_and_lit_near_player(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    run_game.step_frame(FIXED_DT, [])
+    world = run_game.renderer.world
+    ox, oy = run.camera.offset(1.0)
+    view_w, view_h = world.get_size()
+    ptx, pty = floor.tile_at(run.player.pos)
+    unseen = lit = None
+    for ty in range(floor.h):
+        for tx in range(floor.w):
+            sx, sy = tx * TILE + TILE // 2 - ox, ty * TILE + TILE // 2 - oy
+            if not (0 <= sx < view_w and 0 <= sy < view_h):
+                continue
+            drawn = floor.surface.get_at((tx * TILE + TILE // 2,
+                                          ty * TILE + TILE // 2))[:3] != (0, 0, 0)
+            if unseen is None and (tx, ty) not in floor.seen and drawn:
+                unseen = (sx, sy)
+            if (lit is None and (tx, ty) in run.visible and floor.is_floor_tile(tx, ty)
+                    and abs(tx - ptx) + abs(ty - pty) >= 3):
+                lit = (sx, sy)
+    assert lit is not None and unseen is not None
+    assert tuple(world.get_at(lit))[:3] != (0, 0, 0)
+    assert tuple(world.get_at(unseen))[:3] == (0, 0, 0)
+
+
+def test_renderer_fog_handles_offsets_outside_floor(game):
+    from solhvorf.core.camera import Camera
+    from solhvorf.world.floor import Floor
+    f = Floor(10, 6)
+    f.fill_rect(1, 1, 8, 4, T_FLOOR)
+    game.assets.floor_surface(f, Biome.get(1))
+    r = game.renderer
+    screen = pygame.Surface(WINDOW)
+    cam = Camera()
+    cam.set_bounds(f.w * TILE, f.h * TILE)      # minni en sýnin: neikvæð hliðrun
+    cam.follow((0, 0))
+    cam.snap()
+    # Engin þoka áður en set_visibility er kallað fyrir hæðina.
+    r.draw_world(screen, f, [], cam, 1.0)
+    ox, oy = cam.offset(1.0)
+    assert ox < 0 and oy < 0
+    far = (5 * TILE + 8 - ox, 2 * TILE + 8 - oy)
+    assert r.world.get_at(far)[:3] != (0, 0, 0)
+
+    r.set_visibility(f, {(2, 2)}, {(2, 2), (3, 2)})
+    cam.trauma = 1.0                            # hristingur
+    cam.time = 0.37
+    r.draw_world(screen, f, [], cam, 1.0)
+    ox, oy = cam.offset(1.0)
+    vis = r.world.get_at((2 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3]
+    seen = r.world.get_at((3 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3]
+    dark = r.world.get_at((5 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3]
+    assert vis != (0, 0, 0)
+    assert seen != (0, 0, 0)
+    assert sum(seen) < sum(vis)
+    assert dark == (0, 0, 0)
+    # Stór jákvæð hliðrun út fyrir hæðina veldur ekki villu.
+    cam.trauma = 0.0
+    cam.pos.update(2000, 2000)
+    cam.snap()
+    r.draw_world(screen, f, [], cam, 1.0)
+    # fog=False: engin þoka
+    cam.follow((0, 0))
+    cam.snap()
+    r.draw_world(screen, f, [], cam, 1.0, fog=False)
+    ox, oy = cam.offset(1.0)
+    assert r.world.get_at((5 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3] != (0, 0, 0)
+
+
+def test_test_room_has_no_fog_minimap_or_stairs(test_room_game):
+    run = test_room_game.stack.top
+    assert run.props == []
+    assert not test_room_game.renderer.has_fog_for(run.floor)
+    for _ in range(3):
+        test_room_game.step_frame(FIXED_DT, [])
+
+
+def test_debug_info_has_floor_seed_and_biome(run_game):
+    run = run_game.stack.top
+    text = " ".join(run.debug_info())
+    assert str(run.floor.seed) in text
+    assert str(run.floor.attempts) in text
+    assert "Hraunhellar" in text
+    tap(run_game, "f3")
+    run_game.step_frame(FIXED_DT, [])
+
+
+def test_strings_for_m2():
+    from solhvorf import strings
+    assert strings.PROMPTS["stairs"] == "[E] Niður á næstu hæð"
+    assert strings.HUD["floor_label"].format(n=1, biome="Hraunhellar") == "1. hæð · Hraunhellar"
+    assert set(strings.ROOM_TYPES) == {"start", "combat", "elite", "chest", "rune",
+                                       "merchant", "boss"}
+    assert strings.ROOM_TYPES["boss"] == "Boss-salur"

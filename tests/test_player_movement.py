@@ -308,17 +308,18 @@ def test_input_debug_key():
 
 # ── Teikning (reykpróf: lög 0, 1 og 4 keyra án villu) ──
 def test_renderer_draws_player_after_dash():
-    from solhvorf.config import BIOMES, VIEW, WINDOW
+    from solhvorf.config import VIEW, WINDOW
     from solhvorf.core.camera import Camera
     from solhvorf.entities.entity import Entity
     from solhvorf.render.assets import AssetFactory
     from solhvorf.render.renderer import Renderer
+    from solhvorf.world.biome import Biome
 
     assets = AssetFactory()
     Entity.assets = assets
     try:
         p, f = make_player(center_of(4, 6))
-        assets.floor_surface(f, BIOMES["hraun"])
+        assets.floor_surface(f, Biome.get("hraun"))
         p.move_input = Vector2(-1, 0)
         p.dash()
         step(p, 5)
@@ -339,3 +340,25 @@ def test_renderer_draws_player_after_dash():
                    for dx in range(-6, 7) for dy in range(-10, 5))
     finally:
         Entity.assets = None
+
+
+# ── Myndavél á alvöru hæð (M2) ───────────────────
+def test_camera_never_leaves_80x48_floor():
+    from solhvorf.config import VIEW, WORLD
+    from solhvorf.core.camera import Camera
+    fw, fh = WORLD["floor_w"] * TILE, WORLD["floor_h"] * TILE
+    assert (fw, fh) == (1280, 768)
+    cam = Camera(VIEW)
+    cam.set_bounds(fw, fh)
+    targets = [(0, 0), (fw, 0), (0, fh), (fw, fh), (fw / 2, fh / 2),
+               (-100, -100), (fw + 100, fh + 100)]
+    for t in targets:
+        cam.follow(t)
+        cam.snap()
+        ox, oy = cam.offset()
+        assert 0 <= ox <= 1280 - 640
+        assert 0 <= oy <= 768 - 360
+    cam.follow((0, 0))
+    assert cam.offset() == (0, 0)
+    cam.follow((fw, fh))
+    assert cam.offset() == (640, 408)

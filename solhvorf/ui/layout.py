@@ -7,6 +7,8 @@ horn. Texti: {"pos": (x, y), "size": n, "align": ...} þar sem
 - "left":   vinstri brún í x, miðjaður lóðrétt um y.
 """
 
+from ..config import UI
+
 BUTTON_FONT = 24          # leturstærð hnappatexta
 DIM_ALPHA = 170           # dimma yfir run-myndinni (overlay-skjáir)
 
@@ -39,4 +41,29 @@ PAUSE = {
 # ── F3-yfirlag (kafli 27; staðsetning ekki í kafla 14) ──
 DEBUG_OVERLAY = {
     "pos": (8, 8), "size": 18, "align": "left", "line_h": 20,
+}
+
+# ── HUD (kafli 14, HUD-taflan; M2 hluti) ───────────
+HUD = {
+    "minimap": {"rect": (1032, 32, 216, 132)},                           # 4
+    "floor_label": {"pos": (1248, 172), "size": 22, "align": "right",    # 5
+                    "line_h": 22},
+    "prompt": {"pos": (640, 570), "size": 24, "align": "center"},        # 14
+}
+
+# ── Kort (Minimap) ─────────────────────────────────
+MINIMAP_SCALE = 3          # lítið kort í HUD: 3 px á tile
+PAUSE_MAP_SCALE = 4        # stórt kort í pásu: 4 px á tile
+TAB_MAP_SCALE = 8          # Tab-kort: 8 px á tile
+ROOM_LABEL_SIZE = 16       # F6: tegund herbergis yfir miðju þess
+
+# Litir tegunda herbergja. Rautt (danger) er ALDREI notað hér (kafli 14).
+ROOM_COLORS = {
+    "start": UI["text"],
+    "combat": UI["text_dim"],
+    "elite": "#F08A3C",
+    "chest": UI["focus"],
+    "rune": UI["ok"],
+    "merchant": "#3E6FB5",
+    "boss": "#8A5CC2",
 }

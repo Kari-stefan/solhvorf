@@ -9,7 +9,7 @@ import pygame
 
 from ..config import ELITE, OUTLINE, PALETTE, TILE
 from ..sprites import SPRITES
-from ..world.floor import T_WALL
+from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_ICE, T_WALL
 
 # ── Fastar úr kafla 15 („Tiles, ljós og lög“) sem eru ekki í config.py ──
 WALL_VISIBLE_TILES = 2      # veggir innan 2 tiles (Chebyshev) frá gólfi eru teiknaðir
@@ -19,6 +19,18 @@ WALL_LIP_PX = 7             # neðri 7 px veggjar með gólf fyrir neðan: brún
 WALL_LIP_STRIPE_PX = 4      # 1 px lóðrétt strik á 4 px fresti (stuðlaberg)
 WALL_MARK_POS = (4, 2)      # stutt lóðrétt strik ofarlega til vinstri
 WALL_MARK_SIZE = (1, 4)     # 1 × 4 px
+# Sérstök tiles (kafli 15): litir sem eru ekki í config.py
+CRACK_COLOR = "#E0752D"     # sprunga (biome 1): fjögurra punkta brotalína
+CRACK_POINTS = 4
+CRACK_MARGIN = 2            # punktar brotalínu eru 2 px frá brún tile
+ICE_COLOR = "#6FA6CB"       # svell (biome 2)
+ICE_GLINT_COLOR = "#D6F0FA"
+ICE_GLINT_SIZE = (5, 1)     # 5 × 1 px glampi
+BONE_COLOR = "#D9D4C3"      # bein (biome 3): 8 px lárétt strik með endum
+BONE_LEN = 8
+BONE_END_PX = 1             # endarnir ná 1 px upp og niður
+BONE_MARGIN = 2             # fjarlægð frá brún tile (lóðrétt)
+DOOR_THRESHOLD_POS = TILE // 2   # 1 px þröskuldur þvert á gönguleið, mitt í tile
 
 # Deterministic heiltöluhash af tile-hnitum (fmix32 úr MurmurHash3).
 _HASH_X = 0x9E3779B1
@@ -134,31 +146,38 @@ class AssetFactory:
 
     # ── Gólfmynd ──────────────────────────────────
     def floor_surface(self, floor, biome):
-        floor_c = _rgb(biome["floor"])
-        floor2_c = _rgb(biome["floor2"])
-        wall_c = _rgb(biome["wall"])
-        edge_c = _rgb(biome["edge"])
+        """Teiknar alla hæðina einu sinni í Surface (floor.w × floor.h tiles).
+
+        `biome` er Biome-hlutur (eigindi floor, floor2, wall og edge).
+        """
+        floor_c = _rgb(biome.floor)
+        floor2_c = _rgb(biome.floor2)
+        wall_c = _rgb(biome.wall)
+        edge_c = _rgb(biome.edge)
         surf = pygame.Surface((floor.w * TILE, floor.h * TILE))
         surf.fill(BLACK)
+        tiles = floor.tiles
 
         def is_floor(tx, ty):
-            return floor.in_bounds(tx, ty) and floor.tiles[ty][tx] != T_WALL
+            return floor.in_bounds(tx, ty) and tiles[ty][tx] != T_WALL
 
         r = WALL_VISIBLE_TILES
         for ty in range(floor.h):
             for tx in range(floor.w):
                 px, py = tx * TILE, ty * TILE
                 if is_floor(tx, ty):
+                    tile = tiles[ty][tx]
                     h = tile_hash(tx, ty)
-                    if h % FLOOR2_ONE_IN == 0:
-                        base, spot = floor2_c, floor_c
-                    else:
-                        base, spot = floor_c, floor2_c
-                    surf.fill(base, (px, py, TILE, TILE))
-                    sw, sh = FLOOR_SPOT_SIZE
-                    sx = (h >> 8) % (TILE - sw + 1)
-                    sy = (h >> 16) % (TILE - sh + 1)
-                    surf.fill(spot, (px + sx, py + sy, sw, sh))
+                    if tile == T_ICE:
+                        self._draw_ice(surf, px, py, h)
+                        continue
+                    self._draw_floor_tile(surf, px, py, h, floor_c, floor2_c)
+                    if tile == T_DOOR:
+                        self._draw_threshold(surf, floor, tx, ty, px, py, edge_c)
+                    elif tile == T_CRACK:
+                        self._draw_crack(surf, px, py, h)
+                    elif tile == T_BONES:
+                        self._draw_bones(surf, px, py, h)
                     continue
                 near = any(
                     is_floor(tx + dx, ty + dy)
@@ -180,3 +199,60 @@ class AssetFactory:
                     surf.fill(edge_c, (px, py + TILE - 1, TILE, 1))
         floor.surface = surf
         return surf
+
+    # ── Einstök tiles ─────────────────────────────
+    @staticmethod
+    def _draw_floor_tile(surf, px, py, h, floor_c, floor2_c):
+        if h % FLOOR2_ONE_IN == 0:
+            base, spot = floor2_c, floor_c
+        else:
+            base, spot = floor_c, floor2_c
+        surf.fill(base, (px, py, TILE, TILE))
+        sw, sh = FLOOR_SPOT_SIZE
+        sx = (h >> 8) % (TILE - sw + 1)
+        sy = (h >> 16) % (TILE - sh + 1)
+        surf.fill(spot, (px + sx, py + sy, sw, sh))
+
+    @staticmethod
+    def _draw_threshold(surf, floor, tx, ty, px, py, edge_c):
+        """1 px þröskuldur þvert á gönguleiðina.
+
+        Dyra-tile hlið við hlið (lárétt): gengið lóðrétt í gegn, lárétt lína.
+        Hvort ofan á öðru: lóðrétt lína.
+        """
+        def is_door(x, y):
+            return floor.in_bounds(x, y) and floor.tiles[y][x] == T_DOOR
+
+        if is_door(tx - 1, ty) or is_door(tx + 1, ty):
+            surf.fill(edge_c, (px, py + DOOR_THRESHOLD_POS, TILE, 1))
+        else:
+            surf.fill(edge_c, (px + DOOR_THRESHOLD_POS, py, 1, TILE))
+
+    @staticmethod
+    def _draw_crack(surf, px, py, h):
+        span = TILE - 2 * CRACK_MARGIN
+        step = span / (CRACK_POINTS - 1)
+        points = []
+        for i in range(CRACK_POINTS):
+            x = px + CRACK_MARGIN + round(i * step)
+            y = py + CRACK_MARGIN + (h >> (4 * i + 3)) % (span + 1)
+            points.append((x, y))
+        pygame.draw.lines(surf, _rgb(CRACK_COLOR), False, points)
+
+    @staticmethod
+    def _draw_ice(surf, px, py, h):
+        surf.fill(_rgb(ICE_COLOR), (px, py, TILE, TILE))
+        gw, gh = ICE_GLINT_SIZE
+        gx = (h >> 8) % (TILE - gw + 1)
+        gy = (h >> 16) % (TILE - gh + 1)
+        surf.fill(_rgb(ICE_GLINT_COLOR), (px + gx, py + gy, gw, gh))
+
+    @staticmethod
+    def _draw_bones(surf, px, py, h):
+        color = _rgb(BONE_COLOR)
+        x0 = px + (h >> 8) % (TILE - BONE_LEN + 1)
+        span = TILE - 2 * BONE_MARGIN
+        y = py + BONE_MARGIN + (h >> 16) % span
+        surf.fill(color, (x0, y, BONE_LEN, 1))
+        for x in (x0, x0 + BONE_LEN - 1):
+            surf.fill(color, (x, y - BONE_END_PX, 1, 2 * BONE_END_PX + 1))

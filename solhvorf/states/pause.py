@@ -1,6 +1,6 @@
 """PauseState: overlay sem frystir RunState (kafli 14, „Skjár: Pása og kort“).
 
-Rúnalistinn (M5) og stóra kortið (M2) eru tóm spjöld í M1.
+Rúnalistinn (M5) er tómt spjald enn; stóra kortið (M2) er 4 px á tile.
 """
 
 import pygame
@@ -15,7 +15,7 @@ from .base import GameState
 
 L = layout.PAUSE
 SECONDS_PER_MINUTE = 60
-FLOOR_NUMBER_M1 = 1          # eina hæðin í M1; kortagerð kemur í M2
+DEFAULT_FLOOR_NUMBER = 1     # ef ekkert run fylgir
 
 
 def format_time(seconds):
@@ -81,8 +81,20 @@ class PauseState(GameState):
             b.draw(surf, assets)
 
         run = self.run
+        self._draw_map(surf, run)
         time_s = run.time_s if run is not None else 0.0
         seed = run.seed if run is not None else 0
+        ctx = getattr(run, "ctx", None)
+        floor_n = ctx.biome_index if ctx is not None else DEFAULT_FLOOR_NUMBER
         info = strings.PAUSE["run_info"].format(
-            floor=FLOOR_NUMBER_M1, time=format_time(time_s), seed=seed)
+            floor=floor_n, time=format_time(time_s), seed=seed)
         draw_text_spec(surf, assets, info, L["run_info"], UI["text_dim"])
+
+    def _draw_map(self, surf, run):
+        """Stóra kortið í panel_map (4 px á tile), ef runið hefur hæð með herbergjum."""
+        floor = getattr(run, "floor", None)
+        minimap = getattr(run, "minimap", None)
+        if floor is None or not floor.rooms or minimap is None:
+            return
+        minimap.draw_large(surf, L["panel_map"]["rect"], floor, run.player.pos,
+                           layout.PAUSE_MAP_SCALE, run.reveal_all)

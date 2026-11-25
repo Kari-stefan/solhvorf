@@ -5,10 +5,11 @@ import re
 import pygame
 import pytest
 
-from solhvorf.config import BIOMES, ELITE, OUTLINE, PALETTE, TILE
+from solhvorf.config import ELITE, OUTLINE, PALETTE, TILE
 from solhvorf.render.assets import AssetFactory
 from solhvorf.sprites import SPRITES
-from solhvorf.world.floor import T_FLOOR, Floor
+from solhvorf.world.biome import Biome
+from solhvorf.world.floor import T_CRACK, T_DOOR, T_FLOOR, T_ICE, Floor
 
 NAMES = [
     "sunna", "amma", "huldukona", "draugur", "tilberi", "utilegumadur",
@@ -180,16 +181,16 @@ def make_floor():
 
 def test_floor_surface_size_and_sets_attribute(assets):
     floor = make_floor()
-    surf = assets.floor_surface(floor, BIOMES["hraun"])
+    surf = assets.floor_surface(floor, Biome.get("hraun"))
     assert surf.get_size() == (20 * TILE, 12 * TILE)
     assert floor.surface is surf
 
 
 def test_floor_tile_gets_floor_colors(assets):
     floor = make_floor()
-    biome = BIOMES["hraun"]
+    biome = Biome.get("hraun")
     surf = assets.floor_surface(floor, biome)
-    allowed = {rgb(biome["floor"]), rgb(biome["floor2"])}
+    allowed = {rgb(biome.floor), rgb(biome.floor2)}
     for ty in range(2, 6):
         for tx in range(2, 8):
             colors = {tuple(surf.get_at((tx * TILE + x, ty * TILE + y)))[:3]
@@ -200,7 +201,7 @@ def test_floor_tile_gets_floor_colors(assets):
 
 def test_far_wall_is_black_near_wall_drawn(assets):
     floor = make_floor()
-    biome = BIOMES["hraun"]
+    biome = Biome.get("hraun")
     surf = assets.floor_surface(floor, biome)
     # (15, 10) er > 2 tiles frá gólfi (gólf í x 2–7, y 2–5).
     far = {tuple(surf.get_at((15 * TILE + x, 10 * TILE + y)))[:3]
@@ -209,16 +210,16 @@ def test_far_wall_is_black_near_wall_drawn(assets):
     # (9, 3) er 2 tiles frá gólfi: teiknaður með vegglit.
     near = {tuple(surf.get_at((9 * TILE + x, 3 * TILE + y)))[:3]
             for y in range(TILE) for x in range(TILE)}
-    assert rgb(biome["wall"]) in near
+    assert rgb(biome.wall) in near
     # Veggur beint fyrir ofan gólf (4, 1): neðri 7 px í brúnarlit (stuðlaberg).
     lip = {tuple(surf.get_at((4 * TILE + x, 1 * TILE + TILE - 1)))[:3]
            for x in range(TILE)}
-    assert rgb(biome["edge"]) in lip and rgb(biome["wall"]) in lip
+    assert rgb(biome.edge) in lip and rgb(biome.wall) in lip
 
 
 def test_floor_surface_deterministic(assets):
     floor = make_floor()
-    biome = BIOMES["hraun"]
+    biome = Biome.get("hraun")
     a = assets.floor_surface(floor, biome)
     a_bytes = pygame.image.tobytes(a, "RGB")
     b = assets.floor_surface(floor, biome)
@@ -230,9 +231,9 @@ def test_floor_surface_deterministic(assets):
 def test_floor2_used_on_some_tiles(assets):
     floor = Floor(30, 30)
     floor.fill_rect(0, 0, 30, 30, T_FLOOR)
-    biome = BIOMES["is"]
+    biome = Biome.get("is")
     surf = assets.floor_surface(floor, biome)
-    f2 = rgb(biome["floor2"])
+    f2 = rgb(biome.floor2)
     count = sum(
         1 for ty in range(30) for tx in range(30)
         if tuple(surf.get_at((tx * TILE + 15, ty * TILE + 15)))[:3] == f2
@@ -240,3 +241,70 @@ def test_floor2_used_on_some_tiles(assets):
     )
     # Um sjöunda hvert tile (900 / 7 ≈ 129); blettir geta bætt örfáum við.
     assert 60 < count < 220
+
+
+# ── Sérstök tiles (M2, kafli 15) ────────────────
+
+def tile_colors(surf, tx, ty):
+    return {tuple(surf.get_at((tx * TILE + x, ty * TILE + y)))[:3]
+            for y in range(TILE) for x in range(TILE)}
+
+
+def test_ice_tile_gets_ice_color(assets):
+    floor = make_floor()
+    floor.tiles[3][4] = T_ICE
+    biome = Biome.get("is")
+    surf = assets.floor_surface(floor, biome)
+    colors = tile_colors(surf, 4, 3)
+    assert colors == {rgb("#6FA6CB"), rgb("#D6F0FA")}
+    # glampinn er 5 × 1 px
+    glint = sum(1 for y in range(TILE) for x in range(TILE)
+                if tuple(surf.get_at((4 * TILE + x, 3 * TILE + y)))[:3] == rgb("#D6F0FA"))
+    assert glint == 5
+
+
+def test_door_tile_gets_edge_threshold(assets):
+    floor = make_floor()
+    # Dyr hlið við hlið í efri vegg (lárétt): þröskuldur er lárétt lína.
+    floor.tiles[1][4] = T_DOOR
+    floor.tiles[1][5] = T_DOOR
+    # Dyr hvor ofan á annarri í vinstri vegg: lóðrétt lína.
+    floor.tiles[3][1] = T_DOOR
+    floor.tiles[4][1] = T_DOOR
+    biome = Biome.get("hraun")
+    surf = assets.floor_surface(floor, biome)
+    edge = rgb(biome.edge)
+    allowed = {rgb(biome.floor), rgb(biome.floor2), edge}
+    for tx, ty in ((4, 1), (5, 1), (1, 3), (1, 4)):
+        assert edge in tile_colors(surf, tx, ty)
+        assert tile_colors(surf, tx, ty) <= allowed
+    # lárétt: heil röð í brúnarlit
+    rows = [y for y in range(TILE)
+            if all(tuple(surf.get_at((4 * TILE + x, 1 * TILE + y)))[:3] == edge
+                   for x in range(TILE))]
+    assert len(rows) == 1
+    # lóðrétt: heill dálkur í brúnarlit
+    cols = [x for x in range(TILE)
+            if all(tuple(surf.get_at((1 * TILE + x, 3 * TILE + y)))[:3] == edge
+                   for y in range(TILE))]
+    assert len(cols) == 1
+
+
+def test_crack_tile_contains_crack_color(assets):
+    floor = make_floor()
+    floor.tiles[3][4] = T_CRACK
+    surf = assets.floor_surface(floor, Biome.get("hraun"))
+    assert rgb("#E0752D") in tile_colors(surf, 4, 3)
+    # venjulegt gólf við hliðina fær ekki sprungulit
+    assert rgb("#E0752D") not in tile_colors(surf, 5, 3)
+
+
+def test_bones_tile_contains_bone_color(assets):
+    from solhvorf.world.floor import T_BONES
+    floor = make_floor()
+    floor.tiles[3][4] = T_BONES
+    surf = assets.floor_surface(floor, Biome.get("hellir"))
+    bone = rgb("#D9D4C3")
+    count = sum(1 for y in range(TILE) for x in range(TILE)
+                if tuple(surf.get_at((4 * TILE + x, 3 * TILE + y)))[:3] == bone)
+    assert count == 8 + 4      # 8 px strik + 1 px upp og niður á hvorum enda
