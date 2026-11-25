@@ -50,11 +50,33 @@ BANNERS = {
 # ── HUD (kafli 14) ─────────────────────────────────
 HUD = {
     "floor_label": "{n}. hæð · {biome}",
+    "slot_lmb": "LMB",
+    "slot_rmb": "RMB",
+    "slot_flare": "Q",
+    "slot_dash": "BIL",
+    "rmb_cost": "{cost}",
 }
 
 # ── [E]-ábendingar (HUD-eining 14) ─────────────────
 PROMPTS = {
     "stairs": "[E] Niður á næstu hæð",
+    "brazier": "[E] Kveikja ({cost} lýsi)",
+    "barrel": "[E] Taka lýsi",
+}
+
+# ── Lyklar í FEEL (config.py, kafli 16) ────────────
+FEEL_KEYS = {
+    "melee_hit": "Melee-högg lendir",
+    "crit": "Crit",
+    "enemy_die": "Óvinur deyr",
+    "elite_die": "Elite deyr",
+    "player_hurt": "Leikmaður meiðist",
+    "dash": "Dash",
+    "flare": "Blossi",
+    "ignite": "Eldstæði kviknar",
+    "petrify": "Nátttröll dagar uppi",
+    "boss_phase": "Boss skiptir um phase",
+    "boss_die": "Boss deyr",
 }
 
 # ── Tegundir herbergja (kafli 13; F6 sýnir þær) ────
@@ -75,6 +97,7 @@ DEBUG = {
     "seed": "Seed: {seed}",
     "floor": "Hæð: seed {seed} · {attempts} tilraunir",
     "biome": "Biome: {n} · {name}",
+    "particles": "Agnir: {n}",
 }
 
 # ── Skipanalína (main.py) ──────────────────────────

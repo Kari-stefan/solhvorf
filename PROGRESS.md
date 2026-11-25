@@ -12,8 +12,8 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 |---|---|---|
 | M1 | Grunnur | lokið |
 | M2 | Kort | lokið |
-| M3 | Ljós | í vinnslu |
-| M4 | Bardagi | ekki byrjað |
+| M3 | Ljós | lokið |
+| M4 | Bardagi | í vinnslu |
 | M5 | Rúnir og sérherbergi | ekki byrjað |
 | M6 | Fyrsti Boss og heil hæð | ekki byrjað |
 | M7 | Biome 2 og 3 | ekki byrjað |
@@ -22,13 +22,16 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 ## Næsta skref
 
-M1 og M2 eru lokið (tags `m1`, `m2`). M3 · Ljós er skipt í þrjú verk sem `coder` vinnur í röð:
+M1, M2 og M3 eru lokið (tags `m1`, `m2`, `m3`). M4 · Bardagi er skipt í fjögur verk sem `coder` vinnur í röð:
 
-1. **M3-1 Lampi og lightmap:** EventBus, Lantern, LightMap (tekur við sjónlínumaskanum úr Renderer), emissive-lag, sprunguljós; test_lantern.py, test_light.py.
-2. **M3-2 Eldstæði, tunnur, pickups, Blossi og agnir:** Brazier, Barrel, Pickup, ParticleSystem, Blossi (ljós, kostnaður, cooldown), F7.
-3. **M3-3 HUD og PostFX:** HUD (hjörtu, lýsismælir, silfur, slots, borði, ábending; tekur við minimap og hæðarheiti úr RunState), PostFX (blossar, fade, vignette við lágt lýsi).
+1. **M4-1 Kjarni og damage:** StateMachine, ObjectPool, SpatialHash, `compute_damage`, Actor (Player erfir frá honum: damage, i-frames 800 ms, knockback, dauði), árásarform og CollisionSystem, Projectile; test_damage.py, test_fsm.py (almenni hlutinn), test_collision.py, test_pool.py.
+2. **M4-2 Óvinir:** Enemy, Draugur, Tilberi, Utilegumadur, Skuggabaldur; er-í-ljósi, +25% hraði og aðeins augu í myrkri, telegraphs; test_fsm.py (Draugur).
+3. **M4-3 Atgeir og bardagi í leiknum:** Weapon, Atgeir, DamageNumbers, hit stop og `time_scale` í RunState (ákvörðun #2), FEEL-áhrif, drops, tunnur brotna, sprungur meiða, Blossi vankar.
+4. **M4-4 Herbergi og Game over:** WaveDirector, læsing hurða, innsigli og hlið (ákvörðun #16: hliðið lokast nú þar til 4 innsigli eru brotin), Skuggabaldur eftir 8 s án lýsis, GameOverState, F5/F8, verur sofa utan herbergis Sunnu; test_spawner.py.
 
-Svo hliðið (regla 8), commit „M3: Ljós“, tag `m3`, push. Viðmiðunarmyndir fyrir M3: `build/pdf/p08_obj169/170/171_576x432.png` (mynd 5: 100, 45 og 0 lýsi) og `build/pdf/p03_obj148_1280x720.png` (mynd 1 og 22: HUD).
+Svo hliðið (regla 8), commit „M4: Bardagi“, tag `m4`, push. Viðmiðunarmyndir: `build/pdf/p03_obj148_1280x720.png` (mynd 1: sveifla, damage-tala, rauð miðunarlína, augu í myrkri) og `build/pdf/p08_obj171_576x432.png` (augu utan ljóss).
+
+Athugasemd til M4: vera sem byrjar inni í vegg festist á þeim ás í `move_circle`; hurðir mega því aðeins lokast þegar Sunna er komin inn á innra gólf herbergis.
 
 ## Viðmið
 
@@ -58,6 +61,21 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[x]` `pytest` grænt: test_generator.py, test_fov.py, test_flow_field.py (250 próf alls).
 - Athugasemd: í M2 og M3 er hliðið að Boss-sal opið og stiginn stendur í salnum (ákvörðun #16), svo hægt er að ganga allar þrjár hæðirnar. Sunna rennur ekki enn á svelli (M7).
 
+### M3 · Ljós (hlið staðið: 341 próf græn, `--smoke 1800` skilar 0, skjámynd `build/screens/m3.png`)
+
+- `[x]` Ljósradíus er 120 px við 100 lýsi, 76 px við 45 og 40 px við 0: `test_light_radius_values`, `test_starts_full_and_radius_matches` (test_lantern.py).
+- `[x]` Skjárinn lítur út eins og mynd 5 (viðmiðið segir „mynd 6“, sjá ákvörðun #24): aðallota tók sýni úr mockup-myndunum og leiknum við 100 og 0 lýsi; gólf fjarri lampa er (24, 19, 37) í báðum og gólf 60 px frá Sunnu (62, 46, 59) á móti (65, 48, 60). Myndir: `build/screens/m3_1_oil100.png`, `m3_1_oil45.png`, `m3_1_oil0.png`.
+- `[m]` Sama viðmið í alvöru glugga. **Skoða:** bera 1. hæð saman við mynd 5 á bls. 8 í `honnunarskjal.pdf` (hlýr hringur, dimmt fjólublátt umhverfi, glóandi sprungur). Með `DEBUG = True` í config.py breytir F7 lýsinu um +10 og Shift + F7 um −10.
+- `[x]` Lýsi brennur 0.4 á sekúndu: `test_burns_04_per_second`, `test_full_lamp_lasts_250_seconds`. Lýsismælirinn blikkar undir 20: `test_hud_oil_bar`; borðinn „Lýsið er að klárast.“: `test_hud_banner_low_and_empty`.
+- `[ ]` „Hljóðið heyrist einu sinni“ stenst ekki enn: ekkert hljóð er til fyrr en í M9. Atburðurinn `oil_low` er sendur nákvæmlega einu sinni (`test_oil_low_once_and_rearms`) og hljóðið `low_oil` tengist honum í M9.
+- `[x]` Eldstæði kviknar með E fyrir 10 lýsi og lýsir 64 px; ljós fer ekki í gegnum veggi: `test_brazier_interact_costs_10_and_events`, `test_brazier_light_grows_over_300_ms`, `test_brazier_lights_only_in_sight_after_ignite`, `test_clipped_light_is_cached_and_clipped`, `test_run_lit_brazier_pixel_brighter_than_unlit` (test_light.py).
+- `[x]` `is_lit()` skilar réttu innan radíuss, utan hans og á bak við vegg: `test_is_lit_radius_and_wall`, `test_no_lights_means_nothing_lit`, `test_run_all_lit_braziers_count_for_is_lit`.
+- `[x]` Tunna gefur 30 lýsi; pickups sogast að Sunnu innan 40 px: `test_barrel_gives_30_oil_and_disappears`, `test_pickup_magnet_pulls_at_240_px_s`, `test_pickup_outside_magnet_does_not_move`, `test_pickup_taken_within_14_px_sends_event`, `test_run_spawn_pickups_apply_effects`.
+- `[x]` F7 (debug) breytir lýsi um ±10: `test_f7_debug_oil`.
+- `[x]` `pytest` grænt: test_lantern.py, test_light.py (341 próf alls).
+- `[m]` HUD í alvöru glugga. **Skoða:** bera saman við mynd 22 á bls. 21 (einingar 1–9, 13 og 14; rúnir, innsigli og Boss-stika koma í M4–M6). Athugið að RMB-slotið sýnir „8“ en mockup-myndin „-8“ (mínusinn var ólæsilegur ofan á tákninu).
+- Athugasemd: Blossi (Q) er kominn með ljós, kostnað og cooldown (ákvörðun #26); hann vankar ekki óvini fyrr en í M4. Pickups verða ekki til í leiknum fyrr en óvinir sleppa þeim í M4.
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -82,6 +100,16 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 20 | M2 | Smáatriði sem kafli 13 gefur ekki: nágrannar í FlowField, samhverfa í Fov, hvar sprungur, svell og bein lenda. | FlowField er BFS með 4 nágrönnum. Fov notar samhverfa shadowcasting. Sprungur (1 af hverjum 41), svell (reitir 5 × 4 þar sem (bx + by) mod 3 = 0) og bein (skraut, 1 af hverjum 30) eru aðeins á gólfi inni í herbergjum; engar sprungur í byrjunarherbergi. | Prófin í kafla 27 krefjast samhverfu og „lækkar um 1“. | 13, 27 |
 | 21 | M2 | Bókstafleg kortagerð hafnaði of mörgu: 80 tilraunir að meðaltali og varahæðin notuð í 6% tilvika (skjalið: 13.3 og aldrei). | BSP klýfur stærsta reitinn sem hægt er að kljúfa, þvert á lengri hlið ef það gengur, annars á hinum ásnum. Báðar L-stefnur gangs eru reyndar áður en tenging er gefin upp á bátinn; spanning tree sleppir brún sem á engan gildan gang og tekur þá næstu. Tveir gangar mega deila dyrum (dyr eru samt alltaf nákvæmlega 2 tiles). Mælt á 3000 + 1800 seeds: 1.9 tilraunir að meðaltali, mest 10, varaleið aldrei notuð, 1.8 ms á hæð. | Engin regla kafla 13 er veikt; annars væru 6% hæða sama hæðin. | 13 |
 | 22 | M2 | Hvernig núverandi herbergi er „fyllt“ á minimap. | Fyllingin er litur tegundar blandaður til hálfs við lit spjaldsins; útlínan í lit tegundar. | Mynd 1 sýnir dempaða gráa fyllingu; óblandaður litur byrjunarherbergis var skjannahvítur. | 14 |
+| 23 | M3 | `EventBus` er M4-klasi í kafla 20, en Lantern, Brazier og HUD (M3) tala saman í gegnum hann. | `EventBus` verður til í M3 (`core/events.py`), með `subscribe(event, fn, owner=None)` og `unsubscribe_owner(owner)` svo hlustendur runs hverfi þegar runið endar. | HUD á að hlusta á atburði en ekki spyrja leikinn í hverjum ramma (kafli 14). | 14, 20 |
+| 24 | M3 | Viðmið M3 vísar í „mynd 6“, sem er stöðurit leikmanns. | Átt er við mynd 5 (sama herbergi við 100, 45 og 0 lýsi). | Taflan í CLAUDE.md og myndatextinn í kafla 8. | 8, 26 |
+| 25 | M3 | Hvaða ljós telja í `is_lit` og hvernig ljós stöðvast við veggi. | `is_lit` telur lampann, logandi eldstæði og Blossa (síðar Ljósör og Glóðarstein). Glóandi sprungur og rúnasteinn eru aðeins útlit. Lampinn notar sjónlínu Sunnu; hvert kyrrstætt ljós á sína eigin sjónlínu (Fov frá sínu tile) og geislamynd þess er klippt við hana. `LightMap.apply(surf, offset)` fær sjónlínuna í gegnum `set_visibility` í stað þess að fá `visible` og `seen` í hverjum ramma. | „Í ljósi er punktur sem er innan radíuss frá ljósi og í sjónlínu frá því“ (kafli 8); maskinn er aðeins endurbyggður þegar sjónlína breytist. | 8, 15, 20 |
+| 26 | M3 | Í hvaða milestone Blossi verður til (hvorki nefndur í M3 né M4). | Ljós, kostnaður, cooldown og útlit Blossa koma í M3; áhrif á óvini (vank o.fl.) og hit stop í M4. | Kafli 8: ljóskerfið á að vera tilbúið og skemmtilegt áður en fyrsti óvinurinn er forritaður. | 8, 26 |
+| 27 | M3 | Atburðir sem vantar í töfluna í kafla 20 (HUD má ekki spyrja um stöðu; hljóð við lágt lýsi kemur í M9). | Viðbótaratburðir: `oil_low` og `oil_empty` (einu sinni þegar farið er undir 20 og í 0), `dash_used` (með `cooldown_ms`); `flare_used` fær líka `cooldown_ms`. HUD keyrir eigin niðurtalningu fyrir slots. Hljóðið `low_oil` tengist `oil_low` í M9. | Tölfræðin `dashes` þarf hvort eð er Dash-atburð. | 14, 18, 20 |
+| 28 | M3 | Lyklar `FEEL` í config eru íslenskur texti („Blossi“, „Eldstæði kviknar“), en íslenskur texti má ekki vera í kóða utan strings.py. | `strings.FEEL_KEYS` varpar enskum heitum (flare, ignite, …) á lyklana; kóðinn notar `FEEL[strings.FEEL_KEYS["flare"]]`. | Kafli 23 fer óbreyttur í config.py. | 16, 23 |
+| 29 | M3 | Litlir einkahjálparklasar utan klasanna 93 (`Light`-færslan í lighting.py, undantekningin `_Reject` í generator.py). | Leyfðir sem útfærsluatriði innan einingar; þeir eru ekki hluti af arkitektúrnum. | Klasaritið lýsir arkitektúr, ekki hverri gagnafærslu. | 20 |
+| 30 | M3 | Kafli 13 segir að reykur 3. hæðar stígi „frá eldstæðum“, en þar logar ekkert eldstæði í byrjun; keilubreidd og fall sumra agnaforskrifta er ekki gefið. | Ambient-agnir dreifast um alla sýnina í öllum biome (hraun: upp 12 px/s; ís: á ská niður 20 px/s; hellir: upp 8 px/s). Ógefin gildi (dash 90° keila, petrify 120° niður, pickup 60° að marki, boss_death í þremur 50 agna bylgjum) eru nafngreindir fastar í particles.py. | „Aðeins innan skjás“ (kafli 16) gildir um ambient; annars sæist enginn reykur á 3. hæð. | 13, 16 |
+| 31 | M3 | Hvernig fade milli skjáa (250 ms í svart og til baka) fer saman við fixed timestep og próf. | Fade er eingöngu sjónrænt: skipt er um state strax og `PostFX` teiknar mynd af gamla skjánum sem dofnar í svart og svo svart sem dofnar burt. `Game` á eitt `PostFX` fyrir fade; `RunState` annað fyrir blossa og vignette. Vignette við lágt lýsi er í `danger`-lit og vex línulega frá 20 lýsi niður í 0. | Rökfræðin bíður aldrei eftir teikningu; rautt er leyft fyrir lágt lýsi (kafli 14). | 14, 15 |
+| 32 | M3 | Hve sterkt vignette við lágt lýsi á að vera (ekki í skjalinu). | Dauft: mesta alpha 70 við jaðar og byrjar við 75% frá miðju. | Mynd 5 sýnir hreina mynd jafnvel við 0 lýsi; fyrri útgáfa (alpha 120 frá 60%) lagði rauða móðu yfir hálfan skjáinn við 13 lýsi. | 14, 15 |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

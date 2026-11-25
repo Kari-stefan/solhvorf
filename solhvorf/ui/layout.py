@@ -43,13 +43,32 @@ DEBUG_OVERLAY = {
     "pos": (8, 8), "size": 18, "align": "left", "line_h": 20,
 }
 
-# ── HUD (kafli 14, HUD-taflan; M2 hluti) ───────────
+# ── HUD (kafli 14, HUD-taflan, einingar 1–14) ──────
+# Einingar 10–12 eru ekki teiknaðar enn (M4–M6); aðeins hnitin.
 HUD = {
+    "hearts": {"pos": (24, 14), "size": (42, 48), "max": 5},            # 1
+    "oil_bar": {"rect": (32, 66, 244, 22), "text_size": 24},             # 2
+    "silver": {"rect": (20, 84, 48, 48), "text_size": 24},               # 3
     "minimap": {"rect": (1032, 32, 216, 132)},                           # 4
     "floor_label": {"pos": (1248, 172), "size": 22, "align": "right",    # 5
                     "line_h": 22},
+    "slot_lmb": {"rect": (32, 628, 60, 60)},                             # 6
+    "slot_rmb": {"rect": (100, 628, 60, 60)},                            # 7
+    "slot_flare": {"rect": (168, 628, 60, 60)},                          # 8
+    "slot_dash": {"rect": (236, 628, 60, 60)},                           # 9
+    "runes": {"pos": (1248, 648), "size": (34, 40), "align": "right",    # 10
+              "max": 8},
+    "seals": {"pos": (1248, 620), "size": 22, "align": "right"},         # 11
+    "boss_bar": {"rect": (400, 664, 480, 18), "name_size": 28},          # 12
+    "banner": {"pos": (640, 96), "size": 44, "align": "center"},         # 13
     "prompt": {"pos": (640, 570), "size": 24, "align": "center"},        # 14
 }
+HUD_SPRITE_SCALE = 3       # hjörtu, silfur og tákn í slots: sprite skalað ×3
+HUD_TEXT_GAP = 10          # bil frá mæli/tákni að tölu til hægri
+SLOT_LABEL_SIZE = 16       # LMB, RMB, Q, BIL undir slots
+SLOT_LABEL_GAP = 10        # lóðrétt bil frá neðri brún slots að miðju merkis
+SLOT_COST_SIZE = 16        # lýsiskostnaður í efra hægra horni RMB-slots
+SLOT_COST_INSET = (5, 9)   # (x, y) frá efra hægra horni að akkeri tölunnar
 
 # ── Kort (Minimap) ─────────────────────────────────
 MINIMAP_SCALE = 3          # lítið kort í HUD: 3 px á tile

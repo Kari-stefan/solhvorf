@@ -362,3 +362,173 @@ def test_camera_never_leaves_80x48_floor():
     assert cam.offset() == (0, 0)
     cam.follow((fw, fh))
     assert cam.offset() == (640, 408)
+
+
+# ── Pickup og segull (M3-2) ──────────────────────
+from solhvorf.config import TIMING  # noqa: E402
+from solhvorf.core.events import EventBus  # noqa: E402
+from solhvorf.entities.pickup import Pickup  # noqa: E402
+
+
+class _Target:
+    def __init__(self, pos):
+        self.pos = Vector2(pos)
+        self.alive = True
+
+
+def _taken_log(bus):
+    log = []
+    bus.subscribe("pickup_taken", lambda **d: log.append(d))
+    return log
+
+
+def test_pickup_magnet_pulls_at_240_px_s():
+    target = _Target((100, 100))
+    pk = Pickup("oil", (100 + 38, 100), 6, target=target)
+    last = (pk.pos - target.pos).length()
+    step_px = PLAYER["magnet_speed"] * FIXED_DT
+    assert step_px == pytest.approx(4.0)
+    while pk.alive:
+        pk.update(FIXED_DT)
+        d = (pk.pos - target.pos).length()
+        if not pk.alive:
+            break
+        assert last - d == pytest.approx(4.0, abs=0.01)
+        last = d
+    assert last <= PLAYER["pickup_radius"] + 4.0 + 1e-6
+
+
+def test_pickup_outside_magnet_does_not_move():
+    target = _Target((100, 100))
+    pk = Pickup("silver", (100 + PLAYER["magnet_radius"] + 1, 100), 3, target=target)
+    start = Vector2(pk.pos)
+    for _ in range(30):
+        pk.update(FIXED_DT)
+    assert pk.pos == start and pk.alive
+
+
+def test_pickup_taken_within_14_px_sends_event():
+    bus = EventBus()
+    log = _taken_log(bus)
+    target = _Target((100, 100))
+    pk = Pickup("silver", (100 + PLAYER["pickup_radius"], 100), 5, target=target, bus=bus)
+    pk.update(FIXED_DT)
+    assert pk.alive is False
+    bus.flush()
+    assert len(log) == 1
+    assert log[0]["kind"] == "silver" and log[0]["amount"] == 5
+    assert tuple(log[0]["pos"]) == (114, 100)
+
+
+def test_pickup_expires_after_10_s_without_event():
+    bus = EventBus()
+    log = _taken_log(bus)
+    target = _Target((500, 500))
+    pk = Pickup("heart", (100, 100), 2, target=target, bus=bus)
+    assert pk.life_ms == TIMING["pickup_life_ms"] == 10000
+    steps = int(round(10.0 / FIXED_DT))
+    for _ in range(steps - 1):
+        pk.update(FIXED_DT)
+    assert pk.alive
+    pk.update(FIXED_DT)
+    pk.update(FIXED_DT)
+    assert not pk.alive
+    bus.flush()
+    assert log == []
+
+
+def test_pickup_reset_reuses_object():
+    pk = Pickup("oil", (0, 0), 6)
+    pk.alive = False
+    target = _Target((10, 10))
+    pk.reset("silver", (50, 60), 4, target)
+    assert pk.alive and pk.kind == "silver" and pk.sprite == "silfur"
+    assert pk.pos == Vector2(50, 60) and pk.amount == 4 and pk.target is target
+    assert pk.life_ms == TIMING["pickup_life_ms"]
+
+
+def test_dash_sends_dash_used():
+    bus = EventBus()
+    log = []
+    bus.subscribe("dash_used", lambda **d: log.append(d))
+    f = make_floor()
+    p = Player(center_of(W // 2, H // 2), f, bus=bus)
+    p.move_input = Vector2(1, 0)
+    assert p.dash()
+    bus.flush()
+    assert len(log) == 1 and log[0]["cooldown_ms"] == PLAYER["dash_cooldown_ms"]
+
+
+def test_player_hp_and_heal():
+    p, _ = make_player()
+    assert p.hp == p.max_hp == PLAYER["max_hp"] == 6
+    p.hp = 3
+    assert p.heal(2) == 2 and p.hp == 5
+    assert p.heal(5) == 1 and p.hp == 6
+
+
+# ── Pickups í RunState ───────────────────────────
+@pytest.fixture
+def run_game():
+    from solhvorf.config import WORLD
+    from solhvorf.game import Game
+    from solhvorf.states.run import RunState
+    game = Game(headless=True)
+    game.stack.switch(RunState(game), seed=WORLD["fallback_seed"])
+    return game
+
+
+def _frames(game, n):
+    for _ in range(n):
+        game.step_frame(FIXED_DT, [])
+
+
+def test_run_spawn_pickups_apply_effects(run_game):
+    run = run_game.stack.top
+    player = run.player
+    player.lantern.drain_mult = 0.0
+    player.lantern.oil = 50.0
+    pk = run.spawn_pickup("oil", player.pos + Vector2(20, 0), 6)
+    assert pk in run.pickups and pk in run.entities and pk.target is player
+    _frames(run_game, 5)
+    assert player.lantern.oil == 56.0
+    assert pk not in run.pickups and pk not in run.entities
+
+    silver = run.ctx.silver
+    run.spawn_pickup("silver", player.pos + Vector2(0, 10), 7)
+    _frames(run_game, 3)
+    assert run.ctx.silver == silver + 7
+
+    player.hp = 4
+    run.spawn_pickup("heart", player.pos, 2)
+    run.spawn_pickup("heart", player.pos, 2)
+    _frames(run_game, 3)
+    assert player.hp == player.max_hp == 6
+
+
+def test_run_pickup_pool_limit(run_game):
+    from solhvorf.config import POOLS
+    run = run_game.stack.top
+    far = run.player.pos + Vector2(200, 0)
+    first = run.spawn_pickup("silver", far, 1)
+    for _ in range(POOLS["pickups"]):
+        run.spawn_pickup("silver", far, 1)
+    assert len(run.pickups) == POOLS["pickups"] == 64
+    assert first not in run.pickups and not first.alive
+    assert first not in run.entities
+
+
+def test_run_barrel_e_gives_oil(run_game):
+    run = run_game.stack.top
+    player = run.player
+    player.lantern.drain_mult = 0.0
+    player.lantern.oil = 40.0
+    barrel = run.barrels[0]
+    player.pos = Vector2(barrel.pos) + Vector2(10, 0)
+    player.prev_pos = Vector2(player.pos)
+    run_game.step_frame(FIXED_DT, [pygame.event.Event(
+        pygame.KEYDOWN, key=pygame.key.key_code("e"), mod=0, unicode="", scancode=0)])
+    assert player.lantern.oil == 70.0
+    assert barrel not in run.props and barrel not in run.barrels
+    assert barrel not in run.entities
+    assert run.particles.count > 0

@@ -830,23 +830,26 @@ def test_renderer_fog_handles_offsets_outside_floor(game):
     f = Floor(10, 6)
     f.fill_rect(1, 1, 8, 4, T_FLOOR)
     game.assets.floor_surface(f, Biome.get(1))
+    from solhvorf.render.lighting import LightMap
     r = game.renderer
+    lm = LightMap()
+    lm.begin((255, 255, 255))                   # hvítt ambient: aðeins maskinn dekkir
     screen = pygame.Surface(WINDOW)
     cam = Camera()
     cam.set_bounds(f.w * TILE, f.h * TILE)      # minni en sýnin: neikvæð hliðrun
     cam.follow((0, 0))
     cam.snap()
     # Engin þoka áður en set_visibility er kallað fyrir hæðina.
-    r.draw_world(screen, f, [], cam, 1.0)
+    r.draw_world(screen, f, [], cam, 1.0, lightmap=lm)
     ox, oy = cam.offset(1.0)
     assert ox < 0 and oy < 0
     far = (5 * TILE + 8 - ox, 2 * TILE + 8 - oy)
     assert r.world.get_at(far)[:3] != (0, 0, 0)
 
-    r.set_visibility(f, {(2, 2)}, {(2, 2), (3, 2)})
+    lm.set_visibility(f, {(2, 2)}, {(2, 2), (3, 2)})
     cam.trauma = 1.0                            # hristingur
     cam.time = 0.37
-    r.draw_world(screen, f, [], cam, 1.0)
+    r.draw_world(screen, f, [], cam, 1.0, lightmap=lm)
     ox, oy = cam.offset(1.0)
     vis = r.world.get_at((2 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3]
     seen = r.world.get_at((3 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3]
@@ -859,11 +862,11 @@ def test_renderer_fog_handles_offsets_outside_floor(game):
     cam.trauma = 0.0
     cam.pos.update(2000, 2000)
     cam.snap()
-    r.draw_world(screen, f, [], cam, 1.0)
-    # fog=False: engin þoka
+    r.draw_world(screen, f, [], cam, 1.0, lightmap=lm)
+    # lightmap=None: full birta, engin þoka
     cam.follow((0, 0))
     cam.snap()
-    r.draw_world(screen, f, [], cam, 1.0, fog=False)
+    r.draw_world(screen, f, [], cam, 1.0, lightmap=None)
     ox, oy = cam.offset(1.0)
     assert r.world.get_at((5 * TILE + 8 - ox, 2 * TILE + 8 - oy))[:3] != (0, 0, 0)
 
@@ -871,9 +874,15 @@ def test_renderer_fog_handles_offsets_outside_floor(game):
 def test_test_room_has_no_fog_minimap_or_stairs(test_room_game):
     run = test_room_game.stack.top
     assert run.props == []
-    assert not test_room_game.renderer.has_fog_for(run.floor)
+    assert not run.lightmap.has_visibility
     for _ in range(3):
         test_room_game.step_frame(FIXED_DT, [])
+    # Prufuherbergið er teiknað í fullri birtu (lightmap=None).
+    world = test_room_game.renderer.world
+    ox, oy = run.camera.offset(1.0)
+    tx, ty = 3, 3
+    assert (world.get_at((tx * TILE + 8 - ox, ty * TILE + 8 - oy))[:3]
+            == run.floor.surface.get_at((tx * TILE + 8, ty * TILE + 8))[:3])
 
 
 def test_debug_info_has_floor_seed_and_biome(run_game):
@@ -893,3 +902,566 @@ def test_strings_for_m2():
     assert set(strings.ROOM_TYPES) == {"start", "combat", "elite", "chest", "rune",
                                        "merchant", "boss"}
     assert strings.ROOM_TYPES["boss"] == "Boss-salur"
+
+
+# ── M3: lampi og lightmap ───────────────────────────────────────────────
+def test_run_light_bright_near_player_dark_far_in_same_room(run_game):
+    run = run_game.stack.top
+    floor = run.floor
+    run.player.lantern.oil = 0.0                # radíus 40 px
+    run.player.lantern.drain_mult = 0.0
+    run_game.step_frame(FIXED_DT, [])
+    world = run_game.renderer.world
+    ox, oy = run.camera.offset(1.0)
+    p = run.player.pos
+    room = floor.start_room
+    near = (int(p.x) - ox, int(p.y) - oy - 12)   # rétt ofan við Sunnu (ekki sprite-ið)
+    far = None
+    best = 0
+    for tx, ty in run.visible:
+        if not (room.contains_tile(tx, ty) and floor.is_floor_tile(tx, ty)):
+            continue
+        cx, cy = (tx + 0.5) * TILE, (ty + 0.5) * TILE
+        d = (cx - p.x) ** 2 + (cy - p.y) ** 2
+        sx, sy = int(cx) - ox, int(cy) - oy
+        if d > best and 0 <= sx < 640 and 0 <= sy < 360:
+            best, far = d, (sx, sy)
+    assert far is not None and best ** 0.5 > 60
+    assert sum(world.get_at(near)[:3]) > sum(world.get_at(far)[:3])
+    assert world.get_at(far)[:3] != (0, 0, 0)    # dimmt en ekki svart
+
+
+def test_run_player_is_lit(run_game):
+    run = run_game.stack.top
+    assert run.lightmap.is_lit(run.player.pos)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.lightmap.is_lit(run.player.pos)
+
+
+def test_f7_debug_oil(run_game, monkeypatch):
+    from solhvorf import config
+    run = run_game.stack.top
+    lamp = run.player.lantern
+    lamp.drain_mult = 0.0
+    lamp.oil = 50.0
+    monkeypatch.setattr(config, "DEBUG", False)
+    tap(run_game, "f7")
+    assert lamp.oil == 50.0
+    monkeypatch.setattr(config, "DEBUG", True)
+    tap(run_game, "f7")
+    assert lamp.oil == 60.0
+    run_game.step_frame(FIXED_DT, [kdown("left shift")])
+    tap(run_game, "f7")
+    assert lamp.oil == 50.0
+    lamp.oil = 4.0
+    tap(run_game, "f7")                         # Shift enn haldið: 0, ekki undir
+    assert lamp.oil == 0.0
+    run_game.step_frame(FIXED_DT, [kup("left shift")])
+    lamp.oil = 95.0
+    tap(run_game, "f7")
+    assert lamp.oil == 100.0
+
+
+def test_run_flushes_events_and_exit_unsubscribes(run_game):
+    from solhvorf.states.main_menu import MainMenuState
+    run = run_game.stack.top
+    log = []
+    run_game.events.subscribe("oil_changed", lambda **d: log.append(d), owner=run)
+    run.player.lantern.gain(0)                  # engin breyting
+    run.player.lantern.spend(5, "special")
+    assert log == []
+    run_game.step_frame(FIXED_DT, [])
+    assert log and log[0]["reason"] == "special"
+    run_game.stack.switch(MainMenuState(run_game))
+    assert run_game.events.listeners("oil_changed") == []
+    assert run_game.events.pending == 0
+
+
+# ── ParticleSystem (M3-2) ────────────────────────
+from solhvorf.config import PARTICLES, POOLS  # noqa: E402
+from solhvorf.render.particles import PRESETS, ParticleSystem  # noqa: E402
+
+
+def test_particle_presets_cover_all_14():
+    assert set(PRESETS) == set(PARTICLES)
+    assert len(PRESETS) == 14
+
+
+def test_particles_emit_count_and_capacity():
+    ps = ParticleSystem()
+    assert ps.capacity == POOLS["particles"] == 2000
+    ps.emit("flare", (100, 100))
+    assert ps.count == PARTICLES["flare"]["count"] == 40
+    ps.emit("flare", (100, 100), count=5000)
+    assert ps.count == 2000
+    assert len(ps.x) == len(ps.life) == len(ps.color) == 2000
+
+
+def test_particles_die_after_life():
+    ps = ParticleSystem()
+    for preset in ("hit", "crit", "dash", "flare", "ignite", "hurt", "pickup"):
+        ps.emit(preset, (50, 50), direction=pygame.math.Vector2(1, 0), target=(80, 50))
+    assert ps.count > 0
+    for _ in range(int(round(2.0 / FIXED_DT))):
+        ps.update(FIXED_DT)
+    assert ps.count == 0
+
+
+def test_particles_emit_rate_ember_10_per_s():
+    ps = ParticleSystem()
+    for _ in range(int(round(1.0 / FIXED_DT))):
+        ps.emit_rate("ember", (0, 0), FIXED_DT)
+    assert abs(ps.count - 10) <= 1
+
+
+def test_particles_emit_rate_area_and_keys():
+    ps = ParticleSystem()
+    for _ in range(int(round(1.0 / FIXED_DT))):
+        ps.emit_rate("ambient", (0, 0), FIXED_DT, color="#E6F5FF", area=(100, 200, 50, 40))
+        ps.emit_rate("brazier", (0, 0), FIXED_DT, key="a")
+        ps.emit_rate("brazier", (0, 0), FIXED_DT, key="b")
+    assert ps.count == 12 + 8 + 8
+    amb = [i for i, c in enumerate(ps.color) if c == (0xE6, 0xF5, 0xFF)]
+    assert len(amb) == 12
+    assert all(100 <= ps.x[i] <= 150 and 200 <= ps.y[i] <= 240 for i in amb)
+
+
+def test_particles_same_seed_same_particles():
+    def trace(seed):
+        ps = ParticleSystem(seed=seed)
+        ps.emit("death_big", (10, 20), color=["#FFFFFF", "#FFD166"])
+        for _ in range(10):
+            ps.update(FIXED_DT)
+        return list(zip(ps.x, ps.y, ps.color))
+    assert trace(7) == trace(7)
+    assert trace(7) != trace(8)
+
+
+def test_particles_cone_direction_and_rise():
+    ps = ParticleSystem(seed=3)
+    ps.emit("hit", (0, 0), direction=pygame.math.Vector2(1, 0))
+    assert all(vx > 0 for vx in ps.vx)                  # 60° keila til hægri
+    ps.clear()
+    ps.emit("ignite", (0, 0))
+    assert all(vy < 0 for vy in ps.vy)                  # upp á við
+    ps.clear()
+    ps.emit_rate("ember", (0, 0), 1.0)
+    y0 = list(ps.y)
+    for _ in range(20):
+        ps.update(FIXED_DT)
+    assert sum(ps.y) / ps.count < sum(y0) / len(y0)     # stíga upp
+
+
+def test_particles_boss_death_three_waves():
+    ps = ParticleSystem()
+    ps.emit("boss_death", (0, 0))
+    assert ps.count == 50
+    ps.update(0.41)
+    assert ps.emitted == 100
+    ps.update(0.41)
+    assert ps.emitted == 150
+
+
+def test_particles_draw_changes_pixels():
+    ps = ParticleSystem()
+    surf = pygame.Surface((64, 64))
+    surf.fill((0, 0, 0))
+    ps.draw(surf, (0, 0))
+    ps.emit("flare", (32, 32), count=1)
+    ps.draw(surf, (0, 0))
+    assert surf.get_at((32, 32))[:3] != (0, 0, 0)
+    ps.emit("flare", (5000, 5000), count=10)            # utan skjás: engin villa
+    ps.draw(surf, (0, 0))
+
+
+# ── RunState með eldstæðum, Blossa, pickups og ögnum ──
+def test_run_draws_with_braziers_flare_pickups_particles(run_game):
+    from solhvorf.states.run import ActiveFlare
+    run = run_game.stack.top
+    for b in run.braziers[:4]:
+        b.ignite()
+    run.player.lantern.oil = 60.0
+    assert run.player.flare()
+    run.spawn_pickup("oil", run.player.pos + pygame.math.Vector2(30, 0), 6)
+    run.spawn_pickup("silver", run.player.pos + pygame.math.Vector2(-60, 0), 2)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.flares and isinstance(run.flares[0], ActiveFlare)
+    for _ in range(10):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.particles.count > 0
+    run.draw(run_game.screen, 0.5)
+    info = run.debug_info()
+    assert any(str(run.particles.count) in line and "Agnir" in line for line in info)
+
+
+def test_run_flare_feel_and_dash_particles(run_game):
+    from solhvorf import strings
+    from solhvorf.config import FEEL
+    run = run_game.stack.top
+    run.particles.clear()
+    run.camera.trauma = 0.0
+    assert run.player.flare()
+    run_game.events.flush()
+    assert run.camera.trauma == pytest.approx(FEEL[strings.FEEL_KEYS["flare"]]["trauma"])
+    assert run.particles.count >= PARTICLES["flare"]["count"]
+    before = run.particles.count
+    run.player.move_input = pygame.math.Vector2(1, 0)
+    assert run.player.dash()
+    run_game.events.flush()
+    assert run.particles.count == before + PARTICLES["dash"]["count"]
+
+
+def test_brazier_prompt_text(run_game):
+    from solhvorf import strings
+    from solhvorf.config import LAMP
+    assert strings.PROMPTS["brazier"].format(cost=LAMP["brazier_cost"]) == "[E] Kveikja (10 lýsi)"
+    assert strings.PROMPTS["barrel"] == "[E] Taka lýsi"
+    run = run_game.stack.top
+    b = [b for b in run.braziers if not b.lit][0]
+    run.player.pos = pygame.math.Vector2(b.pos) + pygame.math.Vector2(0, 12)
+    run.player.prev_pos = pygame.math.Vector2(run.player.pos)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.player.target_prop is b
+    oil = run.player.lantern.oil
+    tap(run_game, "e")
+    assert b.lit
+    assert run.player.lantern.oil < oil - 9.9
+
+
+# ── HUD og PostFX (M3-3) ─────────────────────────
+from solhvorf.core.events import EventBus  # noqa: E402
+
+
+def _hud(game, bus=None):
+    from solhvorf.ui.hud import HUD
+    from solhvorf.ui.minimap import Minimap
+    bus = bus if bus is not None else EventBus()
+    hud = HUD(game.assets, bus, Minimap(game.assets))
+    hud.reset(6, 6, 100.0, 0, 1, "Hraunhellar")
+    return hud, bus
+
+
+def _hud_surface(hud, prompt=None):
+    surf = pygame.Surface(WINDOW)
+    surf.fill((0, 0, 0))
+    hud.draw(surf, None, (0, 0), 0.0, prompt=prompt)
+    return surf
+
+
+def _heart_px(i, gx, gy=8):
+    """Skjápunktur í miðju grid-pixils (gx, gy) í hjarta i (sprite ×3)."""
+    from solhvorf.ui.hud import heart_rect
+    r = heart_rect(i)
+    return (r.x + gx * 3 + 1, r.y + gy * 3 + 1)
+
+
+def test_hud_layout_has_all_units():
+    from solhvorf.ui.layout import HUD
+    for key in ("hearts", "oil_bar", "silver", "minimap", "floor_label", "slot_lmb",
+                "slot_rmb", "slot_flare", "slot_dash", "runes", "seals", "boss_bar",
+                "banner", "prompt"):
+        assert key in HUD
+    assert HUD["hearts"]["pos"] == (24, 14) and HUD["hearts"]["size"] == (42, 48)
+    assert HUD["oil_bar"]["rect"] == (32, 66, 244, 22)
+    assert HUD["silver"]["rect"][:2] == (20, 84)
+    assert [HUD[k]["rect"][:2] for k in ("slot_lmb", "slot_rmb", "slot_flare", "slot_dash")] \
+        == [(32, 628), (100, 628), (168, 628), (236, 628)]
+    assert HUD["banner"]["pos"] == (640, 96) and HUD["banner"]["size"] == 44
+    assert HUD["runes"]["pos"] == (1248, 648) and HUD["seals"]["pos"] == (1248, 620)
+    assert HUD["boss_bar"]["rect"] == (400, 664, 480, 18)
+
+
+def test_hud_is_event_driven(game):
+    from solhvorf.entities.lantern import Lantern
+    from solhvorf.entities.player import Player
+    from solhvorf.world.floor import Floor
+    hud, bus = _hud(game)
+    lantern = Lantern(bus)
+    lantern.spend(30, "test")
+    assert hud.oil == 100.0
+    bus.flush()
+    assert hud.oil == 70.0
+    player = Player(pygame.math.Vector2(0, 0), Floor(4, 4), bus=bus)
+    bus.flush()
+    player.hp = 2
+    player.heal(1)
+    assert hud.hp == 6
+    bus.flush()
+    assert hud.hp == 3 and hud.max_hp == 6
+    player.heal(0)                                  # engin breyting: enginn atburður
+    assert bus.pending == 0
+    bus.emit("silver_changed", silver=12)
+    assert hud.silver == 0
+    bus.flush()
+    assert hud.silver == 12
+
+
+def test_hud_hearts(game):
+    from solhvorf.config import COLORS, UI
+    heart = _rgb(COLORS["heart"])
+    hud, _ = _hud(game)
+    surf = _hud_surface(hud)
+    for i in range(3):
+        assert tuple(surf.get_at(_heart_px(i, 7)))[:3] == heart
+    assert tuple(surf.get_at(_heart_px(3, 7)))[:3] != heart   # aðeins 3 hjörtu
+    hud.hp = 5
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at(_heart_px(2, 5)))[:3] == heart    # vinstri helmingur
+    assert tuple(surf.get_at(_heart_px(2, 10)))[:3] != heart   # hægri helmingur
+    assert tuple(surf.get_at(_heart_px(1, 10)))[:3] == heart
+    hud.hp = 2
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at(_heart_px(0, 7)))[:3] == heart
+    for i in (1, 2):
+        assert tuple(surf.get_at(_heart_px(i, 7)))[:3] == _rgb(UI["line"])
+    hud.max_hp, hud.hp = 8, 8
+    surf = _hud_surface(hud)
+    assert all(tuple(surf.get_at(_heart_px(i, 7)))[:3] == heart for i in range(4))
+    assert tuple(surf.get_at(_heart_px(4, 7)))[:3] != heart
+    hud.max_hp, hud.hp = 20, 20
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at(_heart_px(4, 7)))[:3] == heart
+    assert tuple(surf.get_at(_heart_px(5, 7)))[:3] != heart    # aldrei fleiri en 5
+
+
+def test_hud_oil_bar(game):
+    from solhvorf.config import COLORS
+    from solhvorf.ui.layout import HUD
+    x, y, w, h = HUD["oil_bar"]["rect"]
+    cy = y + h // 2
+    hud, _ = _hud(game)
+    hud.oil = 50.0
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at((x + 10, cy)))[:3] == _rgb(COLORS["focus"])
+    assert tuple(surf.get_at((x + w * 3 // 4, cy)))[:3] != _rgb(COLORS["focus"])
+    num = pygame.Rect(x + w, y - 6, 60, h + 12)
+    text50 = pygame.image.tobytes(surf.subsurface(num), "RGB")
+
+    hud.oil = 10.0
+    hud.time = 0.05                       # fyrri helmingur 1/3 s lotunnar: sýnilegt
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at((x + 6, cy)))[:3] == _rgb(COLORS["danger"])
+    assert pygame.image.tobytes(surf.subsurface(num), "RGB") != text50
+    hud.time = 0.05 + 1 / 6               # seinni helmingur: ósýnilegt
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at((x + 6, cy)))[:3] != _rgb(COLORS["danger"])
+    hud.time = 0.05 + 1 / 3               # næsta lota: sýnilegt aftur
+    surf = _hud_surface(hud)
+    assert tuple(surf.get_at((x + 6, cy)))[:3] == _rgb(COLORS["danger"])
+
+
+def test_hud_banner_low_and_empty(game):
+    from solhvorf import strings
+    from solhvorf.config import TIMING
+    hud, bus = _hud(game)
+    blank = _hud_surface(hud)
+    box = pygame.Rect(440, 76, 400, 40)
+    bus.emit("oil_low")
+    bus.flush()
+    assert hud.banner_text == strings.BANNERS["low_oil"]
+    shown = _hud_surface(hud)
+    assert (pygame.image.tobytes(shown.subsurface(box), "RGB")
+            != pygame.image.tobytes(blank.subsurface(box), "RGB"))
+    hud.update(TIMING["room_banner_ms"] / 1000.0 - 0.1)
+    assert hud.banner_text is not None and 0 < hud.banner_alpha() < 255
+    hud.update(0.11)
+    assert hud.banner_text is None
+    assert (pygame.image.tobytes(_hud_surface(hud).subsurface(box), "RGB")
+            == pygame.image.tobytes(blank.subsurface(box), "RGB"))
+    bus.emit("oil_empty")
+    bus.flush()
+    assert hud.banner_text == strings.BANNERS["no_oil"]
+
+
+def test_hud_slot_cooldowns_and_rmb_cost(game):
+    from solhvorf.config import COLORS
+    from solhvorf.ui.layout import HUD
+    hud, bus = _hud(game)
+    bus.emit("flare_used", pos=(0, 0), cooldown_ms=3000)
+    bus.emit("dash_used", cooldown_ms=900)
+    bus.flush()
+    assert hud.cooldown_fraction("flare") == pytest.approx(1.0)
+    assert hud.cooldown_fraction("dash") == pytest.approx(1.0)
+    hud.update(0.45)
+    assert hud.cooldown_fraction("dash") == pytest.approx(0.5)
+    hud.update(1.05)
+    assert hud.cooldown_fraction("flare") == pytest.approx(0.5)
+    assert hud.cooldown_fraction("dash") == 0.0
+    flare = pygame.Rect(HUD["slot_flare"]["rect"])
+    cooling = _hud_surface(hud)
+    hud.update(1.5)
+    assert hud.cooldown_fraction("flare") == 0.0
+    ready = _hud_surface(hud)
+    # Hulan þekur vinstri helminginn (síðasta hálfhring réttsælis frá toppi).
+    left = (flare.x + 8, flare.centery + 8)
+    right = (flare.right - 8, flare.centery + 8)
+    assert sum(cooling.get_at(left)[:3]) <= sum(ready.get_at(left)[:3])
+    assert cooling.get_at(right) == ready.get_at(right)
+    assert (pygame.image.tobytes(cooling.subsurface(flare), "RGB")
+            != pygame.image.tobytes(ready.subsurface(flare), "RGB"))
+
+    rmb = pygame.Rect(HUD["slot_rmb"]["rect"])
+    corner = pygame.Rect(rmb.centerx, rmb.y, rmb.w // 2, 20)
+
+    def has(surf, color):
+        c = _rgb(color)
+        sub = surf.subsurface(corner)
+        return any(tuple(sub.get_at((x, y)))[:3] == c
+                   for y in range(sub.get_height()) for x in range(sub.get_width()))
+
+    hud.oil = 7.9
+    assert hud.rmb_cost_color() == COLORS["danger"]
+    s = _hud_surface(hud)
+    assert has(s, COLORS["danger"]) and not has(s, COLORS["focus"])
+    hud.oil = 8.0
+    assert hud.rmb_cost_color() == COLORS["focus"]
+    s = _hud_surface(hud)
+    assert has(s, COLORS["focus"]) and not has(s, COLORS["danger"])
+
+
+def test_hud_prompt_and_close(game):
+    hud, bus = _hud(game)
+    box = pygame.Rect(440, 556, 400, 28)
+    empty = pygame.image.tobytes(_hud_surface(hud).subsurface(box), "RGB")
+    shown = pygame.image.tobytes(_hud_surface(hud, "[E] Taka lýsi").subsurface(box), "RGB")
+    assert shown != empty
+    assert set(empty) == {0}
+    events = ("oil_changed", "oil_low", "oil_empty", "hp_changed", "silver_changed",
+              "dash_used", "flare_used")
+    assert all(bus.listeners(e) for e in events)
+    hud.close()
+    assert not any(bus.listeners(e) for e in events)
+
+
+def test_run_hud_values_and_silver_pickup(run_game):
+    run = run_game.stack.top
+    hud = run.hud
+    assert hud.hp == 6 and hud.max_hp == 6
+    assert hud.oil == 100.0 and hud.silver == 0
+    run.player.lantern.drain_mult = 0.0
+    run.spawn_pickup("silver", run.player.pos, 3)
+    for _ in range(5):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.silver == 3
+    assert hud.silver == 3
+
+
+def test_run_tab_map_through_hud_and_exit_closes(run_game):
+    from solhvorf.states.main_menu import MainMenuState
+    run = run_game.stack.top
+    calls = []
+    orig = run.minimap.draw_large
+    run.minimap.draw_large = lambda *a, **k: (calls.append(a), orig(*a, **k))
+    run_game.step_frame(FIXED_DT, [])
+    assert calls == []
+    run_game.step_frame(FIXED_DT, [kdown("tab")])
+    assert len(calls) == 1
+    hud = run.hud
+    run_game.stack.switch(MainMenuState(run_game))
+    assert not any(owner is hud for lst in run_game.events._listeners.values()
+                   for _, owner in lst)
+
+
+def test_run_vignette_and_flare_flash(run_game):
+    run = run_game.stack.top
+    lamp = run.player.lantern
+    assert run.fx.vignette_strength == 0.0
+    lamp.spend(90, "test")
+    run_game.events.flush()
+    assert run.fx.vignette_strength == pytest.approx(0.5, abs=0.01)
+    lamp.gain(40, "test")
+    run_game.events.flush()
+    assert run.fx.vignette_strength == 0.0
+    assert run.fx.flash_alpha() == 0.0
+    assert run.player.flare()
+    run_game.events.flush()
+    assert run.fx.flash_alpha() > 0
+    assert run.fx._flash_color == (255, 255, 255)
+
+
+# PostFX
+def _gray():
+    s = pygame.Surface(WINDOW)
+    s.fill((100, 100, 100))
+    return s
+
+
+def test_postfx_flash_fades_linearly():
+    from solhvorf.render.fx import PostFX
+    fx = PostFX()
+    fx.flash((255, 255, 255), 200, 100)
+    s = _gray()
+    fx.draw(s)
+    start = s.get_at((640, 360))[0]
+    assert start > 100
+    fx.update(0.05)
+    s = _gray()
+    fx.draw(s)
+    mid = s.get_at((640, 360))[0]
+    assert abs(mid - (100 + (start - 100) / 2)) <= 2
+    fx.update(0.05)
+    s = _gray()
+    fx.draw(s)
+    assert s.get_at((640, 360))[:3] == (100, 100, 100)
+
+
+def test_postfx_start_fade():
+    from solhvorf.render.fx import PostFX
+    fx = PostFX()
+    snap = pygame.Surface(WINDOW)
+    snap.fill((200, 50, 50))
+    fx.start_fade(snap, 250)
+    assert fx.fading
+    s = _gray()
+    fx.draw(s)
+    assert s.get_at((10, 10))[:3] == (200, 50, 50)        # gamla myndin í byrjun
+    fx.update(0.25)
+    s = _gray()
+    fx.draw(s)
+    mask = pygame.mask.from_threshold(s, (0, 0, 0), (1, 1, 1, 255))
+    assert mask.count() == WINDOW[0] * WINDOW[1]          # alsvart í miðju
+    assert fx.fading
+    fx.update(0.25)
+    assert not fx.fading
+    s = _gray()
+    fx.draw(s)
+    assert pygame.transform.average_color(s)[:3] == (100, 100, 100)
+
+
+def test_postfx_vignette():
+    from solhvorf.render.fx import PostFX
+    fx = PostFX()
+    fx.set_vignette(0.0)
+    s = _gray()
+    fx.draw(s)
+    assert pygame.transform.average_color(s)[:3] == (100, 100, 100)
+    fx.set_vignette(1.0)
+    s = _gray()
+    fx.draw(s)
+    assert s.get_at((0, 0))[:3] != (100, 100, 100)
+    assert s.get_at((WINDOW[0] - 1, WINDOW[1] - 1))[:3] != (100, 100, 100)
+    assert s.get_at((640, 360))[:3] == (100, 100, 100)
+
+
+def test_game_fade_does_not_block_menu_start(menu_game):
+    from solhvorf.states.run import RunState
+    assert not menu_game.fx.fading
+    tap(menu_game, KEYS["confirm"][0])
+    assert isinstance(menu_game.stack.top, RunState)
+    assert menu_game.fx.fading
+
+
+def test_pause_to_menu_and_stairs_start_fade(run_game):
+    from solhvorf.config import TIMING
+    from solhvorf.states.main_menu import MainMenuState
+    run = run_game.stack.top
+    run._do_next_floor()
+    assert run.ctx.biome_index == 2
+    assert run_game.fx.fading and run_game.fx._fade_ms == TIMING["stair_fade_ms"]
+    run_game.fx.clear()
+    tap(run_game, "escape")
+    tap(run_game, "s")
+    tap(run_game, "s")
+    tap(run_game, "return")
+    assert isinstance(run_game.stack.top, MainMenuState)
+    assert run_game.fx.fading

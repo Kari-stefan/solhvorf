@@ -7,10 +7,12 @@ import pygame
 from . import strings
 from .config import (FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, TITLE,
                      UI, WINDOW, WORLD)
+from .core.events import EventBus
 from .core.input import InputManager
 from .core.state_stack import StateStack
 from .entities.entity import Entity
 from .render.assets import AssetFactory
+from .render.fx import PostFX
 from .render.renderer import Renderer
 from .ui import layout
 from .ui.widgets import draw_text
@@ -34,8 +36,10 @@ class Game:
         self.clock = pygame.time.Clock()
         self.stack = StateStack()
         self.input = InputManager()
+        self.events = EventBus()
         self.assets = AssetFactory()
         self.renderer = Renderer(self.assets)
+        self.fx = PostFX()             # fade milli skjáa (lag 7)
         Entity.assets = self.assets
 
         self.running = True
@@ -78,6 +82,8 @@ class Game:
 
         alpha = self.accumulator / FIXED_DT
         self.stack.draw(self.screen, alpha)
+        self.fx.update(frame_dt)
+        self.fx.draw(self.screen)
         if self.show_fps:
             self._draw_debug()
         pygame.display.flip()
@@ -123,6 +129,14 @@ class Game:
         if screenshot is not None:
             self.save_screenshot(screenshot)
         return 0
+
+    def fade(self, ms=UI["fade_ms"]):
+        """Fade milli skjáa: eingöngu sjónrænt, blokkar ekki (kafli 14).
+
+        Kallað rétt ÁÐUR en skipt er um skjá; síðasti rammi dofnar í svart og
+        svart svo burt.
+        """
+        self.fx.start_fade(self.screen.copy(), ms)
 
     def quit(self):
         self.running = False

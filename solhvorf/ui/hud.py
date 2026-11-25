@@ -1,0 +1,362 @@
+"""HUD: lag 6 (kafli 14, HUD-taflan; kafli 20, „Viðmót“).
+
+HUD hlustar á EventBus og spyr leikinn ALDREI um lýsi, líf, silfur eða
+cooldowns: hann geymir eigin afrit sem hlustendurnir uppfæra. Staða Sunnu,
+hæðin og run-tíminn koma inn sem færibreytur í `draw` (kortið og klukkan
+þurfa þau í hverjum ramma). HUD notar ekki myndavélina og hristist því ekki.
+
+Má flytja inn úr config, strings og world/, ekki úr states/ né entities/.
+"""
+
+import math
+
+import pygame
+
+from .. import strings
+from ..config import COLORS, LAMP, OUTLINE, TIMING, UI, WEAPONS, WINDOW
+from .layout import (DIM_ALPHA, HUD as L, HUD_SPRITE_SCALE, HUD_TEXT_GAP,
+                     SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
+                     SLOT_LABEL_SIZE, TAB_MAP_SCALE)
+from .widgets import BORDER_PX, draw_panel
+
+MS_PER_S = 1000.0
+SECONDS_PER_MINUTE = 60
+HP_PER_HEART = 2
+BANNER_FADE_MS = 300            # borðinn dofnar síðustu 300 ms
+TEXT_CACHE_MAX = 256
+COOLDOWN_ALPHA = 170            # dökk hula yfir tákni meðan cooldown líður
+COOLDOWN_ARC_STEPS = 48         # fjöldi punkta á boga hulunnar (heill hringur)
+DASH_ARROW_W = 14               # tvöföld ör í Dash-sloti: breidd hvors þríhyrnings
+DASH_ARROW_H = 24               # hæð hvors þríhyrnings
+SLOT_KEYS = ("slot_lmb", "slot_rmb", "slot_flare", "slot_dash")
+FLARE_ICON = "eldstaedi_lit"
+
+
+def format_time(seconds):
+    total = int(seconds)
+    return f"{total // SECONDS_PER_MINUTE:02d}:{total % SECONDS_PER_MINUTE:02d}"
+
+
+def heart_rect(i):
+    """Rammi hjarta númer i (0..4): 42 × 48, hlið við hlið frá (24, 14)."""
+    x, y = L["hearts"]["pos"]
+    w, h = L["hearts"]["size"]
+    return pygame.Rect(x + i * w, y, w, h)
+
+
+def heart_count(max_hp):
+    return min(L["hearts"]["max"], max(0, math.ceil(max_hp / HP_PER_HEART)))
+
+
+def _rgb(color):
+    return tuple(pygame.Color(color))[:3]
+
+
+class HUD:
+    def __init__(self, assets, bus, minimap):
+        self.assets = assets
+        self.bus = bus
+        self.minimap = minimap
+        self.hp = 0
+        self.max_hp = 0
+        self.oil = 0.0
+        self.silver = 0
+        self.floor_index = 1
+        self.biome_name = ""
+        self.weapon = "atgeir"
+        self.time = 0.0                     # eigin klukka HUD (blikk)
+        self.banner_text = None
+        self.banner_ms = 0.0
+        self.cooldowns = {"flare": [0.0, 0.0], "dash": [0.0, 0.0]}   # [eftir, alls] ms
+        self._sprites = {}
+        self._texts = {}
+        self._dim = None
+        self._cool = None
+        if bus is not None:
+            bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
+            bus.subscribe("oil_low", self._on_oil_low, owner=self)
+            bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
+            bus.subscribe("hp_changed", self._on_hp_changed, owner=self)
+            bus.subscribe("silver_changed", self._on_silver_changed, owner=self)
+            bus.subscribe("dash_used", self._on_dash_used, owner=self)
+            bus.subscribe("flare_used", self._on_flare_used, owner=self)
+
+    # ── Líftími ───────────────────────────────────
+    def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir"):
+        """Kallað af RunState í byrjun hverrar hæðar (ekki í hverjum ramma)."""
+        self.hp = hp
+        self.max_hp = max_hp
+        self.oil = float(oil)
+        self.silver = silver
+        self.floor_index = floor_index
+        self.biome_name = biome_name
+        self.weapon = weapon
+        self.banner_text = None
+        self.banner_ms = 0.0
+        for cd in self.cooldowns.values():
+            cd[0] = cd[1] = 0.0
+
+    def close(self):
+        if self.bus is not None:
+            self.bus.unsubscribe_owner(self)
+
+    def update(self, dt):
+        ms = dt * MS_PER_S
+        self.time += dt
+        if self.banner_text is not None:
+            self.banner_ms -= ms
+            if self.banner_ms <= 0:
+                self.banner_text = None
+                self.banner_ms = 0.0
+        for cd in self.cooldowns.values():
+            if cd[0] > 0:
+                cd[0] = max(0.0, cd[0] - ms)
+
+    def banner(self, text):
+        self.banner_text = text
+        self.banner_ms = float(TIMING["room_banner_ms"])
+
+    # ── Hlustendur ────────────────────────────────
+    def _on_oil_changed(self, oil, **_):
+        self.oil = float(oil)
+
+    def _on_oil_low(self, **_):
+        self.banner(strings.BANNERS["low_oil"])
+
+    def _on_oil_empty(self, **_):
+        self.banner(strings.BANNERS["no_oil"])
+
+    def _on_hp_changed(self, hp, max_hp, **_):
+        self.hp = hp
+        self.max_hp = max_hp
+
+    def _on_silver_changed(self, silver, **_):
+        self.silver = silver
+
+    def _start_cooldown(self, slot, ms):
+        ms = float(ms or 0.0)
+        self.cooldowns[slot] = [ms, ms]
+
+    def _on_dash_used(self, cooldown_ms=0.0, **_):
+        self._start_cooldown("dash", cooldown_ms)
+
+    def _on_flare_used(self, cooldown_ms=0.0, **_):
+        self._start_cooldown("flare", cooldown_ms)
+
+    def cooldown_fraction(self, slot):
+        """Hlutfall cooldowns sem er eftir (1 → 0); 0 þegar slotið er tilbúið."""
+        left, total = self.cooldowns[slot]
+        return left / total if total > 0 and left > 0 else 0.0
+
+    # ── Stöður sem teikningin les ─────────────────
+    @property
+    def oil_low(self):
+        return self.oil < LAMP["low_oil"]
+
+    def oil_color(self):
+        return COLORS["danger"] if self.oil_low else COLORS["focus"]
+
+    def oil_fill_visible(self):
+        """Undir low_oil blikkar fyllingin low_oil_blink_hz sinnum á sekúndu."""
+        if not self.oil_low:
+            return True
+        return (self.time * TIMING["low_oil_blink_hz"]) % 1.0 < 0.5
+
+    def rmb_cost(self):
+        return WEAPONS[self.weapon]["rmb"]["cost"]
+
+    def rmb_cost_color(self):
+        return COLORS["danger"] if self.oil < self.rmb_cost() else COLORS["focus"]
+
+    def banner_alpha(self):
+        if self.banner_text is None:
+            return 0
+        if self.banner_ms >= BANNER_FADE_MS:
+            return 255
+        return max(0, int(round(255 * self.banner_ms / BANNER_FADE_MS)))
+
+    # ── Cache ─────────────────────────────────────
+    def _sprite(self, name, gray=False):
+        key = (name, gray)
+        img = self._sprites.get(key)
+        if img is None:
+            base = self.assets.sprite(name)
+            if gray:
+                base = base.copy()
+                outline = _rgb(OUTLINE)
+                line = _rgb(UI["line"])
+                w, h = base.get_size()
+                for y in range(h):
+                    for x in range(w):
+                        c = base.get_at((x, y))
+                        if c.a > 0 and tuple(c)[:3] != outline:
+                            base.set_at((x, y), (*line, c.a))
+            w, h = base.get_size()
+            img = pygame.transform.scale(base, (w * HUD_SPRITE_SCALE, h * HUD_SPRITE_SCALE))
+            self._sprites[key] = img
+        return img
+
+    def _text(self, text, size, color):
+        key = (text, size, color)
+        img = self._texts.get(key)
+        if img is None:
+            if len(self._texts) >= TEXT_CACHE_MAX:
+                self._texts.clear()
+            img = self.assets.font(size).render(text, True, pygame.Color(color))
+            self._texts[key] = img
+        return img
+
+    def _blit_text(self, surf, text, pos, size, color, align="center", alpha=255):
+        img = self._text(text, size, color)
+        rect = img.get_rect()
+        if align == "right":
+            rect.midright = pos
+        elif align == "left":
+            rect.midleft = pos
+        else:
+            rect.center = pos
+        if alpha < 255:
+            img = img.copy()
+            img.set_alpha(alpha)
+        surf.blit(img, rect)
+        return rect
+
+    def _blit_icon(self, surf, img, box):
+        """Sprite ×3 þar sem 16 × 16 gridið fyllir 48 × 48 box (útlínan utan við)."""
+        surf.blit(img, (box[0] - HUD_SPRITE_SCALE, box[1] - HUD_SPRITE_SCALE))
+
+    # ── Teikning ──────────────────────────────────
+    def draw(self, surf, floor, player_pos, time_s, prompt=None, reveal_all=False,
+             map_held=False):
+        self._draw_hearts(surf)
+        self._draw_oil(surf)
+        self._draw_silver(surf)
+        if floor is not None and floor.rooms and self.minimap is not None:
+            self.minimap.draw_small(surf, floor, player_pos, reveal_all)
+        self._draw_floor_label(surf, time_s)
+        self._draw_slots(surf)
+        self._draw_banner(surf)
+        if prompt:
+            spec = L["prompt"]
+            self._blit_text(surf, prompt, spec["pos"], spec["size"], UI["text"], spec["align"])
+        if map_held and floor is not None and floor.rooms and self.minimap is not None:
+            if self._dim is None:
+                self._dim = pygame.Surface(WINDOW, pygame.SRCALPHA)
+                self._dim.fill((0, 0, 0, DIM_ALPHA))
+            surf.blit(self._dim, (0, 0))
+            self.minimap.draw_large(surf, pygame.Rect((0, 0), WINDOW), floor,
+                                    player_pos, TAB_MAP_SCALE, reveal_all)
+
+    def _draw_hearts(self, surf):
+        full = self._sprite("hjarta")
+        gray = self._sprite("hjarta", gray=True)
+        half_w = full.get_width() // 2
+        for i in range(heart_count(self.max_hp)):
+            rect = heart_rect(i)
+            hp_here = self.hp - i * HP_PER_HEART
+            if hp_here >= HP_PER_HEART:
+                self._blit_icon(surf, full, rect)
+            elif hp_here <= 0:
+                self._blit_icon(surf, gray, rect)
+            else:
+                x, y = rect.x - HUD_SPRITE_SCALE, rect.y - HUD_SPRITE_SCALE
+                surf.blit(full, (x, y), (0, 0, half_w, full.get_height()))
+                surf.blit(gray, (x + half_w, y), (half_w, 0, gray.get_width() - half_w,
+                                                  gray.get_height()))
+
+    def oil_fill_rect(self):
+        """Fyllingin innan rammans í hlutfalli við lýsi."""
+        rect = pygame.Rect(L["oil_bar"]["rect"])
+        inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+        frac = max(0.0, min(1.0, self.oil / LAMP["max_oil"]))
+        inner.w = int(round(inner.w * frac))
+        return inner
+
+    def _draw_oil(self, surf):
+        spec = L["oil_bar"]
+        rect = pygame.Rect(spec["rect"])
+        draw_panel(surf, rect)
+        color = self.oil_color()
+        fill = self.oil_fill_rect()
+        if fill.w > 0 and self.oil_fill_visible():
+            surf.fill(pygame.Color(color), fill)
+        self._blit_text(surf, str(int(math.floor(self.oil))),
+                        (rect.right + HUD_TEXT_GAP, rect.centery),
+                        spec["text_size"], color, "left")
+
+    def _draw_silver(self, surf):
+        spec = L["silver"]
+        rect = pygame.Rect(spec["rect"])
+        self._blit_icon(surf, self._sprite("silfur"), rect)
+        self._blit_text(surf, str(self.silver), (rect.right + HUD_TEXT_GAP, rect.centery),
+                        spec["text_size"], UI["text"], "left")
+
+    def _draw_floor_label(self, surf, time_s):
+        spec = L["floor_label"]
+        text = strings.HUD["floor_label"].format(n=self.floor_index, biome=self.biome_name)
+        self._blit_text(surf, text, spec["pos"], spec["size"], UI["text"], spec["align"])
+        x, y = spec["pos"]
+        self._blit_text(surf, format_time(time_s), (x, y + spec["line_h"]), spec["size"],
+                        UI["text"], spec["align"])
+
+    def _draw_slots(self, surf):
+        weapon_icon = self._sprite("w_" + self.weapon)
+        for key in SLOT_KEYS:
+            rect = pygame.Rect(L[key]["rect"])
+            draw_panel(surf, rect)
+            if key in ("slot_lmb", "slot_rmb"):
+                surf.blit(weapon_icon, weapon_icon.get_rect(center=rect.center))
+            elif key == "slot_flare":
+                icon = self._sprite(FLARE_ICON)
+                surf.blit(icon, icon.get_rect(center=rect.center))
+                self._draw_cooldown(surf, rect, self.cooldown_fraction("flare"))
+            else:
+                self._draw_dash_icon(surf, rect)
+                self._draw_cooldown(surf, rect, self.cooldown_fraction("dash"))
+            if key == "slot_rmb":
+                ix, iy = SLOT_COST_INSET
+                self._blit_text(surf, strings.HUD["rmb_cost"].format(cost=self.rmb_cost()),
+                                (rect.right - ix, rect.y + iy), SLOT_COST_SIZE,
+                                self.rmb_cost_color(), "right")
+            self._blit_text(surf, strings.HUD[key],
+                            (rect.centerx, rect.bottom + SLOT_LABEL_GAP),
+                            SLOT_LABEL_SIZE, UI["text_dim"])
+
+    @staticmethod
+    def _draw_dash_icon(surf, rect):
+        color = pygame.Color(UI["text"])
+        cx, cy = rect.center
+        half_h = DASH_ARROW_H // 2
+        for x0 in (cx - DASH_ARROW_W, cx):
+            pygame.draw.polygon(surf, color, [(x0, cy - half_h), (x0 + DASH_ARROW_W, cy),
+                                              (x0, cy + half_h)])
+
+    def _draw_cooldown(self, surf, rect, frac):
+        """Dökk hula sem hverfur réttsælis frá toppi (cooldown fyllist réttsælis)."""
+        if frac <= 0:
+            return
+        inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+        if self._cool is None or self._cool.get_size() != inner.size:
+            self._cool = pygame.Surface(inner.size, pygame.SRCALPHA)
+        layer = self._cool
+        layer.fill((0, 0, 0, 0))
+        w, h = inner.size
+        cx, cy = w / 2, h / 2
+        r = math.hypot(w, h)            # nær út í öll horn; klippt við rammann
+        # Hulan þekur síðasta hluta hringsins: frá (1 − frac) × 360° að 360°, réttsælis frá toppi.
+        start = (1.0 - frac) * 2 * math.pi
+        steps = max(2, int(math.ceil(COOLDOWN_ARC_STEPS * frac)))
+        pts = [(cx, cy)]
+        for i in range(steps + 1):
+            a = start + (2 * math.pi - start) * i / steps
+            pts.append((cx + r * math.sin(a), cy - r * math.cos(a)))
+        pygame.draw.polygon(layer, (0, 0, 0, COOLDOWN_ALPHA), pts)
+        surf.blit(layer, inner.topleft)
+
+    def _draw_banner(self, surf):
+        alpha = self.banner_alpha()
+        if alpha <= 0:
+            return
+        spec = L["banner"]
+        self._blit_text(surf, self.banner_text, spec["pos"], spec["size"], UI["text"],
+                        spec["align"], alpha=alpha)

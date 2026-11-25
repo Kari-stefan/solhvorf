@@ -56,6 +56,7 @@ class PauseState(GameState):
 
     def _to_menu(self):
         from .main_menu import MainMenuState
+        self.game.fade()
         self.game.stack.pop()
         self.game.stack.switch(MainMenuState(self.game))
 

@@ -1,4 +1,4 @@
-"""Player: Sunna (kafli 8). Ganga og Dash í M1; Actor kemur á milli í M4.
+"""Player: Sunna (kafli 8). Ganga og Dash í M1, lampi, líf og Blossi í M3; Actor kemur á milli í M4.
 
 Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
 """
@@ -6,8 +6,9 @@ Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
 from pygame.math import Vector2
 
 from ..combat.collision import move_circle
-from ..config import PLAYER
+from ..config import FLARE, PLAYER
 from .entity import Entity
+from .lantern import Lantern
 
 # ── Dash-eftirmyndir (kafli 15 og 16), ekki í config.py ──
 AFTERIMAGE_COUNT = 3
@@ -23,9 +24,14 @@ def _tick(value, step):
 
 
 class Player(Entity):
-    def __init__(self, pos, floor):
+    def __init__(self, pos, floor, bus=None):
         super().__init__(pos, radius=PLAYER["radius"], sprite="sunna")
         self.floor = floor
+        self.bus = bus
+        self.max_hp = PLAYER["max_hp"]
+        self.hp = PLAYER["max_hp"]
+        self.flare_cooldown_ms = 0.0
+        self.lantern = Lantern(bus)
         self.move_input = Vector2(0, 0)
         self.aim = Vector2(self.pos)
         self.velocity = Vector2(0, 0)
@@ -71,11 +77,35 @@ class Player(Entity):
         self.iframes_ms = max(self.iframes_ms, float(PLAYER["dash_iframes_ms"]))
         self._afterimages_spawned = 0
         self._update_facing(self.dash_dir.x)
+        self._emit("dash_used", cooldown_ms=self.dash_cooldown_ms)
         return True
 
+    def can_flare(self):
+        """Cooldown búið og lýsi ≥ kostnaður (Blossi virkar ekki án lýsis)."""
+        return (self.flare_cooldown_ms <= 0 and not self.lantern.empty
+                and self.lantern.oil >= FLARE["cost"])
+
     def flare(self):
-        # Blossi kemur í M3.
-        return False
+        """Blossi (kafli 8): kostar FLARE["cost"] lýsi; áhrifin fara í gegnum flare_used."""
+        if not self.can_flare():
+            return False
+        if not self.lantern.spend(FLARE["cost"], "flare"):
+            return False
+        self.flare_cooldown_ms = float(FLARE["cooldown_ms"])
+        self._emit("flare_used", pos=Vector2(self.pos), cooldown_ms=self.flare_cooldown_ms)
+        return True
+
+    def heal(self, amount):
+        """Læknar, klemmt við max_hp; skilar því sem bættist við."""
+        before = self.hp
+        self.hp = min(self.max_hp, self.hp + max(0, amount))
+        if self.hp != before:
+            self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
+        return self.hp - before
+
+    def _emit(self, event, **data):
+        if self.bus is not None:
+            self.bus.emit(event, **data)
 
     def interact(self):
         """Notar Prop-ið sem RunState valdi (target_prop), ef það er til."""
@@ -105,6 +135,8 @@ class Player(Entity):
         step_ms = dt * 1000.0
         self.iframes_ms = _tick(self.iframes_ms, step_ms)
         self.dash_cooldown_ms = _tick(self.dash_cooldown_ms, step_ms)
+        self.flare_cooldown_ms = _tick(self.flare_cooldown_ms, step_ms)
+        self.lantern.update(dt)         # kafli 22, skref 2: Lantern brennur
 
         for img in self.afterimages:
             img[2] += step_ms

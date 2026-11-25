@@ -156,6 +156,7 @@ class MainMenuState(GameState):
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):
         from .run import RunState
+        self.game.fade()
         self.game.stack.switch(RunState(self.game), seed=WORLD["fallback_seed"])
 
     def _quit(self):

@@ -1,13 +1,16 @@
 """Props: kyrrstæðir hlutir í heiminum (kafli 20, „Entities og hlutir“).
 
 M2: Prop (grunnklasi), Stairs (stigi niður) og Gate (hlið Boss-salar og
-hurðir bardagaherbergja). Eldstæði og tunnur koma í M3.
+hurðir bardagaherbergja). M3: Brazier (eldstæði) og Barrel (lýsistunna).
 """
+
+import math
 
 import pygame
 from pygame.math import Vector2
 
-from ..config import PALETTE, TILE
+from ..config import LAMP, PALETTE, TILE
+from ..world.fov import Fov
 from .entity import Entity
 
 # ── Fastar úr kafla 15 („Tiles, ljós og lög“), ekki í config.py ──
@@ -19,6 +22,10 @@ BAR_OFFSET = 1                   # fyrsti rimill 1 px frá brún tile
 BEAM_H = 2                       # hæð þverslár í px
 
 PROP_RADIUS = TILE / 2           # sprite (16 × 16) miðjað um pos
+
+# Kafli 16, „Eldstæði kviknar“: ljósið vex úr 0 í fullan radíus á 300 ms.
+BRAZIER_GROW_MS = 300
+_TIMER_EPS = 1e-6
 
 
 class Prop(Entity):
@@ -94,3 +101,107 @@ class Gate(Prop):
                 surf.fill(bar, (px + x, py, BAR_W, TILE))
             if self.kind == "gate":
                 surf.fill(beam, (px, py + (TILE - BEAM_H) // 2, TILE, BEAM_H))
+
+
+class Brazier(Prop):
+    """Eldstæði (kafli 8 og 20): kveikt fyrir LAMP["brazier_cost"] lýsi.
+
+    `light_tiles` er sjónlína frá eldstæðinu (frozenset); nýr hlutur er búinn
+    til þegar mengið breytist, svo LightMap geti borið saman með `is`.
+    """
+
+    def __init__(self, pos, floor, bus=None, lit=False):
+        super().__init__(pos, sprite="eldstaedi")
+        self.floor = floor
+        self.bus = bus
+        self.lit = False
+        self.light_radius = 0.0
+        self.light_tiles = frozenset()
+        self._grow_ms = 0.0
+        if lit:
+            self.lit = True
+            self.sprite = "eldstaedi_lit"
+            self._grow_ms = float(BRAZIER_GROW_MS)
+            self.light_radius = float(LAMP["brazier_radius"])
+            self.refresh_sight()
+
+    @property
+    def prompt_key(self):
+        return None if self.lit else "brazier"
+
+    @staticmethod
+    def sight_tiles():
+        """Radíus sjónlínu í tiles: ceil(brazier_radius / TILE) + 1."""
+        return math.ceil(LAMP["brazier_radius"] / TILE) + 1
+
+    def refresh_sight(self):
+        if self.floor is None:
+            self.light_tiles = frozenset()
+            return
+        tx, ty = self.floor.tile_at(self.pos)
+        self.light_tiles = frozenset(Fov.compute(self.floor, tx, ty, self.sight_tiles()))
+
+    def interact(self, player):
+        if self.lit:
+            return
+        if player.lantern.spend(LAMP["brazier_cost"], "brazier"):
+            self.ignite()
+
+    def _emit(self, lit):
+        if self.bus is not None:
+            self.bus.emit("brazier_changed", pos=Vector2(self.pos), lit=lit)
+
+    def ignite(self):
+        if self.lit:
+            return
+        self.lit = True
+        self.sprite = "eldstaedi_lit"
+        self._grow_ms = 0.0
+        self.light_radius = 0.0
+        self.refresh_sight()
+        self._emit(True)
+
+    def snuff(self):
+        if not self.lit:
+            return
+        self.lit = False
+        self.sprite = "eldstaedi"
+        self._grow_ms = 0.0
+        self.light_radius = 0.0
+        self._emit(False)
+
+    def update(self, dt):
+        super().update(dt)
+        if not self.lit or self._grow_ms >= BRAZIER_GROW_MS:
+            return
+        self._grow_ms += dt * 1000.0
+        if self._grow_ms >= BRAZIER_GROW_MS - _TIMER_EPS:
+            self._grow_ms = float(BRAZIER_GROW_MS)
+        full = float(LAMP["brazier_radius"])
+        self.light_radius = full * self._grow_ms / BRAZIER_GROW_MS
+
+    def draw_emissive(self, surf, cam, alpha):
+        # Loginn glóir í myrkri: augnalag sprite-sins.
+        if not self.lit or Entity.assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        img = Entity.assets.sprite("eldstaedi_lit", eyes=True)
+        surf.blit(img, self.sprite_topleft(img, sx, sy))
+
+
+class Barrel(Prop):
+    """Lýsistunna: E gefur LAMP["barrel_oil"] lýsi og tunnan hverfur."""
+
+    prompt_key = "barrel"
+
+    def __init__(self, pos, bus=None):
+        super().__init__(pos, sprite="tunna")
+        self.bus = bus
+
+    def interact(self, player):
+        if not self.alive:
+            return
+        player.lantern.gain(LAMP["barrel_oil"], "barrel")
+        self.alive = False
+        if self.bus is not None:
+            self.bus.emit("barrel_opened", pos=Vector2(self.pos))

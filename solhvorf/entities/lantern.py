@@ -1,0 +1,137 @@
+"""Lantern: lampi Sunnu (kafli 8, „Lampinn“; kafli 20).
+
+Geymir lýsi (`oil`) sem brennur og ræður ljósradíus. Allar tölur koma úr
+LAMP í config.py. Lantern er ekki Entity og teiknar ekkert.
+
+Atburðir (ef `bus` er gefinn):
+- `oil_changed(oil, delta, reason)`: við gain/spend sem breytir lýsi og við
+  bruna í hvert sinn sem heiltöluhluti lýsisins breytist (reason "burn").
+- `oil_low()`: einu sinni þegar lýsið fer undir low_oil.
+- `oil_empty()`: einu sinni þegar lýsið nær 0.
+"""
+
+import math
+
+from ..config import LAMP
+
+MS_PER_S = 1000.0
+
+# Flökt (kafli 8: „radíus ± 2 px á 100 ms fresti“): deterministic hash af
+# númeri flökt-bilsins, ekki alþjóðlegt random. Fastar hashsins eru ekki
+# spilunartölur.
+_FLICKER_HASH_MUL = 2654435761
+_FLICKER_HASH_SHIFT = 13
+_FLICKER_HASH_MASK = 0xFFFFFFFF
+
+
+def light_radius(oil):
+    """r = radius_min + (radius_max − radius_min) × oil / max_oil (kafli 8)."""
+    lo, hi = LAMP["radius_min"], LAMP["radius_max"]
+    return float(lo + (hi - lo) * oil / LAMP["max_oil"])
+
+
+def _flicker_offset(step):
+    """Heiltala í [−flicker_px, flicker_px] fyrir flökt-bil númer `step`."""
+    px = int(LAMP["flicker_px"])
+    if px <= 0:
+        return 0
+    h = (step * _FLICKER_HASH_MUL) & _FLICKER_HASH_MASK
+    h ^= h >> _FLICKER_HASH_SHIFT
+    return h % (2 * px + 1) - px
+
+
+class Lantern:
+    def __init__(self, bus=None):
+        self.bus = bus
+        self.max_oil = float(LAMP["max_oil"])
+        self.oil = float(LAMP["start_oil"])
+        self.drain_mult = 1.0
+        self.light_mult = 1.0
+        self.time_ms = 0.0
+        self._burn_int = math.floor(self.oil)
+        self._burn_acc = 0.0
+        self._low_sent = self.low
+        self._empty_sent = self.empty
+
+    # ── Eiginleikar ───────────────────────────────
+    @property
+    def low(self):
+        return self.oil < LAMP["low_oil"]
+
+    @property
+    def empty(self):
+        return self.oil <= 0
+
+    def radius(self):
+        """Spilunarradíus (ekkert flökt)."""
+        return light_radius(self.oil) * self.light_mult
+
+    def visual_radius(self):
+        """radius() ± flökt; aðeins útlit."""
+        step = int(self.time_ms // LAMP["flicker_ms"])
+        return self.radius() + _flicker_offset(step)
+
+    # ── Breytingar ────────────────────────────────
+    def _emit(self, event, **data):
+        if self.bus is not None:
+            self.bus.emit(event, **data)
+
+    def _check_thresholds(self):
+        if self.low:
+            if not self._low_sent:
+                self._low_sent = True
+                self._emit("oil_low")
+        else:
+            self._low_sent = False
+        if self.empty:
+            if not self._empty_sent:
+                self._empty_sent = True
+                self._emit("oil_empty")
+        else:
+            self._empty_sent = False
+
+    def _changed(self, delta, reason):
+        self._burn_int = math.floor(self.oil)
+        self._burn_acc = 0.0
+        self._emit("oil_changed", oil=self.oil, delta=delta, reason=reason)
+        self._check_thresholds()
+
+    def spend(self, cost, reason="spend"):
+        """Dregur `cost` frá; False (og engin breyting) ef lýsi dugar ekki."""
+        cost = float(cost)
+        if cost < 0 or cost > self.oil:
+            return False
+        if cost > 0:
+            self.oil = max(0.0, self.oil - cost)
+            self._changed(-cost, reason)
+        return True
+
+    def gain(self, amount, reason=""):
+        """Bætir við, klemmt við hámark; skilar því sem raunverulega bættist við."""
+        amount = float(amount)
+        if amount <= 0:
+            return 0.0
+        before = self.oil
+        self.oil = min(self.max_oil, self.oil + amount)
+        added = self.oil - before
+        if added > 0:
+            self._changed(added, reason)
+        return added
+
+    def update(self, dt):
+        """Lýsið brennur drain_per_s × drain_mult × dt; fer aldrei undir 0."""
+        self.time_ms += dt * MS_PER_S
+        if self.oil <= 0:
+            return
+        burn = min(self.oil, LAMP["drain_per_s"] * self.drain_mult * dt)
+        if burn <= 0:
+            return
+        self.oil = max(0.0, self.oil - burn)
+        self._burn_acc += burn
+        whole = math.floor(self.oil)
+        if whole != self._burn_int or self.oil <= 0:
+            delta = -self._burn_acc
+            self._burn_int = whole
+            self._burn_acc = 0.0
+            self._emit("oil_changed", oil=self.oil, delta=delta, reason="burn")
+        self._check_thresholds()
