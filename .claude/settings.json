@@ -1,0 +1,24 @@
+{
+  "model": "claude-fable-5-2",
+  "permissions": {
+    "deny": [
+      "AskUserQuestion",
+      "Bash(git push --force)",
+      "Bash(git push --force *)",
+      "Bash(git push -f)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(gh repo edit *)",
+      "Bash(gh repo delete *)",
+      "Bash(gh auth login *)",
+      "Bash(gh auth logout *)",
+      "Bash(gh auth token *)",
+      "Bash(gh auth login)",
+      "Bash(gh auth logout)",
+      "Bash(gh auth token)",
+      "Bash(git clean)"
+    ]
+  }
+}
