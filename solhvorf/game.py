@@ -21,6 +21,8 @@ from .ui.widgets import draw_text
 MS_PER_S = 1000.0
 SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
 SMOKE_SKIP_STEPS = 450                  # --smoke: F5-aðgerðin á 450 skrefa fresti
+SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs fer í hring
+SMOKE_BOSSES = ("natttroll", "jolakottur", "gryla")   # röð í --smoke-report
 
 
 class Game:
@@ -48,6 +50,8 @@ class Game:
         self.running = True
         self.smoke = False             # --smoke: hvert run notar fallback_seed
         self.intros_seen = set()       # Boss-innkomur sem má sleppa (vistast í M8)
+        self.smoke_runs = 0            # run sem smoke hefur byrjað (upphafshæðin í hring)
+        self.smoke_stats = None        # talning smoke-keyrslu (--smoke-report)
         self._seed_rng = random.SystemRandom()
         self.show_fps = False
         self.accumulator = 0.0
@@ -124,14 +128,15 @@ class Game:
             from .smoke import SmokeBot
             from .states.run import RunState
             self.smoke = True
+            self._track_smoke()
             seed = WORLD["fallback_seed"]
-            self.stack.switch(RunState(self), seed=seed)
+            self.start_run()
             bot = SmokeBot(seed)
             for i in range(int(smoke_steps)):
                 if not self.running or len(self.stack) == 0:
                     self.running = True
                     self.stack.clear()
-                    self.stack.switch(RunState(self), seed=seed)
+                    self.start_run()
                 top = self.stack.top
                 if ((i + 1) % SMOKE_SKIP_STEPS == 0 and isinstance(top, RunState)
                         and top.player is not None and not top.player.dead):
@@ -141,6 +146,68 @@ class Game:
         if screenshot is not None:
             self.save_screenshot(screenshot)
         return 0
+
+    def start_run(self, biome_index=None):
+        """Eina leiðin til að byrja run (aðalvalmynd, Game over og sigurskjár).
+
+        Venjulegur leikur: nýtt seed og 1. hæð. --smoke: fallback_seed og upphafshæðin
+        fer í hring (SMOKE_BIOME_CYCLE) eftir fjölda runa sem smoke hefur byrjað."""
+        from .states.run import RunState
+        if biome_index is None:
+            biome_index = 1
+            if self.smoke:
+                biome_index = SMOKE_BIOME_CYCLE[self.smoke_runs % len(SMOKE_BIOME_CYCLE)]
+        if self.smoke:
+            self.smoke_runs += 1
+        self.fade()
+        self.stack.switch(RunState(self), seed=self.new_seed(), biome_index=biome_index)
+
+    # ── --smoke-report ────────────────────────────
+    def _track_smoke(self):
+        """Hlustendur á game.events sem telja run, dauðsföll, sigra, hreinsuð herbergi
+        og Boss-bardaga (aðeins í smoke)."""
+        stats = {"runs": 0, "deaths": 0, "victories": 0, "rooms_cleared": 0,
+                 "boss_started": {b: 0 for b in SMOKE_BOSSES},
+                 "boss_defeated": {b: 0 for b in SMOKE_BOSSES}}
+        self.smoke_stats = stats
+
+        def run_started(**_):
+            stats["runs"] += 1
+
+        def run_ended(result=None, **_):
+            if result == "victory":
+                stats["victories"] += 1
+            elif result == "death":
+                stats["deaths"] += 1
+
+        def room_cleared(**_):
+            stats["rooms_cleared"] += 1
+
+        def boss_started(boss_id=None, **_):
+            stats["boss_started"][boss_id] = stats["boss_started"].get(boss_id, 0) + 1
+
+        def boss_defeated(boss_id=None, **_):
+            stats["boss_defeated"][boss_id] = stats["boss_defeated"].get(boss_id, 0) + 1
+
+        bus = self.events
+        bus.subscribe("run_started", run_started, owner=self)
+        bus.subscribe("run_ended", run_ended, owner=self)
+        bus.subscribe("room_cleared", room_cleared, owner=self)
+        bus.subscribe("boss_started", boss_started, owner=self)
+        bus.subscribe("boss_defeated", boss_defeated, owner=self)
+
+    def smoke_report_lines(self):
+        """Ein lína per atriði (--smoke-report); tómt ef ekki var keyrt smoke."""
+        stats = self.smoke_stats
+        if stats is None:
+            return []
+        R = strings.SMOKE_REPORT
+        lines = [R[k].format(n=stats[k])
+                 for k in ("runs", "deaths", "victories", "rooms_cleared")]
+        for key in ("boss_started", "boss_defeated"):
+            for boss, n in stats[key].items():
+                lines.append(R[key].format(boss=boss, n=n))
+        return lines
 
     def new_seed(self):
         """Nýtt run-seed úr random.SystemRandom() (1..2³¹ − 1); --smoke notar alltaf

@@ -7,7 +7,7 @@ horn. Texti: {"pos": (x, y), "size": n, "align": ...} þar sem
 - "left":   vinstri brún í x, miðjaður lóðrétt um y.
 """
 
-from ..config import UI
+from ..config import COLORS, UI
 
 BUTTON_FONT = 24          # leturstærð hnappatexta
 DIM_ALPHA = 170           # dimma yfir run-myndinni (overlay-skjáir)
@@ -146,5 +146,5 @@ ROOM_COLORS = {
     "chest": UI["focus"],
     "rune": UI["ok"],
     "merchant": "#3E6FB5",
-    "boss": "#8A5CC2",
+    "boss": COLORS["heart"],     # #D8413A, hjartarautt eins og á mynd 16
 }

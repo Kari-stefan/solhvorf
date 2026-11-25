@@ -57,7 +57,9 @@ class Weapon:
         return floor is not None and floor.is_wall(tx, ty)
 
     def _can_attack(self):
-        return not getattr(self.owner, "dead", False)
+        # Sunna í stöðunni "hooked" (Ketkrókur, mynd 6) getur ekki ráðist.
+        return (not getattr(self.owner, "dead", False)
+                and getattr(self.owner, "state", None) != "hooked")
 
     def _begin_attack(self):
         begin = getattr(self.owner, "begin_attack", None)

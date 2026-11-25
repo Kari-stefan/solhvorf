@@ -1,6 +1,6 @@
 """SÓLHVÖRF: ræsir leikinn.
 
-python main.py [--headless] [--smoke N] [--screenshot PATH]
+python main.py [--headless] [--smoke N [--smoke-report]] [--screenshot PATH]
 """
 
 import argparse
@@ -15,6 +15,7 @@ def parse_args(argv=None):
     parser.add_argument("--headless", action="store_true", help=CLI["headless"])
     parser.add_argument("--smoke", type=int, metavar="N", default=None, help=CLI["smoke"])
     parser.add_argument("--screenshot", metavar="PATH", default=None, help=CLI["screenshot"])
+    parser.add_argument("--smoke-report", action="store_true", help=CLI["smoke_report"])
     return parser.parse_args(argv)
 
 
@@ -30,7 +31,11 @@ def main(argv=None):
     try:
         from solhvorf.game import Game
         game = Game(headless=headless)
-        return game.run(smoke_steps=args.smoke, screenshot=args.screenshot)
+        code = game.run(smoke_steps=args.smoke, screenshot=args.screenshot)
+        if args.smoke_report and args.smoke is not None:
+            for line in game.smoke_report_lines():
+                print(line)
+        return code
     except Exception:
         traceback.print_exc()
         return 1

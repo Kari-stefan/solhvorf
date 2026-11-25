@@ -7,7 +7,8 @@ Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
 from pygame.math import Vector2
 
 from ..combat.collision import move_circle
-from ..config import FLARE, PLAYER
+from ..config import FIXED_DT, FLARE, PLAYER
+from ..world.floor import T_ICE
 from .actor import _TIMER_EPS, Actor, tick as _tick
 from .entity import Entity
 from .lantern import Lantern
@@ -19,6 +20,11 @@ AFTERIMAGE_MS = 220         # á 220 ms
 
 # ── Blikk í i-frames eftir högg (kafli 8 og 16), ekki í config.py ──
 HURT_BLINK_HZ = 10          # sýnilegt/ósýnilegt til skiptis, 10 sinnum á sekúndu
+
+# ── Svell (kafli 13): hraðinn nálgast óskhraðann um ice_accel af mismuninum á
+#    hverjum 1/60 s (óháð dt) ──
+ICE_REF_DT = FIXED_DT
+_ICE_STOP_EPS = 1e-9         # hraði (px/s) undir þessu telst kyrr á svelli
 
 # ── Staðan "attack" (mynd 6), ekki í config.py ──
 ATTACK_STATE_MS = 120       # frá því árás hefst; hreyfing er ekki læst á meðan
@@ -56,11 +62,19 @@ class Player(Actor):
         self.attack_ms = 0.0        # tími eftir í stöðunni "attack"
         self.stat_source = None     # hlutur með stat(name, base) (RuneManager), eða None
         self.revive_hook = None     # fall(player) -> bool: True = Sunna deyr ekki (rúnin Maður)
+        self.slows = []             # [[fraction, ms eftir]] (t.d. Kuldaský); hægir göngu
+        self.ice_vel = Vector2(0, 0)    # gönguhraði (px/s) sem svellið ber áfram
+        self.hooked_by = None       # vera sem heldur Sunnu í stöðunni "hooked" (Ketkrókur)
+        self.hook_root_ms = None    # None meðan dregið er; svo festutíminn sem eftir er
 
     # ── Eiginleikar ───────────────────────────────
     @property
     def invulnerable(self):
         return self.iframes_ms > 0
+
+    @property
+    def hooked(self):
+        return self.state == "hooked"
 
     @property
     def hurt_blink_hidden(self):
@@ -82,6 +96,21 @@ class Player(Actor):
         return PLAYER["speed"] * self.stat("speed_mult", 1.0)
 
     @property
+    def slow_mult(self):
+        """1 − sterkasta virka hægingin (gildir um göngu, ekki Dash)."""
+        if not self.slows:
+            return 1.0
+        return max(0.0, 1.0 - max(f for f, _ in self.slows))
+
+    def on_ice(self):
+        """True ef miðja Sunnu er á T_ICE-tile."""
+        floor = self.floor
+        if floor is None:
+            return False
+        tx, ty = floor.tile_at(self.pos)
+        return floor.in_bounds(tx, ty) and floor.tiles[ty][tx] == T_ICE
+
+    @property
     def flare_cost(self):
         return self.stat("flare_cost", FLARE["cost"])
 
@@ -91,7 +120,8 @@ class Player(Actor):
 
     # ── Aðgerðir ──────────────────────────────────
     def can_dash(self):
-        return not self.dead and self.state != "dash" and self.dash_cooldown_ms <= 0
+        return (not self.dead and self.state not in ("dash", "hooked")
+                and self.dash_cooldown_ms <= 0)
 
     def _dash_direction(self):
         if self.move_input.length_squared() > 0:
@@ -118,14 +148,15 @@ class Player(Actor):
 
     def can_flare(self):
         """Cooldown búið og lýsi ≥ kostnaður (Blossi virkar ekki án lýsis)."""
-        return (not self.dead and self.flare_cooldown_ms <= 0 and not self.lantern.empty
+        return (not self.dead and not self.hooked and self.flare_cooldown_ms <= 0
+                and not self.lantern.empty
                 and self.lantern.oil >= self.flare_cost)
 
     def flare(self, free=False):
         """Blossi (kafli 8): kostar flare_cost lýsi; áhrifin fara í gegnum flare_used.
         free=True (rúnin Maður): enginn kostnaður og cooldown hunsað."""
         if free:
-            if self.dead:
+            if self.dead:                   # virkar líka þótt Sunna sé föst í króki
                 return False
         else:
             if not self.can_flare():
@@ -136,6 +167,43 @@ class Player(Actor):
         self._emit("flare_used", pos=Vector2(self.pos), cooldown_ms=self.flare_cooldown_ms)
         return True
 
+    def hook(self, source):
+        """Staðan "hooked" (mynd 6): krókur Ketkróks hitti. Gerir ekkert ef Sunna er
+        dauð eða ósæranleg (i-frames). Meðan hún varir eru hreyfing, Dash, árásir og
+        Blossi hunsuð; damage er tekið eins og venjulega. Skilar True ef hún festist."""
+        if self.dead or self.invulnerable:
+            return False
+        self.state = "hooked"
+        self.hooked_by = source
+        self.hook_root_ms = None
+        self.dash_left_ms = 0.0
+        self.attack_ms = 0.0
+        self.velocity = Vector2(0, 0)
+        self.ice_vel = Vector2(0, 0)
+        return True
+
+    def release_hook(self, root_ms=0):
+        """Drættinum lýkur: Sunna er föst í root_ms (enn "hooked") og fer svo í "move".
+        root_ms = 0 losar hana strax (líka meðan hún er föst)."""
+        if self.state != "hooked":
+            return
+        if root_ms <= 0:
+            self._unhook()
+            return
+        self.hook_root_ms = float(root_ms)
+
+    def _unhook(self):
+        self.hooked_by = None
+        self.hook_root_ms = None
+        if self.state == "hooked":
+            self.state = "move"
+
+    def slow(self, fraction, ms):
+        """Hægir göngu um fraction í ms; sterkasta virka hægingin gildir."""
+        if self.dead or ms <= 0 or fraction <= 0:
+            return
+        self.slows.append([float(fraction), float(ms)])
+
     def heal(self, amount):
         """Læknar, klemmt við max_hp; skilar því sem bættist við."""
         before = self.hp
@@ -145,7 +213,10 @@ class Player(Actor):
         return self.hp - before
 
     def revive(self, hp):
-        """Lifnar við með hp líf (rúnin Maður); i-frames eftir högg haldast."""
+        """Lifnar við með hp líf (rúnin Maður); i-frames eftir högg haldast og
+        Sunna losnar úr króki (staðan "move")."""
+        if self.state == "hooked":
+            self._unhook()
         self.hp = max(1, min(self.max_hp, int(hp)))
         self.dead = False
         self.iframes_ms = max(self.iframes_ms, float(PLAYER["iframes_ms"]))
@@ -177,6 +248,8 @@ class Player(Actor):
         if hook is not None and hook(self):
             return                      # rúnin Maður: Sunna deyr ekki
         super().die(source)
+        self.hooked_by = None
+        self.hook_root_ms = None
         self.state = "dead"
         self.dash_left_ms = 0.0
         self.attack_ms = 0.0
@@ -198,7 +271,11 @@ class Player(Actor):
         self.attack_ms = 0.0
         self.afterimages = []
         self.target_prop = None
+        self.slows = []
+        self.ice_vel = Vector2(0, 0)
         self.aim = Vector2(self.pos)
+        self.hooked_by = None
+        self.hook_root_ms = None
         if not self.dead:
             self.state = "move"
 
@@ -208,7 +285,7 @@ class Player(Actor):
 
     def begin_attack(self):
         """Árás hófst (Weapon kallar): staðan "attack" í ATTACK_STATE_MS (mynd 6)."""
-        if self.dead or self.state == "dash":
+        if self.dead or self.state in ("dash", "hooked"):
             return
         self.state = "attack"
         self.attack_ms = float(ATTACK_STATE_MS)
@@ -226,7 +303,32 @@ class Player(Actor):
             self.facing = -1
 
     def _move(self, delta):
-        self.pos, _, _ = move_circle(self.floor.is_wall, self.pos, self.radius, delta)
+        self.pos, hit_x, hit_y = move_circle(self.floor.is_wall, self.pos, self.radius, delta)
+        return hit_x, hit_y
+
+    def _walk(self, walk_ms):
+        """Ganga: á venjulegu gólfi er hraðinn settur beint; á svelli nálgast hann
+        óskhraðann um PLAYER["ice_accel"] af mismuninum á hverjum 1/60 s."""
+        direction = Vector2(self.move_input)
+        if direction.length_squared() > 0:
+            direction.normalize_ip()
+            self._update_facing(direction.x)
+        desired = direction * (self.walk_speed * self.slow_mult)
+        dt = walk_ms / 1000.0
+        if self.on_ice():
+            k = 1.0 - (1.0 - PLAYER["ice_accel"]) ** (dt / ICE_REF_DT)
+            self.ice_vel += (desired - self.ice_vel) * k
+            if self.ice_vel.length_squared() <= _ICE_STOP_EPS:
+                self.ice_vel = Vector2(0, 0)
+        else:
+            self.ice_vel = Vector2(desired)
+        if self.ice_vel.length_squared() <= 0:
+            return
+        hit_x, hit_y = self._move(self.ice_vel * dt)
+        if hit_x:
+            self.ice_vel.x = 0.0
+        if hit_y:
+            self.ice_vel.y = 0.0
 
     def _spawn_afterimages(self):
         """Eftirmyndir eru skildar eftir jafnt dreift yfir Dash."""
@@ -259,6 +361,15 @@ class Player(Actor):
             self.attack_ms = _tick(self.attack_ms, step_ms)
             if self.attack_ms <= 0:
                 self.state = "move"
+        if self.state == "hooked":
+            src = self.hooked_by
+            if src is not None and (not getattr(src, "alive", True)
+                                    or getattr(src, "dead", False)):
+                self._unhook()          # öryggi: veran sem hélt henni er horfin
+            elif self.hook_root_ms is not None:
+                self.hook_root_ms = _tick(self.hook_root_ms, step_ms)
+                if self.hook_root_ms <= 0:
+                    self._unhook()
 
         for img in self.afterimages:
             img[2] += step_ms
@@ -276,15 +387,17 @@ class Player(Actor):
             if self.dash_left_ms <= _TIMER_EPS:
                 self.dash_left_ms = 0.0
                 self.state = "move"
+                # Eftir Dash heldur Sunna gönguhraða í Dash-stefnu (rennur á svelli).
+                self.ice_vel = self.dash_dir * (self.walk_speed * self.slow_mult)
             else:
                 walk_ms = 0.0
 
         if self.state in ("move", "attack") and walk_ms > 0:
-            direction = Vector2(self.move_input)
-            if direction.length_squared() > 0:
-                direction.normalize_ip()
-                self._update_facing(direction.x)
-                self._move(direction * (self.walk_speed * walk_ms / 1000.0))
+            self._walk(walk_ms)
+        if self.slows:
+            for s in self.slows:
+                s[1] -= step_ms
+            self.slows = [s for s in self.slows if s[1] > _TIMER_EPS]
 
         moved = self.pos - start
         self.velocity = moved / dt if dt > 0 else Vector2(0, 0)

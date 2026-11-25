@@ -61,6 +61,16 @@ def _lerp_color(a, b, t):
     return ca.lerp(cb, max(0.0, min(1.0, t)))
 
 
+def draw_mountains(surf):
+    """Fjöllin: fjarlægur hryggur og fjallið sjálft sem skuggamynd (líka á sigurskjá)."""
+    w, h = surf.get_size()
+    pygame.draw.polygon(surf, pygame.Color(MOUNTAIN_BACK_COLOR),
+                        list(MOUNTAIN_BACK) + [(w, h), (0, h)])
+    pygame.draw.polygon(surf, pygame.Color(MOUNTAIN_COLOR),
+                        list(MOUNTAIN) + [(w, h), (0, h)])
+    pygame.draw.lines(surf, pygame.Color(MOUNTAIN_RIDGE_COLOR), False, MOUNTAIN, 2)
+
+
 def build_background(size=WINDOW):
     w, h = size
     surf = pygame.Surface(size)
@@ -95,12 +105,7 @@ def build_background(size=WINDOW):
                           (x, int(y) - grow, AURORA_STEP_PX, thick + grow))
         surf.blit(band, (0, 0))
 
-    # Fjöllin: fjarlægur hryggur og fjallið sjálft sem skuggamynd.
-    pygame.draw.polygon(surf, pygame.Color(MOUNTAIN_BACK_COLOR),
-                        list(MOUNTAIN_BACK) + [(w, h), (0, h)])
-    pygame.draw.polygon(surf, pygame.Color(MOUNTAIN_COLOR),
-                        list(MOUNTAIN) + [(w, h), (0, h)])
-    pygame.draw.lines(surf, pygame.Color(MOUNTAIN_RIDGE_COLOR), False, MOUNTAIN, 2)
+    draw_mountains(surf)
 
     # Hellisop með hlýrri glætu: mjúkur geislahalli og bogi.
     cx, cy = CAVE_CENTER
@@ -155,9 +160,7 @@ class MainMenuState(GameState):
 
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):
-        from .run import RunState
-        self.game.fade()
-        self.game.stack.switch(RunState(self.game), seed=self.game.new_seed())
+        self.game.start_run()
 
     def _quit(self):
         self.game.quit()

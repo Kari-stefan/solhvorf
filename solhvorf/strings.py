@@ -90,6 +90,14 @@ HUD = {
     "slot_dash": "BIL",
     "rmb_cost": "{cost}",
     "seals": "Innsigli {n} / {total}",
+    "darkness": "{text}  {n} / {total}",       # fastur borði Myrkursins (Grýla, phase 3)
+    "boss_title": "{name} · {n}. fasi",        # titill Boss-stikunnar (eining 12)
+    "boss_phase_name": "{title}: {phase}",     # … og heiti phase ef það er til
+}
+
+# ── Heiti phase á Boss-stikunni (mynd 16) ─────────
+BOSS_PHASE_NAMES = {
+    "gryla": {3: "Myrkrið"},
 }
 
 # ── Game over (kafli 14, „Skjár: Game over og sigur“) ──
@@ -107,6 +115,22 @@ GAME_OVER = {
     "btn_hub": "Í baðstofuna",
     "btn_menu": "Aðalvalmynd",
     "seed": "seed {seed}",
+}
+
+# ── Sigur (kafli 4, „Endir“; kafli 14, „Skjár: Game over og sigur“) ──
+VICTORY = {
+    "title": "SÓLIN KEMUR UPP",
+    "cause": "Grýla er fallin.",
+}
+
+# ── --smoke-report (leyfð --smoke-viðbót í CLAUDE.md) ──
+SMOKE_REPORT = {
+    "runs": "run: {n}",
+    "deaths": "dauðsföll: {n}",
+    "victories": "sigrar: {n}",
+    "rooms_cleared": "herbergi hreinsuð: {n}",
+    "boss_started": "Boss-bardagar hafnir ({boss}): {n}",
+    "boss_defeated": "Bossar sigraðir ({boss}): {n}",
 }
 
 # ── [E]-ábendingar (HUD-eining 14) ─────────────────
@@ -163,6 +187,7 @@ CLI = {
     "headless": "enginn gluggi og ekkert hljóð; bíður ekki eftir klukkunni",
     "smoke": "sjálfvirk keyrsla: bot í N skref, svo hætt með 0",
     "screenshot": "vista síðasta rammann (1280 × 720) í PATH",
+    "smoke_report": "með --smoke: prentar yfirlit (run, dauðsföll, sigrar, herbergi, Bossar)",
 }
 
 # ── Rúnir (kafli 10, rúnataflan: nafn, merking og áhrif orðrétt) ──

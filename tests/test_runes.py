@@ -833,3 +833,24 @@ def test_chest_in_runstate_adds_silver_and_oil(run_game, with_fe):
     assert len(rec.of("chest_opened")) == 1
     run_game.step_frame(FIXED_DT, [])
     assert chest not in run.props and chest not in run.entities
+
+
+# ── M7-2: Maður og krókur Ketkróks ────────────────
+def test_madur_revives_hooked_player_with_free_flare_and_releases():
+    from solhvorf.entities.enemies import Ketkrokur
+    world, player, weapon, manager = rune_world(oil=50.0)
+    manager.take("madur")
+    rec = Events(world.bus, "flare_used", "player_revived", "player_died")
+    k = Ketkrokur(world, (player.pos.x - 60, CY), biome_index=3)
+    assert player.hook(k)
+    player.lantern.oil = 50.0
+    assert not player.flare()                       # venjulegur Blossi hunsaður
+    player.hp = 1
+    assert player.take_damage(1, "lava")
+    assert not player.dead
+    assert player.hp == RUNES["madur"]["hp"] == 4
+    assert player.state == "move" and player.hooked_by is None
+    world.bus.flush()
+    assert len(rec.of("flare_used")) == 1
+    assert len(rec.of("player_revived")) == 1
+    assert rec.of("player_died") == []

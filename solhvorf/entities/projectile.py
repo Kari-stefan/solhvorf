@@ -34,7 +34,7 @@ def rotation_step(velocity, sprite):
 
 
 def rotated_sprite(assets, sprite, step):
-    key = (sprite, step)
+    key = (assets, sprite, step)        # hver AssetFactory hefur eigin sprites
     img = _rotated.get(key)
     if img is None:
         base = assets.sprite(sprite)

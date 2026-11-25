@@ -714,3 +714,233 @@ def test_run_spawn_projectile_and_release(run_game):
         s.alive = False
     run_game.step_frame(FIXED_DT, [])
     assert run.projectiles.active == []
+
+
+# ── Svell (kafli 13, Íshellar): Sunna rennur á T_ICE ───────────────
+from solhvorf.world.floor import T_ICE  # noqa: E402
+
+
+def make_ice_player(pos=None):
+    f = Floor(W, H)
+    f.fill_rect(1, 1, W - 2, H - 2, T_ICE)
+    return Player(pos if pos is not None else center_of(3, 6), f), f
+
+
+def test_ice_does_not_reach_full_speed_at_once():
+    p, _ = make_ice_player()
+    p.move_input = Vector2(1, 0)
+    step(p, 5)
+    assert p.velocity.length() < 0.5 * PLAYER["speed"]
+    step(p, 55)
+    assert p.velocity.length() > 0.95 * PLAYER["speed"]
+
+
+def test_ice_acceleration_10_percent_per_60th():
+    p, _ = make_ice_player()
+    p.move_input = Vector2(1, 0)
+    step(p)
+    assert p.velocity.length() == pytest.approx(PLAYER["speed"] * PLAYER["ice_accel"])
+
+
+def test_ice_slides_after_release():
+    p, _ = make_ice_player(center_of(2, 6))
+    p.move_input = Vector2(1, 0)
+    step(p, 60)
+    p.move_input = Vector2(0, 0)
+    step(p, 10)
+    assert p.velocity.length() > 0.2 * PLAYER["speed"]          # rennur áfram
+    step(p, 80)
+    assert p.velocity.length() < 0.01 * PLAYER["speed"]         # nánast kyrr
+
+
+def test_ice_independent_of_dt():
+    a, _ = make_ice_player()
+    b, _ = make_ice_player()
+    a.move_input = b.move_input = Vector2(1, 0)
+    step(a, 20)
+    for _ in range(10):
+        b.update(2 * FIXED_DT)
+    assert b.ice_vel.length() == pytest.approx(a.ice_vel.length(), rel=1e-6)
+
+
+def test_normal_floor_stops_same_step():
+    p, _ = make_player(center_of(3, 6))
+    p.move_input = Vector2(1, 0)
+    step(p, 30)
+    p.move_input = Vector2(0, 0)
+    before = Vector2(p.pos)
+    step(p)
+    assert p.pos == before and p.velocity.length() == 0
+
+
+def test_dash_on_ice_is_64_px_then_slides():
+    p, _ = make_ice_player()
+    p.move_input = Vector2(1, 0)
+    start = Vector2(p.pos)
+    assert p.dash()
+    p.move_input = Vector2(0, 0)
+    while p.state == "dash":
+        p.update(FIXED_DT)
+    assert (p.pos - start).length() == pytest.approx(PLAYER["dash_distance"], abs=1)
+    # Gönguhraði í Dash-stefnu (afgangur síðasta skrefsins rennur þegar á svelli).
+    assert 0.9 * PLAYER["speed"] < p.ice_vel.x <= PLAYER["speed"]
+    assert p.ice_vel.y == 0
+    before = Vector2(p.pos)
+    step(p)
+    assert p.pos.x > before.x                                    # rennur þaðan
+
+
+def test_wall_stops_on_ice():
+    p, _ = make_ice_player(center_of(W - 4, 6))
+    p.move_input = Vector2(1, 0)
+    step(p, 90)
+    assert p.pos.x + p.radius <= (W - 1) * TILE + 1e-6
+    assert p.ice_vel.x == 0
+    p.move_input = Vector2(0, 0)
+    before = Vector2(p.pos)
+    step(p, 5)
+    assert p.pos == before
+
+
+def test_leaving_ice_normal_control_at_once():
+    f = make_floor()
+    f.fill_rect(1, 1, 5, H - 2, T_ICE)                # svell í dálkum 1–5
+    p = Player(center_of(5, 6), f)
+    p.move_input = Vector2(1, 0)
+    step(p, 30)
+    assert f.tiles[6][f.tile_at(p.pos)[0]] != T_ICE
+    p.move_input = Vector2(0, 0)
+    before = Vector2(p.pos)
+    step(p)
+    assert p.pos == before
+
+
+def test_player_slow_affects_walk_not_dash():
+    p, _ = make_player(center_of(3, 6))
+    p.slow(0.2, 1000)
+    p.slow(0.1, 1000)
+    p.move_input = Vector2(1, 0)
+    step(p)
+    assert p.velocity.length() == pytest.approx(72)
+    start = Vector2(p.pos)
+    assert p.dash()
+    while p.state == "dash":
+        p.update(FIXED_DT)
+    assert (p.pos - start).length() == pytest.approx(PLAYER["dash_distance"], abs=1)
+
+
+def test_player_slow_expires():
+    p, _ = make_player(center_of(3, 6))
+    p.slow(0.5, 100)
+    p.move_input = Vector2(1, 0)
+    step(p, 7)
+    step(p)
+    assert p.velocity.length() == pytest.approx(PLAYER["speed"])
+
+
+def test_place_resets_slide_and_slow():
+    p, f = make_ice_player()
+    p.move_input = Vector2(1, 0)
+    p.slow(0.5, 10000)
+    step(p, 30)
+    p.place(center_of(5, 5), f)
+    assert p.ice_vel.length() == 0 and p.slows == []
+
+
+
+# ── M7-2: staðan "hooked" (mynd 6, Ketkrókur) ─────
+class _HookSource:
+    alive = True
+    dead = False
+
+
+def _hooked_player():
+    p, f = make_player(center_of(8, 6))
+    src = _HookSource()
+    assert p.hook(src)
+    return p, f, src
+
+
+def test_hook_sets_hooked_and_ignores_move_dash_flare_attack():
+    from types import SimpleNamespace
+    from solhvorf.combat.weapons import Atgeir
+    p, _, src = _hooked_player()
+    assert p.state == "hooked" and p.hooked_by is src
+    start = Vector2(p.pos)
+    p.move_input = Vector2(1, 0)
+    step(p, 30)
+    assert p.pos == start and p.state == "hooked"
+    assert not p.can_dash() and not p.dash()
+    assert p.state == "hooked"
+    p.lantern.oil = 100.0
+    assert not p.can_flare() and not p.flare()
+    assert p.lantern.oil == 100.0
+    p.begin_attack()
+    assert p.state == "hooked"
+    weapon = Atgeir(p, SimpleNamespace(collision=None, bus=None, props=[], rng=None))
+    p.equip(weapon)
+    assert not weapon.primary(pressed=True, held=False, dt=FIXED_DT)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+
+
+def test_release_hook_roots_400_ms_then_move():
+    p, _, _ = _hooked_player()
+    p.release_hook(400)
+    p.move_input = Vector2(1, 0)
+    start = Vector2(p.pos)
+    for _ in range(23):
+        step(p)
+        assert p.state == "hooked" and p.pos == start
+    p.move_input = Vector2(0, 0)
+    step(p)
+    assert p.state == "move" and p.hooked_by is None
+    p.move_input = Vector2(1, 0)
+    step(p)
+    assert p.pos.x > start.x
+    assert p.dash()
+
+
+def test_release_hook_zero_frees_at_once():
+    p, _, _ = _hooked_player()
+    p.release_hook(400)
+    step(p, 3)
+    p.release_hook(0)
+    assert p.state == "move"
+
+
+def test_hook_does_nothing_in_iframes_or_dead():
+    p, _ = make_player(center_of(8, 6))
+    p.iframes_ms = 200.0
+    assert not p.hook(_HookSource())
+    assert p.state == "move" and p.hooked_by is None
+    p, _ = make_player(center_of(8, 6))
+    p.take_damage(100)
+    assert p.dead
+    assert not p.hook(_HookSource())
+    assert p.state == "dead"
+
+
+def test_place_releases_hook():
+    p, f, _ = _hooked_player()
+    p.place(center_of(4, 4), f)
+    assert p.state == "move" and p.hooked_by is None and p.hook_root_ms is None
+
+
+def test_hooked_player_takes_damage():
+    p, _, _ = _hooked_player()
+    assert p.take_damage(1, "test")
+    assert p.hp == PLAYER["max_hp"] - 1
+    assert p.state == "hooked"
+
+
+def test_death_releases_hook():
+    p, _, _ = _hooked_player()
+    p.take_damage(100)
+    assert p.dead and p.state == "dead" and p.hooked_by is None
+
+
+def test_hook_released_if_source_gone():
+    p, _, src = _hooked_player()
+    src.dead = True
+    step(p)
+    assert p.state == "move"

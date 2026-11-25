@@ -15,6 +15,7 @@ import math
 from ..config import LAMP
 
 MS_PER_S = 1000.0
+_BOOST_EPS_MS = 1e-6        # tímamælir undir þessu (ms) telst búinn
 
 # Flökt (kafli 8: „radíus ± 2 px á 100 ms fresti“): deterministic hash af
 # númeri flökt-bilsins, ekki alþjóðlegt random. Fastar hashsins eru ekki
@@ -47,6 +48,8 @@ class Lantern:
         self.oil = float(LAMP["start_oil"])
         self.drain_mult = 1.0
         self.light_mult = 1.0
+        self.dim = 1.0                  # tímabundinn margfaldari (Myrkrið Grýlu), óháður rúnum
+        self.boosts = []                # [[margfaldari, ms eftir]] (boost_drain)
         self.time_ms = 0.0
         self._burn_int = math.floor(self.oil)
         self._burn_acc = 0.0
@@ -63,15 +66,28 @@ class Lantern:
         return self.oil <= 0
 
     def radius(self):
-        """Spilunarradíus (ekkert flökt)."""
-        return light_radius(self.oil) * self.light_mult
+        """Spilunarradíus (ekkert flökt): light_radius(oil) × light_mult × dim."""
+        return light_radius(self.oil) * self.light_mult * self.dim
 
     def visual_radius(self):
         """radius() ± flökt; aðeins útlit."""
         step = int(self.time_ms // LAMP["flicker_ms"])
         return self.radius() + _flicker_offset(step)
 
+    @property
+    def boost_mult(self):
+        """Sterkasti virki tímabundni brunamargfaldarinn (1 ef enginn)."""
+        if not self.boosts:
+            return 1.0
+        return max(m for m, _ in self.boosts)
+
     # ── Breytingar ────────────────────────────────
+    def boost_drain(self, mult, ms):
+        """Bruninn × mult í ms (leikjatími); sterkasti virki margfaldarinn gildir."""
+        if ms <= 0 or mult <= 0:
+            return
+        self.boosts.append([float(mult), float(ms)])
+
     def _emit(self, event, **data):
         if self.bus is not None:
             self.bus.emit(event, **data)
@@ -119,11 +135,17 @@ class Lantern:
         return added
 
     def update(self, dt):
-        """Lýsið brennur drain_per_s × drain_mult × dt; fer aldrei undir 0."""
+        """Lýsið brennur drain_per_s × drain_mult × boost_mult × dt; fer aldrei undir 0."""
         self.time_ms += dt * MS_PER_S
+        mult = self.drain_mult * self.boost_mult
+        if self.boosts:
+            step_ms = dt * MS_PER_S
+            for b in self.boosts:
+                b[1] -= step_ms
+            self.boosts = [b for b in self.boosts if b[1] > _BOOST_EPS_MS]
         if self.oil <= 0:
             return
-        burn = min(self.oil, LAMP["drain_per_s"] * self.drain_mult * dt)
+        burn = min(self.oil, LAMP["drain_per_s"] * mult * dt)
         if burn <= 0:
             return
         self.oil = max(0.0, self.oil - burn)

@@ -2,7 +2,10 @@
 
 Ekki overlay. `enter(summary=...)` sendir `run_ended` nákvæmlega einu sinni
 (silfrið lagt inn; MetaProgression og vistun koma í M8). „Í baðstofuna“ byrjar
-nýtt run þar til baðstofan kemur í M8 (ákvörðun #38).
+nýtt run (`game.start_run()`) þar til baðstofan kemur í M8 (ákvörðun #38).
+
+VictoryState (states/victory.py) erfir rammann: textarnir, tölurnar, run_ended og
+bakgrunnurinn eru í aðskildum aðferðum sem hann yfirskrifar.
 """
 
 import pygame
@@ -30,6 +33,7 @@ def kept_silver(silver):
 
 class GameOverState(GameState):
     is_overlay = False
+    cause_color = UI["text_dim"]       # VictoryState: ljósari (á björtum himni)
 
     def __init__(self, game=None):
         super().__init__(game)
@@ -50,11 +54,17 @@ class GameOverState(GameState):
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
         if not self._ended_sent and self.game is not None:
             self._ended_sent = True
-            s = self.summary
-            self.game.events.emit("run_ended", result=s.get("result", "death"),
-                                  time_s=s.get("time_s", 0.0),
-                                  silver=kept_silver(s.get("silver", 0)),
-                                  biome=s.get("biome"))
+            self.game.events.emit("run_ended", **self.run_ended_data())
+
+    def run_ended_data(self):
+        """Gögn run_ended (result, time_s, silver, biome)."""
+        s = self.summary
+        return {"result": s.get("result", "death"), "time_s": s.get("time_s", 0.0),
+                "silver": self.silver_amount(), "biome": s.get("biome")}
+
+    def silver_amount(self):
+        """Silfrið sem er lagt inn (Game over: int(silver × kept_on_death))."""
+        return kept_silver(self.summary.get("silver", 0))
 
     # ── Textar ────────────────────────────────────
     def title_text(self):
@@ -69,7 +79,7 @@ class GameOverState(GameState):
         return strings.GAME_OVER["cause_biome"].format(biome=biome)
 
     def silver_text(self):
-        return strings.GAME_OVER["silver"].format(n=kept_silver(self.summary.get("silver", 0)))
+        return strings.GAME_OVER["silver"].format(n=self.silver_amount())
 
     def seed_text(self):
         """„seed 20261221“ (kafli 13: seed sést á lokaskjá)."""
@@ -91,9 +101,7 @@ class GameOverState(GameState):
     # ── Aðgerðir ──────────────────────────────────
     def _to_hub(self):
         # Baðstofan kemur í M8: þangað til byrjar nýtt run.
-        from .run import RunState
-        self.game.fade()
-        self.game.stack.switch(RunState(self.game), seed=self.game.new_seed())
+        self.game.start_run()
 
     def _to_menu(self):
         from .main_menu import MainMenuState
@@ -115,11 +123,18 @@ class GameOverState(GameState):
             self.game.events.flush()
 
     # ── Teikning ──────────────────────────────────
-    def draw(self, surf, alpha):
+    def draw_background(self, surf):
         surf.fill(pygame.Color(COLORS["bg"]))
+
+    def draw_heading(self, surf, text, spec, color):
+        """Titill og orsök (beint á bakgrunninn); VictoryState bætir við útlínu."""
+        draw_text_spec(surf, self.game.assets, text, spec, color)
+
+    def draw(self, surf, alpha):
+        self.draw_background(surf)
         assets = self.game.assets
-        draw_text_spec(surf, assets, self.title_text(), L["title"], UI["text"])
-        draw_text_spec(surf, assets, self.cause_text(), L["cause"], UI["text_dim"])
+        self.draw_heading(surf, self.title_text(), L["title"], UI["text"])
+        self.draw_heading(surf, self.cause_text(), L["cause"], self.cause_color)
 
         spec = L["stats"]
         rect = pygame.Rect(spec["rect"])
@@ -132,8 +147,8 @@ class GameOverState(GameState):
             draw_text(surf, assets, label, (rect.x + pad, y), spec["size"], UI["text_dim"], "left")
             draw_text(surf, assets, value, (rect.right - pad, y), spec["size"], UI["text"], "right")
 
-        draw_text_spec(surf, assets, self.silver_text(), L["silver"], COLORS["focus"])
-        draw_text_spec(surf, assets, self.seed_text(), L["seed"], UI["text_dim"])
+        self.draw_heading(surf, self.silver_text(), L["silver"], COLORS["focus"])
+        self.draw_heading(surf, self.seed_text(), L["seed"], UI["text_dim"])
         # L["ach"]: ný achievements koma í M9.
         for b in self.buttons:
             b.draw(surf, assets)

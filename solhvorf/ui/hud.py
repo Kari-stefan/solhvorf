@@ -73,11 +73,13 @@ class HUD:
         self.time = 0.0                     # eigin klukka HUD (blikk)
         self.banner_text = None
         self.banner_ms = 0.0
+        self.darkness = None                # (lit, total) meðan Myrkur Grýlu varir (fastur borði)
         # Eining 12 (Boss-stikan): sýnileg frá boss_started þar til boss_defeated.
         self.boss_id = None
         self.boss_hp = 0
         self.boss_max_hp = 0
         self.boss_thresholds = ()
+        self.boss_phase = 1                 # phase Bossins (boss_phase), byrjar í 1
         self.cooldowns = {"lmb": [0.0, 0.0], "rmb": [0.0, 0.0],
                           "flare": [0.0, 0.0], "dash": [0.0, 0.0]}   # [eftir, alls] ms
         self._sprites = {}
@@ -95,12 +97,15 @@ class HUD:
             bus.subscribe("flare_used", self._on_flare_used, owner=self)
             bus.subscribe("attack_used", self._on_attack_used, owner=self)
             bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
+            bus.subscribe("seals_changed", self._on_room_cleared, owner=self)
             bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
             bus.subscribe("special_cost_changed", self._on_special_cost_changed, owner=self)
             bus.subscribe("rune_taken", self._on_rune_taken, owner=self)
             bus.subscribe("boss_started", self._on_boss_started, owner=self)
             bus.subscribe("boss_hp", self._on_boss_hp, owner=self)
             bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
+            bus.subscribe("boss_phase", self._on_boss_phase, owner=self)
+            bus.subscribe("darkness_changed", self._on_darkness_changed, owner=self)
 
     # ── Líftími ───────────────────────────────────
     def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir",
@@ -117,6 +122,7 @@ class HUD:
         self.weapon = weapon
         self.banner_text = None
         self.banner_ms = 0.0
+        self.darkness = None
         self.boss_id = None
         for cd in self.cooldowns.values():
             cd[0] = cd[1] = 0.0
@@ -177,6 +183,11 @@ class HUD:
         self.boss_max_hp = max_hp
         self.boss_hp = max_hp
         self.boss_thresholds = tuple(thresholds)
+        self.boss_phase = 1
+
+    def _on_boss_phase(self, phase, boss_id=None, **_):
+        if boss_id is None or boss_id == self.boss_id:
+            self.boss_phase = int(phase)
 
     def _on_boss_hp(self, hp, max_hp=None, **_):
         self.boss_hp = hp
@@ -185,6 +196,28 @@ class HUD:
 
     def _on_boss_defeated(self, **_):
         self.boss_id = None
+
+    def _on_darkness_changed(self, active, lit=0, total=0, **_):
+        self.darkness = (int(lit), int(total)) if active else None
+
+    def darkness_text(self):
+        """Fasti borði Myrkursins („Kveiktu á eldstæðunum!  n / 4“) eða None."""
+        if self.darkness is None:
+            return None
+        lit, total = self.darkness
+        return strings.HUD["darkness"].format(text=strings.BANNERS["gryla_phase3"],
+                                              n=lit, total=total)
+
+    def boss_title(self):
+        """Titill Boss-stikunnar: „GRÝLA · 3. fasi: Myrkrið“, „NÁTTTRÖLLIÐ · 1. fasi“."""
+        if self.boss_id is None:
+            return None
+        name = strings.ENEMY_NAMES.get(self.boss_id, self.boss_id).upper()
+        title = strings.HUD["boss_title"].format(name=name, n=self.boss_phase)
+        phase_name = strings.BOSS_PHASE_NAMES.get(self.boss_id, {}).get(self.boss_phase)
+        if phase_name:
+            title = strings.HUD["boss_phase_name"].format(title=title, phase=phase_name)
+        return title
 
     @property
     def boss_bar_visible(self):
@@ -490,10 +523,16 @@ class HUD:
         surf.blit(layer, inner.topleft)
 
     def _draw_banner(self, surf):
+        spec = L["banner"]
+        fixed = self.darkness_text()
+        if fixed is not None:
+            # Fasti borðinn víkur ekki: venjulegir borðar sjást ekki á meðan.
+            self._blit_text(surf, fixed, spec["pos"], spec["size"], COLORS["focus"],
+                            spec["align"])
+            return
         alpha = self.banner_alpha()
         if alpha <= 0:
             return
-        spec = L["banner"]
         self._blit_text(surf, self.banner_text, spec["pos"], spec["size"], UI["text"],
                         spec["align"], alpha=alpha)
 
@@ -509,5 +548,5 @@ class HUD:
         mark = pygame.Color(UI["text"])
         for x in self.boss_mark_xs():
             surf.fill(mark, (x - BOSS_BAR_MARK_W // 2, rect.y, BOSS_BAR_MARK_W, rect.h))
-        name = strings.ENEMY_NAMES.get(self.boss_id, self.boss_id)
-        self._blit_text(surf, name, BOSS_BAR_NAME_POS, spec["name_size"], UI["text"])
+        self._blit_text(surf, self.boss_title(), BOSS_BAR_NAME_POS, spec["name_size"],
+                        UI["text"])
