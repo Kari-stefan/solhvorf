@@ -15,21 +15,23 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 | M3 | Ljós | lokið |
 | M4 | Bardagi | lokið |
 | M5 | Rúnir og sérherbergi | lokið |
-| M6 | Fyrsti Boss og heil hæð | í vinnslu |
-| M7 | Biome 2 og 3 | ekki byrjað |
+| M6 | Fyrsti Boss og heil hæð | lokið |
+| M7 | Biome 2 og 3 | í vinnslu |
 | M8 | Meta, vopn og vistun | ekki byrjað |
 | M9 | Hljóð, achievements og fínpússun | ekki byrjað |
 
 ## Næsta skref
 
-M1–M5 eru lokið (tags `m1`–`m5`). M6 · Fyrsti Boss og heil hæð er skipt í tvö verk sem `coder` vinnur í röð:
+M1–M6 eru lokið (tags `m1`–`m6`). M7 · Biome 2 og 3 er skipt í fjögur verk sem `coder` vinnur í röð:
 
-1. **M6-1 Boss og Nátttröllið:** `entities/bosses/base.py` (Boss: phases eftir HP-þröskuldum, vegið mynsturval sem endurtekur aldrei sama mynstur, innkoma, ósæranleiki í transition), `natttroll.py` (Jarðhögg, Grjótkast, Áhlaup, Öskur, Dagar uppi); test_boss_phases.py. Telegraph fær útlit myndar 12: heil útlína og fylltur kjarni sem vex.
-2. **M6-2 Boss-salurinn í leiknum:** bardaginn hefst þegar Sunna gengur inn (hlið lokast, myndavél læsist, innkoma 3200 ms sem má sleppa með Bili ef hún hefur sést), Boss-stika í HUD (eining 12), tunna í miðjum sal á 30 s fresti, dauði Boss (slow motion, silfur, rúnaval með 3 rúnum, stigi birtist), F10. Smoke-botinn er færður milli herbergja með reglulegu millibili svo hann fari um alla hæðina.
+1. **M7-1 Íshellar:** Nykur, Skoffin, Skotta, svell (hröðun Sunnu 10% á `T_ICE`; Nykur rennur ekki), `Player`-staðan „hooked“ undirbúin; test_enemies.py (Nykur, Skoffín, Skotta). Sían á pool 2. hæðar tekin út.
+2. **M7-2 Grýluhellir:** Stufur (þrír saman), Hurdaskellir (höggbylgja, slekkur á eldstæðum innan 80 px), Ketkrokur (krókur sem dregur Sunnu, i-frames verja), Kertasnikir; Elite Vatnanykur og Leppalúði (sprite `leppaludi`); sían á pool 3. hæðar tekin út; test_enemies.py.
+3. **M7-3 Jólakötturinn og Grýla:** `jolakottur.py` (ósýnilegur utan ljóss nema augun, Stökk-keðjur, Klór, Íshvæs, Skuggastökk; salur með hálft ambient og svelli), `gryla.py` (Pokasveifla, Sleifakast, Stapp, Kallar á syni sína, Myrkrið í phase 3: ósæranleg þar til fjögur eldstæði loga, þá vönkuð í 6000 ms með tvöfalt damage); test_bosses.py.
+4. **M7-4 Sigur og heilt run:** VictoryState (sólarupprás, `run_ended` með „victory“, +50 silfur), Boss-stika með phase („GRÝLA · 3. fasi: Myrkrið“), borðinn „Kveiktu á eldstæðunum! n / 4“, Boss-salur í hjartarauðum lit á minimap (mynd 16), smoke sem byrjar hvert run á næsta biome og notar stigann ef hann er til, svo ein löng keyrsla þeki allar þrjár hæðir og sigur.
 
-Svo hliðið (regla 8), commit „M6: Fyrsti Boss og heil hæð“, tag `m6`, push. Viðmiðunarmynd: `build/pdf/p15_obj232_1200x675.png` (mynd 12: Nátttröllið, Jarðhögg undir Sunnu, Grjótkast, lokað hlið, fjögur eldstæði).
+Svo hliðið (regla 8), commit „M7: Biome 2 og 3“, tag `m7`, push. Viðmiðunarmyndir: `build/pdf/p14_obj228_1280x720.png` (mynd 10: Íshellar), `build/pdf/p16_obj239_1200x675.png` (mynd 14: Jólakötturinn), `build/pdf/p17_obj243_1280x720.png` (mynd 16: Grýla, Boss-stika, borði).
 
-Til M7: pool 2. og 3. hæðar er síað niður á þær óvinategundir sem eru til (ákvörðun #40); taktu síuna út þegar óvinir M7 eru komnir.
+Smáatriði sem bíða M7: F10 uppfærir ekki innsiglalínuna í HUD; bráðabirgðalausnirnar úr ákvörðunum #40 og #48 (síað pool og stigi í sal á 2. og 3. hæð) eru teknar út.
 
 ## Viðmið
 
@@ -101,6 +103,19 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[m]` Útlit rúnatákna, rúnavals og búðar. **Skoða:** F9 (með `DEBUG = True`) eða rúnasteinn á 1. hæð; bera táknin saman við mynd 8 á bls. 11 og skjáina við wireframes á bls. 22 í `honnunarskjal.pdf`. Þær myndir eru vektormyndir sem aðallotan gat ekki skoðað (ákvörðun #1); táknin eru teiknuð beint úr `RUNE_GLYPHS`. Skjámyndir til hliðsjónar: `build/screens/m5_glyphs.png`, `m5_choice3.png`, `m5_merchant.png`, `m5_pause.png`.
 - Athugasemd: líf og lýsi Sunnu fylgja nú milli hæða (ákvörðun #43; galli frá M2 sem fannst hér).
 
+### M6 · Fyrsti Boss og heil hæð (hlið staðið: 708 próf græn, `--smoke` skilar 0 í 1800 og 12000 skrefum, skjámyndir `build/screens/m6.png`, `m6_fight.png`, `m6_intro.png`)
+
+- `[x]` Hliðið opnast þegar fjögur innsigli eru brotin, ekki fyrr: `test_four_seals_open_gate_not_three`, `test_boss_gate_closed_and_combat_doors_open_after_load`, `test_m6_entering_hall_starts_fight`.
+- `[x]` Nátttröllið skiptir um phase við 60% og 25% HP og er ósæranlegt í 1500 ms á meðan: `test_thresholds_and_hp`, `test_phase_1_at_541`, `test_phase_2_at_540_from_idle`, `test_phase_3_at_225_from_phase_2`, `test_invulnerable_in_transition_then_takes_damage` (test_boss_phases.py).
+- `[x]` Áhlaup sem endar á vegg vankar það í 1500 ms; í ljósi frá Blossa eða eldstæði tekur það þá tvöfalt damage í 2500 ms: `test_charge_speed_stops_at_wall_and_daze_1500`, `test_daybreak_double_damage_and_longer_daze`, `test_daybreak_not_from_lamp_alone`, `test_daybreak_with_real_brazier`, `test_atgeir_hits_troll_24_on_daybreak_at_lit_brazier_in_runstate`.
+- `[x]` Innkoman tekur 3200 ms og má sleppa með Bili eftir fyrsta skiptið: `test_invulnerable_during_intro`, `test_m6_intro_skip_only_after_seen`. Athugið: „hefur sést áður“ lifir aðeins meðan forritið keyrir þar til vistun kemur í M8.
+- `[x]` Elite-herbergið hefur Móra með 2.2× HP og gyllta útlínu; hann sleppir hjarta: `test_elite_room_spawns_mori_and_breaks_no_seal`, `test_elite_draugur_hp_and_radius`, `test_elite_is_bigger_with_gold_outline` (test_assets.py), loot-prófin í test_enemies.py.
+- `[x]` Eftir Boss: rúnaval og stigi: `test_m6_boss_death_opens_gate_stairs_and_rune_choice`, `test_m6_stairs_after_victory_lead_to_floor_2`.
+- `[m]` „Hæð 1 klárast á 4–7 mínútum“: aðeins hægt að staðfesta með því að spila. **Skoða:** spila 1. hæð frá byrjun að stiga og bera tímann í HUD saman við áætlun kafla 13 (4:13 á aðalleið, 5:33 með öllu hreinsuðu); athuga líka hve mikið lýsi er eftir við stigann (viðmið kafla 8: 40–70).
+- `[x]` `pytest` grænt: test_boss_phases.py (708 próf alls).
+- `[m]` Útlit og tilfinning Boss-bardagans. **Skoða:** bera salinn saman við mynd 12 á bls. 15 í `honnunarskjal.pdf` (viðvaranir með útlínu og kjarna sem vex, lokað hlið, eldstæði, tunna, Boss-stika); prófa að draga Áhlaupið að logandi eldstæði eða nota Blossa meðan tröllið er vankað („Dagaði uppi.“).
+- Athugasemd: smoke fer nú um öll herbergi 1. hæðar (ákvörðun #48); í 12000 skrefum hófust tveir Boss-bardagar og einn Boss var sigraður, en botinn komst ekki niður á 2. hæð (hann deyr áður). Það er lagað í M7-4.
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -148,6 +163,10 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 43 | M5 | Galli frá M2 sem fannst í M5-1: `RunState` bjó til nýja Sunnu á hverri hæð, svo líf og lýsi núllstilltust við stigann (mælt: 3 líf og 40 lýsi urðu 6 og 100). | Sunna (líf, hámarkslíf, lampi með lýsi, vopn og cooldowns) er búin til einu sinni í byrjun runs og fylgir milli hæða; aðeins staða og hæð breytast. Skot Sunnu fá bónusa og crit eins og sveiflan (eitt crit-kast per skot); Týr gildir áfram aðeins um melee. | Lýsisdæmið í kafla 8, rúnin Ár („í byrjun hverrar hæðar“) og reglur 1–2 í kafla 9. | 8, 9, 10 |
 | 44 | M5 | Smáatriði rúnavals og búðar sem kafli 14 gefur ekki eða er óljós um. | Rúnaval: tvö spjöld eru miðjuð (x = 330 og 650); nafn í stærð 28, merking í sviga í stærð 18 (taflan nefnir bæði 22 og 28); Esc lokar aðeins vali við rúnastein (valfrjálst) og steinninn býður þá sama tilboð aftur; verðlaun eftir Boss krefjast vals. Búð: flösku og hjarta má kaupa oftar en einu sinni, hjarta ekki með fullt líf, rúnina einu sinni; rúnin er dregin einu sinni per hæð. Kista: silfur fær `silver_mult` (Fé). HUD sýnir 8 nýjustu rúnirnar. | Næst töflunum í kafla 10 og 14. | 10, 14 |
 | 45 | M5 | Smoke-botinn festist í búð Huldukonunnar: Enter kaupir en lokar ekki, og listinn í CLAUDE.md yfir aðgerðir botsins hefur ekki Esc. | Botinn ýtir á Esc (1% líkur á skref) AÐEINS þegar yfirlag er efst; atburðarásin er óbreytt annars, svo hann opnar aldrei pásu. | „--smoke er stækkað með hverju milestone“; annars keyrði smoke aðeins búðina eftir að hún opnaðist. | CLAUDE.md |
+| 46 | M6 | Smáatriði Bossa sem kafli 12 gefur ekki. | Þröskuldar eru `int(max_hp × hlutfall)` (540 / 225; 750 / 312; 1155 / 577, eins og töflurnar). Transition hefst aðeins úr idle eða í byrjun recover (mynd 11); ef HP er komið undir báða þröskulda fer Boss beint í phase 3. Boss deyr strax þegar HP nær 0, í hvaða stöðu sem er (nema ósæranlegur). Áhlaup endar við vegg eða eftir 1200 ms og recover (1500 ms) er vank í báðum tilvikum; það meiðir með hring (radíus 18) um tröllið, einu sinni per Áhlaup. Seinna Jarðhöggið í phase 2–3 hefst 400 ms eftir það fyrra, með eigin 700 ms viðvörun, á nýjum stað Sunnu. Dagar uppi telur aðeins ljós frá Blossa og eldstæðum (ekki lampann) og lengir vankið einu sinni. Viðvaranir fá útlit myndar 12: heil útlína og fylltur kjarni sem vex (í stað blikkandi útlínu). | Töflurnar í kafla 12 og mynd 12. | 8, 12 |
+| 47 | M6 | Sjónlínan nær 12 tiles (kafli 13) en Boss-salurinn er 26 × 16 tiles: Boss og viðvaranir hans fjær en 12 tiles voru ósýnileg og salurinn sást sem áttstrendingur. | Meðan Sunna er inni í Boss-sal nær sjónlínan yfir allan salinn; annars staðar er radíusinn áfram 12 tiles. | Salurinn er „einn skjár“ (kafli 12), mynd 12 sýnir hann allan, og hver árás verður að sjást (stoð 2). | 12, 13 |
+| 48 | M6 | Smáatriði Boss-salar og smoke. | Bossinn birtist 4 tiles frá miðju salar, fjær hliðinu. Innkomu má sleppa með Bili ef Bossinn hefur sést áður í þessari keyrslu forritsins (`game.intros_seen` í minni; vistast í M8). Nafnspjaldið er heiti (stærð 72) og fyrsta lína (stærð 24) á dökkum borða. Eftir sigur opnast hliðið aftur (svo ná megi í valfrjálsu herbergin), stiginn birtist og rúnavalið krefst vals. F5 klárar virkan bardaga áður en það færir Sunnu. Smoke kallar á sömu aðgerð á 450 skrefa fresti, svo botinn fari um öll herbergi, Boss-sal og niður stigann (hann fór áður aldrei út úr byrjunarherberginu). Á 2. og 3. hæð stendur stiginn í salnum þar til Bossar M7 eru til. | „--smoke er stækkað með hverju milestone“; smoke á að þekja leikinn. | 12, CLAUDE.md |
+| 49 | M6 | Eiga Bossar að sjást utan ljóss? Kafli 8 segir að aðeins augu óvina sjáist í myrkri, en nefnir Jólaköttinn sérstaklega („alveg ósýnilegur nema augun“) og kjarnaregla hans er einmitt sú. | Nátttröllið og Grýla eru teiknuð líka utan ljóss (lightmap dekkir þau); Jólakötturinn fylgir augnareglunni (útfært í M7). | Annars væri regla Jólakattarins ekki sérstök; mynd 12 sýnir tröllið í rökkri. | 8, 12 |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

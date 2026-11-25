@@ -72,9 +72,14 @@ def target_pos(target):
 class Enemy(Actor):
     enemy_id = None
     chase_state = "chase"           # staðan sem idle, recover og stunned fara í
+    initial_state = "idle"          # fyrsta staða FSM (Boss: "intro")
+
+    def load_cfg(self):
+        """Gögn tegundarinnar úr config; undirklasi (Boss) getur gefið sitt eigið."""
+        return ENEMIES[self.enemy_id]
 
     def __init__(self, world, pos, biome_index=None, elite=False):
-        cfg = ENEMIES[self.enemy_id]
+        cfg = self.load_cfg()
         self.world = world
         self.cfg = cfg
         self.elite = bool(elite)
@@ -93,7 +98,7 @@ class Enemy(Actor):
         self.attack = None              # Attack sem óvinurinn bjó til (telegraph)
         self.slows = []                 # [[fraction, ms eftir]] (rúnin Íss)
         self.fear_ms = 0.0              # ótti eftir (rúnin Ægishjálmur)
-        self.fsm = StateMachine(owner=self, initial="idle")
+        self.fsm = StateMachine(owner=self, initial=self.initial_state)
 
     # ── Eiginleikar ───────────────────────────────
     @property

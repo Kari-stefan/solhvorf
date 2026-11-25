@@ -20,6 +20,7 @@ from .ui.widgets import draw_text
 
 MS_PER_S = 1000.0
 SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
+SMOKE_SKIP_STEPS = 450                  # --smoke: F5-aðgerðin á 450 skrefa fresti
 
 
 class Game:
@@ -46,6 +47,7 @@ class Game:
 
         self.running = True
         self.smoke = False             # --smoke: hvert run notar fallback_seed
+        self.intros_seen = set()       # Boss-innkomur sem má sleppa (vistast í M8)
         self._seed_rng = random.SystemRandom()
         self.show_fps = False
         self.accumulator = 0.0
@@ -131,6 +133,9 @@ class Game:
                     self.stack.clear()
                     self.stack.switch(RunState(self), seed=seed)
                 top = self.stack.top
+                if ((i + 1) % SMOKE_SKIP_STEPS == 0 and isinstance(top, RunState)
+                        and top.player is not None and not top.player.dead):
+                    top.debug_skip_room()   # botinn fer um alla hæðina (óháð DEBUG)
                 overlay = top is not None and getattr(top, "is_overlay", False)
                 self.step_frame(FIXED_DT, bot.events(i, overlay=overlay))
         if screenshot is not None:

@@ -14,7 +14,8 @@ import pygame
 
 from .. import strings
 from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WEAPONS, WINDOW
-from .layout import (DIM_ALPHA, HUD as L, HUD_SPRITE_SCALE, HUD_TEXT_GAP,
+from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
+                     HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
                      SLOT_LABEL_SIZE, TAB_MAP_SCALE)
 from ..world.run_context import SEALS_REQUIRED
@@ -72,6 +73,11 @@ class HUD:
         self.time = 0.0                     # eigin klukka HUD (blikk)
         self.banner_text = None
         self.banner_ms = 0.0
+        # Eining 12 (Boss-stikan): sýnileg frá boss_started þar til boss_defeated.
+        self.boss_id = None
+        self.boss_hp = 0
+        self.boss_max_hp = 0
+        self.boss_thresholds = ()
         self.cooldowns = {"lmb": [0.0, 0.0], "rmb": [0.0, 0.0],
                           "flare": [0.0, 0.0], "dash": [0.0, 0.0]}   # [eftir, alls] ms
         self._sprites = {}
@@ -92,6 +98,9 @@ class HUD:
             bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
             bus.subscribe("special_cost_changed", self._on_special_cost_changed, owner=self)
             bus.subscribe("rune_taken", self._on_rune_taken, owner=self)
+            bus.subscribe("boss_started", self._on_boss_started, owner=self)
+            bus.subscribe("boss_hp", self._on_boss_hp, owner=self)
+            bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
 
     # ── Líftími ───────────────────────────────────
     def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir",
@@ -108,6 +117,7 @@ class HUD:
         self.weapon = weapon
         self.banner_text = None
         self.banner_ms = 0.0
+        self.boss_id = None
         for cd in self.cooldowns.values():
             cd[0] = cd[1] = 0.0
 
@@ -161,6 +171,42 @@ class HUD:
 
     def _on_floor_entered(self, **_):
         self.seals = 0
+
+    def _on_boss_started(self, boss_id, max_hp, thresholds=(), **_):
+        self.boss_id = boss_id
+        self.boss_max_hp = max_hp
+        self.boss_hp = max_hp
+        self.boss_thresholds = tuple(thresholds)
+
+    def _on_boss_hp(self, hp, max_hp=None, **_):
+        self.boss_hp = hp
+        if max_hp is not None:
+            self.boss_max_hp = max_hp
+
+    def _on_boss_defeated(self, **_):
+        self.boss_id = None
+
+    @property
+    def boss_bar_visible(self):
+        return self.boss_id is not None
+
+    def boss_bar_inner(self):
+        rect = pygame.Rect(L["boss_bar"]["rect"])
+        return rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+
+    def boss_fill_rect(self):
+        """Fylling Boss-stikunnar í hlutfalli við hp."""
+        inner = self.boss_bar_inner()
+        frac = self.boss_hp / self.boss_max_hp if self.boss_max_hp > 0 else 0.0
+        inner.w = int(round(inner.w * max(0.0, min(1.0, frac))))
+        return inner
+
+    def boss_mark_xs(self):
+        """x-hnit strika við phase-þröskulda (thresholds / max_hp af breidd stikunnar)."""
+        rect = pygame.Rect(L["boss_bar"]["rect"])
+        if self.boss_max_hp <= 0:
+            return []
+        return [rect.x + int(round(rect.w * t / self.boss_max_hp)) for t in self.boss_thresholds]
 
     def seals_text(self):
         """„Innsigli n / 4“, eða None þegar hliðið er opið (öll innsigli brotin)."""
@@ -285,6 +331,7 @@ class HUD:
             self._draw_seals(surf)
         self._draw_runes(surf)
         self._draw_slots(surf)
+        self._draw_boss_bar(surf)
         self._draw_banner(surf)
         if prompt:
             spec = L["prompt"]
@@ -449,3 +496,18 @@ class HUD:
         spec = L["banner"]
         self._blit_text(surf, self.banner_text, spec["pos"], spec["size"], UI["text"],
                         spec["align"], alpha=alpha)
+
+    def _draw_boss_bar(self, surf):
+        if not self.boss_bar_visible:
+            return
+        spec = L["boss_bar"]
+        rect = pygame.Rect(spec["rect"])
+        draw_panel(surf, rect)
+        fill = self.boss_fill_rect()
+        if fill.w > 0:
+            surf.fill(pygame.Color(COLORS["heart"]), fill)
+        mark = pygame.Color(UI["text"])
+        for x in self.boss_mark_xs():
+            surf.fill(mark, (x - BOSS_BAR_MARK_W // 2, rect.y, BOSS_BAR_MARK_W, rect.h))
+        name = strings.ENEMY_NAMES.get(self.boss_id, self.boss_id)
+        self._blit_text(surf, name, BOSS_BAR_NAME_POS, spec["name_size"], UI["text"])

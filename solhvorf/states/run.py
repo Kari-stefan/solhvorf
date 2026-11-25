@@ -13,6 +13,10 @@ GameOverState; F5 og F8 (debug).
 M5: rúnir (RuneManager í ctx.rune_manager): take_rune(id), stat(name, base) og
 reveal_map (rúnin Vegvísir). Sérherbergin: Chest, RuneStone og Npc (Huldukonan);
 open_rune_choice (RuneChoiceState), MerchantState og F9 (debug).
+M6: Boss-salurinn (kafli 12): hliðið skellur aftur, myndavélin læsist, innkoma
+með nafnspjaldi (sleppt með Bili ef game.intros_seen), tunna á HALL_BARREL_S
+fresti, sjónlína yfir allan salinn; eftir sigur opnast hliðið, stiginn birtist
+og rúnaval opnast. F10 (debug) og F5 sem hreinsar fyrst (líka notað af smoke).
 
 `test_room=True` heldur prufuherbergi M1: Floor(24, 16) með 20 × 12 tiles af
 gólfi í (2, 2)–(21, 13), 2 tiles af vegg allt í kring og þremur 2 × 2
@@ -29,12 +33,14 @@ from .. import config, strings
 from ..combat.collision import CollisionSystem
 from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_LINE_PX
-from ..config import (COLORS, ELITE, ENEMIES, FEEL, FLARE, LAMP, PLAYER, POOLS, RUNE_OFFERS,
+from ..config import (COLORS, ELITE, ENEMIES, FEEL, FLARE, HALL_BARREL_S, LAMP, PLAYER,
+                      POOLS, RUNE_OFFERS, SLOWMO,
                       SCALE, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
 from ..core.pool import ObjectPool
 from ..core.rng import mix_seed
+from ..entities.bosses import BOSS_CLASSES
 from ..entities.enemies import ENEMY_CLASSES
 from ..entities.enemies.base import HEART_HP
 from ..entities.pickup import Pickup
@@ -99,6 +105,23 @@ ELITE_DEATH_COLOR = "#FFD166"           # death_big: litir sprite-sins og #FFD16
 # ── Leikmaður meiðist (kafli 16), ekki í config.py ──
 HURT_FLASH_ALPHA = 70                   # rauður blossi yfir skjáinn, alpha 70 → 0
 HURT_FLASH_MS = 200                     # á 200 ms
+
+# ── Boss (kafli 16), ekki í config.py ──
+BOSS_PHASE_FLASH_COLOR = (255, 255, 255)    # hvítur blossi: alpha 120 → 0 á 300 ms
+BOSS_PHASE_FLASH_ALPHA = 120
+BOSS_PHASE_FLASH_MS = 300
+
+# ── Boss-salur (kafli 12, „Salur“ og „Innkoma“), ekki í config.py ──
+BOSS_SPAWN_OFFSET_TILES = 4             # Boss birtist 4 tiles frá miðju, fjær hliðinu
+BOSS_HALL_WALL_TILES = 1                # myndavélin læsist við salinn + 1 tile af vegg
+INTRO_GATE_MS = 600                     # 0–600 ms: hliðið skellur aftur
+INTRO_QUAKE_END_MS = 2200               # 600–2200 ms: salurinn nötrar; svo nafnspjald
+INTRO_TRAUMA = 0.3                      # trauma haldið í 0.3 meðan salurinn nötrar
+INTRO_ROCK_MS = 120                     # grjót hrynur á 120 ms fresti
+INTRO_ROCK_COUNT = 8                    # agnir (petrify) í hverjum steini
+INTRO_GATE_DUST = 12                    # agnir við hliðið þegar það skellur aftur
+INTRO_SEED_SALT = 0x1B7A0               # grjóthrun innkomu: eigið Random
+NO_RUNE_CHOICE_BOSSES = ("gryla",)      # kafli 12: rúnaval eftir Boss, ekki eftir Grýlu
 
 # ── Bardagaherbergi (kafli 5, mynd 3; kafli 11 og 13) ──
 REWARD_KINDS = ("oil", "heart", "silver")   # verðlaun hreinsaðs herbergis: jafnar líkur
@@ -224,6 +247,7 @@ class RunState(GameState):
         self.collision = CollisionSystem(None)
         self.enemies = []
         self.spawn_queue = []
+        self.boss = None                # Boss sem spawn_boss bjó til (M6)
         self.rng = random.Random(0)
         self.projectiles = ObjectPool(Projectile, POOLS["projectiles"])
         self.damage_numbers = DamageNumbers(game.assets if game is not None else None)
@@ -248,6 +272,12 @@ class RunState(GameState):
         self._death_ms = None           # ms frá dauða Sunnu (None = lifandi)
         self._death_summary = None
         self._pending_game_over = False
+        # Boss-salur (M6)
+        self._intro_skippable = False   # Bil sleppir innkomunni (Bossinn hefur sést áður)
+        self._intro_rock_ms = 0.0
+        self._intro_rng = random.Random(0)
+        self._hall_barrel_ms = 0.0      # tími án tunnu í salnum meðan bardaginn stendur
+        self._card_band = None
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -308,6 +338,9 @@ class RunState(GameState):
         bus.subscribe("damage_dealt", self._on_damage_dealt, owner=self)
         bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
         bus.subscribe("player_died", self._on_player_died, owner=self)
+        bus.subscribe("boss_phase", self._on_boss_phase, owner=self)
+        bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
+        bus.subscribe("daybreak", self._on_daybreak, owner=self)
 
     @property
     def _bus(self):
@@ -368,6 +401,7 @@ class RunState(GameState):
         self.collision = CollisionSystem(self.floor, self._bus)
         self.enemies = []
         self.spawn_queue = []
+        self.boss = None
         self.projectiles = ObjectPool(Projectile, POOLS["projectiles"])
         self.damage_numbers.clear()
         self.hit_stop_ms = 0.0
@@ -384,6 +418,12 @@ class RunState(GameState):
         self._fight_budget = 0
         self.shadow = None              # Skuggabaldur fylgir ekki milli hæða
         self._shadow_ms = None
+        self.ctx.boss_fight = False
+        self._intro_skippable = False
+        self._intro_rock_ms = 0.0
+        self._intro_rng = random.Random(mix_seed(self.ctx.seed, self.ctx.biome_index)
+                                        ^ INTRO_SEED_SALT)
+        self._hall_barrel_ms = 0.0
 
     def _start_player(self, pos):
         """Sunna er búin til einu sinni í runi (fyrsta hæð); á næstu hæðum fylgir sami
@@ -473,7 +513,8 @@ class RunState(GameState):
                 gate = Gate(floor, door, kind="door")
                 gates.append(gate)
                 props.append(gate)
-        if boss is not None:
+        if boss is not None and self.hall_boss_id(floor) is None:
+            # Bráðabirgðalausn til M7: hæð án Boss-klasa fær stigann strax.
             props.append(Stairs(boss.center_px(), on_use=self.next_floor))
 
         # Eldstæði (kveikt í byrjunarherbergi ef biome.prelit) og tunnur.
@@ -607,6 +648,15 @@ class RunState(GameState):
         self.spawn_queue.append(enemy)
         return enemy
 
+    def spawn_boss(self, boss_id, pos):
+        """Boss úr BOSS_CLASSES í spawn_queue (eins og óvinir); sefur aldrei og byrjar
+        á innkomunni (kafli 12)."""
+        boss = BOSS_CLASSES[boss_id](self, Vector2(pos))
+        self.spawn_queue.append(boss)
+        self.boss = boss
+        boss.play_intro()
+        return boss
+
     def _flush_spawn_queue(self):
         if not self.spawn_queue:
             return
@@ -623,6 +673,182 @@ class RunState(GameState):
         if proj is None:
             return None
         return proj.reset(**kwargs)
+
+    # ── Boss-salur (kafli 12) ─────────────────────
+    def hall_boss_id(self, floor=None):
+        """boss_id hæðarinnar ef hann er til sem klasi og er ósigraður, annars None."""
+        floor = self.floor if floor is None else floor
+        if self.test_room or floor is None or floor.boss_room is None:
+            return None
+        boss_id = self.ctx.biome.boss
+        if boss_id not in BOSS_CLASSES or boss_id in self.ctx.bosses_defeated:
+            return None
+        return boss_id
+
+    def in_boss_hall(self, pos=None):
+        """Er staðurinn (sjálfgefið Sunna) á innra gólfi Boss-salar?"""
+        floor = self.floor
+        if self.test_room or floor is None or floor.boss_room is None:
+            return False
+        pos = self.player.pos if pos is None else pos
+        return floor.boss_room.contains_tile(*floor.tile_at(pos))
+
+    def hall_rect_px(self):
+        """Rétthyrningur salarins í px með BOSS_HALL_WALL_TILES af vegg í kring."""
+        hall = self.floor.boss_room
+        m = BOSS_HALL_WALL_TILES
+        return ((hall.x - m) * TILE, (hall.y - m) * TILE,
+                (hall.w + 2 * m) * TILE, (hall.h + 2 * m) * TILE)
+
+    def boss_spawn_pos(self):
+        """Miðja salarins hliðruð um BOSS_SPAWN_OFFSET_TILES frá hliðinu (eftir ásnum
+        frá hliði að miðju)."""
+        hall = self.floor.boss_room
+        center = Vector2(hall.center_px())
+        if not self.boss_gates:
+            return center
+        d = center - self.boss_gates[0].pos
+        if abs(d.x) >= abs(d.y):
+            axis = Vector2(1 if d.x >= 0 else -1, 0)
+        else:
+            axis = Vector2(0, 1 if d.y >= 0 else -1)
+        return center + axis * (BOSS_SPAWN_OFFSET_TILES * TILE)
+
+    def intro_time_ms(self):
+        """Tími frá upphafi innkomu (ms) meðan Boss-bardaginn er í innkomu, annars None."""
+        boss = self.boss
+        if not self.ctx.boss_fight or boss is None or boss.dead \
+                or boss.fsm.state != "intro":
+            return None
+        return boss.fsm.time_ms
+
+    def boss_card_visible(self):
+        """Nafnspjaldið sést frá INTRO_QUAKE_END_MS þar til innkomunni lýkur."""
+        t = self.intro_time_ms()
+        return t is not None and t >= INTRO_QUAKE_END_MS - _TIMER_EPS_MS
+
+    def _check_boss_fight(self):
+        """Bardaginn hefst þegar Sunna er á innra gólfi salarins, Boss hæðarinnar er
+        ósigraður og enginn Boss er til."""
+        if self.ctx.boss_fight or self.boss is not None or self.player.dead:
+            return
+        boss_id = self.hall_boss_id()
+        if boss_id is not None and self.in_boss_hall():
+            self._start_boss_fight(boss_id)
+
+    def _start_boss_fight(self, boss_id):
+        ctx = self.ctx
+        for gate in self.boss_gates:
+            gate.close()
+            self.particles.emit("petrify", gate.pos, count=INTRO_GATE_DUST)
+        self._gates_changed()
+        self.camera.lock(self.hall_rect_px())
+        self.camera.follow(self.player.pos)
+        self.camera.snap()
+        boss = self.spawn_boss(boss_id, self.boss_spawn_pos())
+        ctx.boss_fight = True
+        seen = getattr(self.game, "intros_seen", None)
+        self._intro_skippable = seen is not None and boss_id in seen
+        if seen is not None:
+            seen.add(boss_id)
+        self._intro_rock_ms = 0.0
+        self._hall_barrel_ms = 0.0
+        self._emit("boss_started", boss_id=boss_id, max_hp=boss.max_hp,
+                   thresholds=tuple(boss.thresholds()))
+
+    def _hall_barrel_alive(self):
+        hall = self.floor.boss_room
+        tile_at = self.floor.tile_at
+        return any(b.alive and hall.contains_tile(*tile_at(b.pos)) for b in self.barrels)
+
+    def _spawn_hall_barrel(self):
+        barrel = Barrel(self.floor.boss_room.center_px(), bus=self._bus)
+        self.barrels.append(barrel)
+        self.props.append(barrel)
+        self.entities.append(barrel)
+        return barrel
+
+    def _update_boss_fight(self, dt):
+        """Skref 3: innkoman (nötur og grjót), tunnan og lok bardagans."""
+        ctx = self.ctx
+        if not ctx.boss_fight:
+            return
+        boss = self.boss
+        if boss is None:
+            ctx.boss_fight = False
+            return
+        if not boss.alive:
+            self._finish_boss_fight(boss)
+            return
+        ms = dt * 1000.0
+        t = self.intro_time_ms()
+        if t is not None and INTRO_GATE_MS <= t < INTRO_QUAKE_END_MS:
+            cam = self.camera
+            if cam.trauma < INTRO_TRAUMA:
+                cam.add_trauma(INTRO_TRAUMA - cam.trauma)
+            self._intro_rock_ms += ms
+            while self._intro_rock_ms >= INTRO_ROCK_MS - _TIMER_EPS_MS:
+                self._intro_rock_ms -= INTRO_ROCK_MS
+                self._drop_rock()
+        if self._hall_barrel_alive():
+            self._hall_barrel_ms = 0.0
+        else:
+            self._hall_barrel_ms += ms
+            if self._hall_barrel_ms >= HALL_BARREL_S[boss.boss_id] * 1000.0 - _TIMER_EPS_MS:
+                self._hall_barrel_ms = 0.0
+                self._spawn_hall_barrel()
+
+    def _drop_rock(self):
+        hall = self.floor.boss_room
+        rng = self._intro_rng
+        x = (hall.x + rng.random() * hall.w) * TILE
+        y = (hall.y + rng.random() * hall.h) * TILE
+        self.particles.emit("petrify", (x, y), count=INTRO_ROCK_COUNT)
+
+    def _finish_boss_fight(self, boss):
+        """Dauðafade Bossins er búið: hliðið opnast, myndavélin aflæsist, stiginn
+        birtist í miðjum sal og rúnaval opnast (ekki eftir Grýlu)."""
+        ctx = self.ctx
+        ctx.boss_fight = False
+        ctx.bosses_defeated.append(boss.boss_id)
+        self.boss = None
+        for gate in self.boss_gates:
+            gate.open()
+        self._gates_changed()
+        self.camera.lock(None)
+        stairs = Stairs(self.floor.boss_room.center_px(), on_use=self.next_floor)
+        self.props.append(stairs)
+        self.entities.append(stairs)
+        if boss.boss_id not in NO_RUNE_CHOICE_BOSSES:
+            self.open_rune_choice(RUNE_OFFERS["boss"], source="boss", can_skip=False)
+
+    def _try_skip_intro(self, inp):
+        """Bil í innkomu sleppir henni ef Bossinn hefur sést áður; bilið er étið."""
+        if not self._intro_skippable or not inp.buffered("dash"):
+            return
+        if self.intro_time_ms() is None:
+            return
+        self.boss.skip_intro()
+        inp.consume("dash")
+
+    def _draw_boss_card(self, surf):
+        """Nafnspjald innkomunnar: heiti Bossins og fyrsta lína á dökkum borða."""
+        if not self.boss_card_visible():
+            return
+        spec = layout.BOSS_CARD
+        band = spec["band"]
+        rect = pygame.Rect(band["rect"])
+        if self._card_band is None or self._card_band.get_size() != rect.size:
+            self._card_band = pygame.Surface(rect.size, pygame.SRCALPHA)
+            self._card_band.fill((0, 0, 0, band["alpha"]))
+        surf.blit(self._card_band, rect.topleft)
+        boss_id = self.boss.boss_id
+        assets = self.game.assets
+        for key, text in (("name", strings.ENEMY_NAMES.get(boss_id, boss_id)),
+                          ("line", strings.BOSS_LINES.get(boss_id, ""))):
+            s = spec[key]
+            if text:
+                draw_text(surf, assets, text, s["pos"], s["size"], UI["text"], s["align"])
 
     # ── Bardagaherbergi (kafli 5, mynd 3; kafli 13, „Innsigli“) ──
     def _emit(self, event, **data):
@@ -655,6 +881,7 @@ class RunState(GameState):
                 if room is not None:
                     self._emit("room_entered", room_type=room.type, index=room.index)
         room = self.room
+        self._check_boss_fight()
         director = self.director
         if director.active:
             director.update(dt)
@@ -733,7 +960,7 @@ class RunState(GameState):
 
     def _awake(self, enemy, player_room):
         """Kafli 24: verur sofa nema í herbergi Sunnu eða á gangi; Skuggabaldur sefur aldrei."""
-        if player_room is None or enemy.enemy_id == SHADOW_ID:
+        if player_room is None or enemy.enemy_id == SHADOW_ID or enemy is self.boss:
             return True
         room = self.floor.room_at(enemy.pos)
         return room is None or room is player_room
@@ -806,10 +1033,26 @@ class RunState(GameState):
         return [(tx, ty) for tx, ty in tiles
                 if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
 
+    def _debug_kill_all(self):
+        """Allir lifandi óvinir og Boss deyja (die()), svo virkt bardagaherbergi og
+        Boss-bardagi ljúki eðlilega. Skuggabaldur fylgir lýsinu, ekki herbergjum."""
+        for enemy in list(self.enemies) + list(self.spawn_queue):
+            if enemy.alive and not enemy.dead and enemy is not self.shadow:
+                enemy.die()
+        director = self.director
+        if director.active:
+            director.pending = []
+            director.waves = []
+
+    def debug_skip_room(self):
+        """F5 (og smoke): hreinsar fyrst, svo er Sunna færð í næsta herbergi."""
+        self._debug_skip_room()
+
     def _debug_skip_room(self):
         floor = self.floor
         if self.test_room or floor is None or not floor.rooms:
             return
+        self._debug_kill_all()
         rooms = sorted(floor.rooms, key=lambda r: r.index)
         current = floor.room_at(self.player.pos)
         i = rooms.index(current) if current in rooms else -1
@@ -822,6 +1065,41 @@ class RunState(GameState):
             cx, cy = (tx + 0.5) * TILE, (ty + 0.5) * TILE
         player = self.player
         player.pos = Vector2(cx, cy)
+        player.prev_pos = Vector2(player.pos)
+        self.camera.follow(player.pos)
+        self.camera.snap()
+        self._last_tile = None
+
+    def _debug_boss(self):
+        """F10: öll innsigli brotin, hliðið opið, virkur bardagi hreinsaður burt og
+        Sunna á innra tile salarins næst hliðinu."""
+        floor = self.floor
+        if self.test_room or floor is None or floor.boss_room is None:
+            return
+        self.ctx.seals = max(self.ctx.seals, SEALS_REQUIRED)
+        director = self.director
+        if director.active:
+            for enemy in director.enemies:
+                enemy.alive = False
+            director.reset()
+        room = self._fight_room
+        if room is not None:
+            for gate in self.room_gates.get(room.index, ()):
+                gate.open()
+        self._fight_room = None
+        self._lock_room = None
+        for gate in self.boss_gates:
+            gate.open()
+        self._gates_changed()
+        hall = floor.boss_room
+        tiles = self._open_tiles(floor, hall.interior_tiles())
+        if not tiles:
+            return
+        ref = self.boss_gates[0].pos if self.boss_gates else Vector2(hall.center_px())
+        tx, ty = min(tiles, key=lambda t: ((t[0] + 0.5) * TILE - ref.x) ** 2
+                     + ((t[1] + 0.5) * TILE - ref.y) ** 2)
+        player = self.player
+        player.pos = Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE)
         player.prev_pos = Vector2(player.pos)
         self.camera.follow(player.pos)
         self.camera.snap()
@@ -918,6 +1196,25 @@ class RunState(GameState):
             colors = self.game.assets.sprite_colors(sprite)
         self._apply_feel("melee_hit", pos, color=colors, direction=direction)
 
+    def _on_boss_phase(self, boss_id=None, phase=None, **_):
+        boss = self.boss
+        self._apply_feel("boss_phase", Vector2(boss.pos) if boss is not None else None)
+        self.fx.flash(BOSS_PHASE_FLASH_COLOR, BOSS_PHASE_FLASH_ALPHA, BOSS_PHASE_FLASH_MS)
+
+    def _on_boss_defeated(self, boss_id=None, **_):
+        boss = self.boss
+        pos = Vector2(boss.pos) if boss is not None else None
+        colors = None
+        if self.game is not None and boss_id is not None and pos is not None:
+            colors = self.game.assets.sprite_colors(boss_id) + ["#FFFFFF"]
+        self._apply_feel("boss_die", pos, color=colors)
+        self.slow_motion(SLOWMO["boss_kill_scale"], SLOWMO["boss_kill_ms"])
+
+    def _on_daybreak(self, boss_id=None, **_):
+        boss = self.boss
+        self._apply_feel("petrify", Vector2(boss.pos) if boss is not None else None)
+        self._banner("daybreak")
+
     def _on_flare_used(self, pos, **_):
         center = Vector2(pos)
         r2 = FLARE["radius"] ** 2
@@ -988,6 +1285,8 @@ class RunState(GameState):
             return
         if config.DEBUG and inp.pressed("debug_skip_room"):
             self._debug_skip_room()
+        if config.DEBUG and inp.pressed("debug_boss"):
+            self._debug_boss()
         if config.DEBUG and inp.pressed("debug_spawn"):
             self._debug_spawn()
         if config.DEBUG and inp.pressed("debug_reveal"):
@@ -1023,7 +1322,11 @@ class RunState(GameState):
             return
         self._last_tile = tile
         tx, ty = tile
-        visible = Fov.compute(floor, tx, ty, WORLD["fov_tiles"])
+        radius = WORLD["fov_tiles"]
+        hall = floor.boss_room
+        if hall is not None and hall.contains_tile(tx, ty):
+            radius = hall.w + hall.h        # salurinn er einn skjár: allur sýnilegur
+        visible = Fov.compute(floor, tx, ty, radius)
         self.visible = visible
         floor.seen |= visible
         for room in floor.rooms:
@@ -1158,6 +1461,7 @@ class RunState(GameState):
                 inp.consume("primary")
             if weapon.secondary(pressed=inp.buffered("secondary"), dt=dt):
                 inp.consume("secondary")
+        self._try_skip_intro(inp)
         if inp.buffered("dash") and player.can_dash():
             player.dash()
             inp.consume("dash")
@@ -1182,6 +1486,7 @@ class RunState(GameState):
         for enemy in self.enemies:
             if enemy.alive and self._awake(enemy, player_room):
                 enemy.update(dt)
+        self._update_boss_fight(dt)
 
         # 4–5. Skot og collision
         collision = self.collision
@@ -1282,6 +1587,7 @@ class RunState(GameState):
                           prompt=self._prompt_text() if self.game.stack.top is self else None,
                           reveal_all=self.map_reveal,
                           map_held=self.game.input.held("map"))
+        self._draw_boss_card(surf)
         self.fx.draw(surf)
 
     def _effects(self):
@@ -1331,4 +1637,9 @@ class RunState(GameState):
                                                        attempts=self.floor.attempts))
             lines.append(strings.DEBUG["biome"].format(n=self.ctx.biome_index,
                                                        name=self.ctx.biome.name))
+        boss = self.boss
+        if boss is not None:
+            lines.append(strings.DEBUG["boss"].format(
+                name=strings.ENEMY_NAMES.get(boss.boss_id, boss.boss_id), phase=boss.phase,
+                hp=boss.hp, max_hp=boss.max_hp, state=boss.fsm.state))
         return lines

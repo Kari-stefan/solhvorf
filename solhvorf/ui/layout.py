@@ -98,7 +98,6 @@ DEBUG_OVERLAY = {
 }
 
 # ── HUD (kafli 14, HUD-taflan, einingar 1–14) ──────
-# Eining 12 er ekki teiknuð enn (M6); aðeins hnitin.
 HUD = {
     "hearts": {"pos": (24, 14), "size": (42, 48), "max": 5},            # 1
     "oil_bar": {"rect": (32, 66, 244, 22), "text_size": 24},             # 2
@@ -123,6 +122,15 @@ SLOT_LABEL_SIZE = 16       # LMB, RMB, Q, BIL undir slots
 SLOT_LABEL_GAP = 10        # lóðrétt bil frá neðri brún slots að miðju merkis
 SLOT_COST_SIZE = 16        # lýsiskostnaður í efra hægra horni RMB-slots
 SLOT_COST_INSET = (5, 9)   # (x, y) frá efra hægra horni að akkeri tölunnar
+BOSS_BAR_NAME_POS = (640, 646)   # eining 12: miðja nafns Bossins fyrir ofan stikuna
+BOSS_BAR_MARK_W = 2              # lóðrétt strik við phase-þröskulda (px)
+
+# ── Nafnspjald Boss í innkomu (kafli 12, „Innkoma“) ──
+BOSS_CARD = {
+    "name": {"pos": (640, 300), "size": 72, "align": "center"},
+    "line": {"pos": (640, 360), "size": 24, "align": "center"},
+    "band": {"rect": (0, 244, 1280, 152), "alpha": 170},   # dökkur borði yfir þveran skjá
+}
 
 # ── Kort (Minimap) ─────────────────────────────────
 MINIMAP_SCALE = 3          # lítið kort í HUD: 3 px á tile

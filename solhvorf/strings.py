@@ -74,6 +74,13 @@ BANNERS = {
     "victory": "Sólin kemur upp.",
 }
 
+# ── Fyrsta lína hvers Boss (kafli 12) ─────────────
+BOSS_LINES = {
+    "natttroll": "Dagur er í austri.",
+    "jolakottur": "Þú ert ekki í nýrri flík.",
+    "gryla": "Ég finn mannaþef í helli mínum.",
+}
+
 # ── HUD (kafli 14) ─────────────────────────────────
 HUD = {
     "floor_label": "{n}. hæð · {biome}",
@@ -148,6 +155,7 @@ DEBUG = {
     "particles": "Agnir: {n}",
     "enemies": "Óvinir: {n}",
     "damage_numbers": "Damage-tölur: {n}",
+    "boss": "Boss: {name} · phase {phase} · {hp} / {max_hp} · {state}",
 }
 
 # ── Skipanalína (main.py) ──────────────────────────

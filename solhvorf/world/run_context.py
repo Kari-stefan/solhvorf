@@ -19,6 +19,8 @@ class RunContext:
         self.rooms_cleared = 0
         self.rune_manager = rune_manager if rune_manager is not None else RuneManager()
         self.fights_started = 0     # bardagaherbergi sem hafa byrjað á þessari hæð
+        self.boss_fight = False     # Boss-bardagi hæðarinnar stendur yfir (M6)
+        self.bosses_defeated = []   # boss_id sigraðra Bossa í þeirri röð sem þeir féllu
 
     @property
     def runes(self):
@@ -35,4 +37,5 @@ class RunContext:
         self.biome_index += 1
         self.seals = 0
         self.fights_started = 0
+        self.boss_fight = False
         return True

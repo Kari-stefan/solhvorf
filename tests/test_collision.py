@@ -518,3 +518,45 @@ def test_separate_tie_same_position_uses_list_order():
         results.append((tuple(a.pos), tuple(b.pos)))
     assert results[0] == results[1]
     assert results[0][0][0] > results[0][1][0]
+
+
+# ── Útlit viðvarana (mynd 12): heil útlína og kjarni sem vex ──
+def _count_color(surf, color):
+    w, h = surf.get_size()
+    return sum(1 for y in range(h) for x in range(w)
+               if tuple(surf.get_at((x, y)))[:3] == tuple(color)[:3])
+
+
+@pytest.mark.parametrize("shape,params", [
+    ("circle", dict(center=(40, 40), radius=30)),
+    ("sector", dict(origin=(10, 40), direction_deg=0, arc_deg=90, range_px=60)),
+    ("segment", dict(p0=(5, 40), p1=(75, 40), width=20)),
+    ("ring", dict(center=(40, 40), radius=24, thickness=12)),
+])
+def test_telegraph_outline_always_and_core_grows(shape, params):
+    import pygame
+    from solhvorf.combat.collision import TELEGRAPH_CORE_DIM
+    from solhvorf.config import COLORS
+    danger = pygame.Color(COLORS["danger"])
+    core = tuple(int(c * TELEGRAPH_CORE_DIM) for c in danger[:3])
+    atk = Attack(shape, 1, 600, 100, source_id="test", **params)
+    surf = pygame.Surface((80, 80))
+    outline_counts, core_counts = [], []
+    while atk.phase == "telegraph":
+        surf.fill((0, 0, 0))
+        atk.draw_emissive(surf, (0, 0))
+        outline_counts.append(_count_color(surf, danger))
+        core_counts.append(_count_color(surf, core))
+        atk.update(FIXED_DT)
+    # Útlínan sést í hverjum ramma telegraph (blikkar ekki).
+    assert min(outline_counts) > 0
+    assert max(outline_counts) - min(outline_counts) <= max(outline_counts) * 0.2
+    # Kjarninn vex: enginn í byrjun, stærri seint en snemma.
+    assert core_counts[0] == 0
+    n = len(core_counts)
+    assert core_counts[n * 3 // 4] > core_counts[n // 4] > 0
+    # Virkt: allt formið fyllt í fullum lit, enginn dimmur kjarni.
+    surf.fill((0, 0, 0))
+    atk.draw_emissive(surf, (0, 0))
+    assert _count_color(surf, danger) > max(outline_counts)
+    assert _count_color(surf, core) == 0

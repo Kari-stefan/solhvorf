@@ -10,7 +10,7 @@ import math
 import pygame
 from pygame.math import Vector2
 
-from ..config import COLORS, TILE, TIMING
+from ..config import COLORS, TILE
 from ..core.spatial import SpatialHash
 from .damage import compute_damage
 
@@ -199,6 +199,7 @@ ATTACK_SHAPES = {
 _POINT_PARAMS = ("center", "origin", "p0", "p1")
 SECTOR_DRAW_STEP_DEG = 8        # bogi geirans teiknaður sem marghyrningur með ≤ 8° bilum
 TELEGRAPH_LINE_PX = 1           # útlína formsins meðan á telegraph stendur
+TELEGRAPH_CORE_DIM = 0.35       # fyllti kjarninn í telegraph: danger-liturinn × 0.35 (ADD-lagið)
 _PHASE_EPS_MS = 1e-6
 
 
@@ -279,20 +280,36 @@ class Attack:
 
     # ── Teikning (emissive-lagið) ─────────────────
     def telegraph_visible(self):
-        """Útlínan blikkar TIMING["telegraph_blink_hz"] sinnum á sekúndu."""
-        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
-        return int(self.time_ms // half_period) % 2 == 0
+        """Útlínan sést allan telegraph-tímann (mynd 12: blikkar ekki)."""
+        return self.phase == "telegraph"
+
+    def telegraph_fraction(self):
+        """Hlutfall telegraph sem er liðið (0 → 1): stærð fyllta kjarnans."""
+        if self.phase != "telegraph":
+            return 1.0
+        if self.telegraph_ms <= 0:
+            return 1.0
+        return max(0.0, min(1.0, self.time_ms / self.telegraph_ms))
 
     def draw_emissive(self, surf, cam, alpha=None):
+        """Telegraph: heil útlína formsins (TELEGRAPH_LINE_PX) og fylltur kjarni í
+        sama formi sem vex línulega úr engu í fulla stærð, dimmari en útlínan
+        (TELEGRAPH_CORE_DIM). Virkt: allt formið fyllt í fullum lit (mynd 12)."""
         if self.phase == "done":
             return
-        if self.phase == "telegraph":
-            if not self.telegraph_visible():
-                return
-            width = TELEGRAPH_LINE_PX
-        else:
-            width = 0                       # fyllt þegar virkt
         color = pygame.Color(COLORS["danger"])
+        if self.phase == "telegraph":
+            f = self.telegraph_fraction()
+            core = pygame.Color(*(int(c * TELEGRAPH_CORE_DIM) for c in color[:3]))
+            if f > 0:
+                self._draw_shape(surf, cam, core, 0, f)
+            self._draw_shape(surf, cam, color, TELEGRAPH_LINE_PX, 1.0)
+        else:
+            self._draw_shape(surf, cam, color, 0, 1.0)
+
+    def _draw_shape(self, surf, cam, color, width, f):
+        """Formið með stærðarhlutfalli f (hringur: radíus; geiri: drægni; gjörð:
+        þykkt; strik: lengd frá p0). width 0 = fyllt."""
         ox, oy = cam[0], cam[1]
 
         def scr(v):
@@ -300,11 +317,17 @@ class Attack:
 
         s = self.shape
         if s == "circle":
-            pygame.draw.circle(surf, color, scr(self.center), max(1, round(self.radius)), width)
+            r = round(self.radius * f)
+            if r < 1:
+                return
+            pygame.draw.circle(surf, color, scr(self.center), r, width)
         elif s == "ring":
             c = scr(self.center)
-            outer = max(1, round(self.radius + self.thickness / 2))
-            inner = max(0, round(self.radius - self.thickness / 2))
+            thick = self.thickness * f
+            outer = round(self.radius + thick / 2)
+            inner = max(0, round(self.radius - thick / 2))
+            if outer < 1:
+                return
             if width:
                 pygame.draw.circle(surf, color, c, outer, width)
                 if inner > 0:
@@ -312,20 +335,26 @@ class Attack:
             else:
                 pygame.draw.circle(surf, color, c, outer, max(1, outer - inner))
         elif s == "sector":
+            rng = self.range_px * f
+            if rng < 1:
+                return
             o = Vector2(self.origin)
             n = max(2, math.ceil(self.arc_deg / SECTOR_DRAW_STEP_DEG) + 1)
             start = self.direction_deg - self.arc_deg / 2
             pts = [scr(o)]
             for i in range(n):
                 a = math.radians(start + self.arc_deg * i / (n - 1))
-                pts.append(scr(o + Vector2(math.cos(a), math.sin(a)) * self.range_px))
+                pts.append(scr(o + Vector2(math.cos(a), math.sin(a)) * rng))
             pygame.draw.polygon(surf, color, pts, width)
         else:
             p0, p1 = Vector2(self.p0), Vector2(self.p1)
-            d = p1 - p0
+            d = (p1 - p0) * f
             if d.length_squared() <= 0:
-                pygame.draw.circle(surf, color, scr(p0), max(1, round(self.width / 2)), width)
+                if f > 0:
+                    pygame.draw.circle(surf, color, scr(p0), max(1, round(self.width / 2)),
+                                       width)
                 return
+            p1 = p0 + d
             n = Vector2(-d.y, d.x).normalize() * (self.width / 2)
             pts = [scr(p0 + n), scr(p1 + n), scr(p1 - n), scr(p0 - n)]
             pygame.draw.polygon(surf, color, pts, width)
