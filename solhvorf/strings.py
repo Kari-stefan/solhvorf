@@ -1,0 +1,62 @@
+"""SÓLHVÖRF: allur íslenskur texti leiksins, flokkaður eftir skjá."""
+
+# ── Titilskjár (kafli 4, „Texti í leiknum“) ────────
+STORY = [
+    "Á lengstu nótt ársins kom sólin ekki upp.",
+    "Grýla bar hana heim í pokanum sínum.",
+    "Þú átt síðasta lampann sem logar enn.",
+]
+
+# ── Aðalvalmynd ────────────────────────────────────
+MENU = {
+    "play": "Byrja",
+    "achievements": "Achievements",
+    "stats": "Tölfræði",
+    "settings": "Stillingar",
+    "quit": "Hætta",
+    "silver": "Silfur: {n}",
+    "version": "v{v}",
+}
+
+# ── Pása ───────────────────────────────────────────
+PAUSE = {
+    "title": "PÁSA",
+    "resume": "Halda áfram",
+    "settings": "Stillingar",
+    "abandon": "Hætta í runi",
+    "menu": "Aðalvalmynd",
+    "run_info": "{floor}. hæð · {time} · seed {seed}",
+}
+
+# ── Biomes ─────────────────────────────────────────
+BIOME_NAMES = {
+    "hraun": "Hraunhellar",
+    "is": "Íshellar",
+    "hellir": "Grýluhellir",
+}
+
+# ── Borðar í leiknum (kafli 4, „Texti í leiknum“) ──
+BANNERS = {
+    "low_oil": "Lýsið er að klárast.",
+    "no_oil": "Eitthvað hreyfist í myrkrinu.",
+    "seal_broken": "Innsigli brotið.",
+    "gate_open": "Hliðið er opið.",
+    "daybreak": "Dagaði uppi.",
+    "gryla_phase3": "Kveiktu á eldstæðunum!",
+    "death": "Ljósið slokknaði í {biome}.",
+    "victory": "Sólin kemur upp.",
+}
+
+# ── F3-yfirlag (kafli 27) ──────────────────────────
+DEBUG = {
+    "fps": "FPS {fps:.0f} · {ms:.1f} ms",
+    "entities": "Verur: {n}",
+    "seed": "Seed: {seed}",
+}
+
+# ── Skipanalína (main.py) ──────────────────────────
+CLI = {
+    "headless": "enginn gluggi og ekkert hljóð; bíður ekki eftir klukkunni",
+    "smoke": "sjálfvirk keyrsla: bot í N skref, svo hætt með 0",
+    "screenshot": "vista síðasta rammann (1280 × 720) í PATH",
+}

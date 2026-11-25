@@ -1,0 +1,819 @@
+"""SÓLHVÖRF: öll föst gildi leiksins.
+
+Engin tala er harðkóðuð annars staðar í kóðanum.
+Einingar: px, px/s, ms og gráður nema annað sé
+tekið fram. Hnit eru í heims-px (640 × 360 sýn)
+nema í UI (1280 × 720). Texti er í strings.py
+og sprites í sprites.py."""
+
+# ── Almennt ────────────────────────────────────────
+TITLE = "SÓLHVÖRF"
+VERSION = "1.0"
+DEBUG = False
+SAVE_PATH = "save/save.json"
+SAVE_VERSION = 1
+RUN_HISTORY_MAX = 20
+
+# ── Skjár og lykkja ────────────────────────────────
+WINDOW = (1280, 720)
+VIEW = (640, 360)
+SCALE = 2
+FPS = 60
+FIXED_DT = 1 / 60
+MAX_STEPS_PER_FRAME = 5
+MAX_FRAME_DT = 0.25
+
+# ── Heimur og kortagerð ────────────────────────────
+TILE = 16
+WORLD = {
+    "floor_w": 80, "floor_h": 48, "rooms": 10,
+    "room_min": (11, 8), "room_max": (20, 13),
+    "leaf_min": (15, 12), "hall": (26, 16),
+    "corridor_w": 2, "door_w": 2, "max_tries": 200,
+    "fallback_seed": 20261221, "pillars": (1, 4),
+    "barrels": (3, 4),
+    "brazier_count": {
+        "start": 1, "combat": 2, "elite": 2,
+        "chest": 1, "rune": 1, "merchant": 1,
+        "boss": 4,
+    },
+    "min_start_boss_rooms": 3, "fov_tiles": 12,
+}
+SEED_MIX = (1000003, 10007, 4294967296)
+ROOM_TYPES = [
+    "start", "combat", "elite", "chest", "rune",
+    "merchant", "boss",
+]
+BIOMES = {
+    "hraun": {
+        "boss": "natttroll", "floor": "#544C63",
+        "floor2": "#4B4459", "wall": "#75698A",
+        "edge": "#3A3348", "accent": "#F08A3C",
+        "ambient": (74, 66, 98),
+        "particle_color": "#FFA046", "prelit": 1,
+        "crack_one_in": 41, "crack_light": 20,
+        "crack_damage": 1, "crack_grace_ms": 600,
+    },
+    "is": {
+        "boss": "jolakottur", "floor": "#4F7EA6",
+        "floor2": "#46739A", "wall": "#8FC3DC",
+        "edge": "#2F5878", "accent": "#7FD3E8",
+        "ambient": (58, 78, 106),
+        "particle_color": "#E6F5FF", "prelit": 1,
+        "ice_block": (5, 4), "ice_mod": 3,
+        "ice_accel": 0.1,
+    },
+    "hellir": {
+        "boss": "gryla", "floor": "#4D5A52",
+        "floor2": "#455148", "wall": "#6F7F72",
+        "edge": "#323C35", "accent": "#5FBF7A",
+        "ambient": (58, 72, 62),
+        "particle_color": "#969F96", "prelit": 0,
+    },
+}
+
+# ── Leikmaður, lampi, Blossi ───────────────────────
+PLAYER = {
+    "max_hp": 6, "hp_cap": 10, "speed": 90,
+    "radius": 5, "iframes_ms": 800,
+    "hurt_knockback_px": 14, "dash_distance": 64,
+    "dash_ms": 160, "dash_iframes_ms": 180,
+    "dash_cooldown_ms": 900, "input_buffer_ms": 120,
+    "pickup_radius": 14, "magnet_radius": 40,
+    "magnet_speed": 240, "interact_radius": 22,
+    "ice_accel": 0.1, "lava_grace_ms": 600,
+}
+LAMP = {
+    "max_oil": 100, "start_oil": 100,
+    "drain_per_s": 0.4, "radius_min": 40,
+    "radius_max": 120, "low_oil": 20,
+    "flicker_px": 2, "flicker_ms": 100,
+    "melee_gain": 1, "drop_chance": 0.2,
+    "drop_oil": 6, "barrel_oil": 30,
+    "brazier_cost": 10, "brazier_radius": 64,
+    "dark_speed_mult": 1.25, "shadow_delay_ms": 8000,
+    "color": (255, 196, 124),
+    "brazier_color": (255, 150, 90),
+}
+FLARE = {
+    "cost": 25, "radius": 80, "stun_ms": 1500,
+    "cooldown_ms": 3000, "light_ms": 400,
+    "draugur_damage": 10, "blind_ms": 4000,
+    "shadow_flee_ms": 6000, "reveal_ms": 3000,
+    "color": (255, 240, 200),
+}
+
+# ── Vopn ───────────────────────────────────────────
+WEAPONS = {
+    "atgeir": {
+        "cls": "Atgeir", "cost": 0, "requires": None,
+        "lmb": {
+            "damage": 12, "interval_ms": 420,
+            "arc": 110, "range": 30,
+            "knockback_px": 10, "oil": 1,
+        },
+        "rmb": {
+            "damage": 20, "cost": 8, "speed": 260,
+            "range": 220, "pierce": 99, "radius": 4,
+            "cooldown_ms": 900,
+        },
+    },
+    "sax": {
+        "cls": "Sax", "cost": 150, "requires": None,
+        "lmb": {
+            "damage": [8, 8, 14], "interval_ms": 240,
+            "combo_window_ms": 500, "arc": 80,
+            "range": 22, "knockback_px": 4, "oil": 1,
+        },
+        "rmb": {
+            "damage": 7, "cost": 6, "count": 3,
+            "spread": 24, "speed": 300, "range": 160,
+            "pierce": 1, "radius": 3,
+            "cooldown_ms": 600,
+        },
+        "dash_cooldown_mult": 0.8,
+    },
+    "slongva": {
+        "cls": "Slongva", "cost": 250,
+        "requires": "natttroll",
+        "lmb": {
+            "damage": 9, "interval_ms": 380,
+            "speed": 280, "range": 190, "pierce": 1,
+            "radius": 3, "oil": 0,
+        },
+        "rmb": {
+            "damage": 26, "cost": 12, "speed": 240,
+            "range": 200, "blast_radius": 28,
+            "light_ms": 1000, "radius": 4,
+            "cooldown_ms": 1200,
+        },
+        "drop_chance": 0.3,
+    },
+    "stafur": {
+        "cls": "Galdrastafur", "cost": 350,
+        "requires": "jolakottur",
+        "lmb": {
+            "damage": 7, "interval_ms": 300,
+            "arc": 60, "range": 36,
+            "knockback_px": 2, "oil": 2,
+        },
+        "rmb": {
+            "damage": 24, "cost": 10, "speed": 200,
+            "range": 240, "pierce": 3, "radius": 4,
+            "light_radius": 30, "cooldown_ms": 800,
+        },
+        "flare_discount": 5,
+    },
+}
+
+# ── Rúnir ──────────────────────────────────────────
+RARITY_WEIGHTS = {
+    "common": 60, "rare": 30, "mighty": 10,
+}
+RARITY_COLORS = {
+    "common": "#B9BED0", "rare": "#7FD3E8",
+    "mighty": "#FFD166",
+}
+RUNES = {
+    "fe": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "silver_mult", "add": 0.5,
+    },
+    "ur": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "drain_mult", "mul": 0.8,
+    },
+    "thurs": {
+        "cls": "StatRune", "rarity": "rare",
+        "stat": "max_hp", "add": 2, "heal": 2,
+    },
+    "oss": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "flare_cost", "set": 15,
+    },
+    "reid": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "speed_mult", "add": 0.12,
+    },
+    "kaun": {
+        "cls": "CritRune", "rarity": "rare",
+        "chance": 0.2,
+    },
+    "hagall": {
+        "cls": "HailRune", "rarity": "rare",
+        "damage": 12, "radius": 24,
+    },
+    "naud": {
+        "cls": "NeedRune", "rarity": "rare", "hp": 2,
+        "damage": 0.3, "speed": 0.15,
+    },
+    "iss": {
+        "cls": "FrostRune", "rarity": "common",
+        "slow": 0.3, "ms": 1500,
+    },
+    "ar": {
+        "cls": "HarvestRune", "rarity": "common",
+        "heal": 2,
+    },
+    "sol": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "light_mult", "add": 0.2,
+    },
+    "tyr": {
+        "cls": "StatRune", "rarity": "rare",
+        "stat": "melee_bonus", "add": 0.2,
+    },
+    "bjarkan": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "barrel_oil", "set": 45,
+    },
+    "madur": {
+        "cls": "ReviveRune", "rarity": "mighty",
+        "hp": 4,
+    },
+    "logur": {
+        "cls": "StatRune", "rarity": "common",
+        "stat": "dash_cd_mult", "mul": 0.7,
+    },
+    "yr": {
+        "cls": "StatRune", "rarity": "rare",
+        "stat": "special_cost_mult", "mul": 0.7,
+        "proj_speed": 0.25,
+    },
+    "aegishjalmur": {
+        "cls": "TerrorRune", "rarity": "mighty",
+        "flee_ms": 3000, "cooldown_ms": 2000,
+    },
+    "vegvisir": {
+        "cls": "WayfinderRune", "rarity": "mighty",
+    },
+}
+RUNE_OFFERS = {
+    "boss": 3, "rune_stone": 2, "merchant": 1,
+}
+RUNE_GLYPHS = {
+    "fe": [(1, 0, 1, 6), (1, 2, 4, 0), (1, 4, 4, 2)],
+    "ur": [(1, 6, 1, 0), (1, 0, 4, 3), (4, 3, 4, 6)],
+    "thurs": [
+        (1, 0, 1, 6), (1, 2, 4, 3.5), (4, 3.5, 1, 5),
+    ],
+    "oss": [
+        (2, 0, 2, 6), (0, 3, 4, 1), (0, 5, 4, 3),
+    ],
+    "reid": [
+        (1, 0, 1, 6), (1, 0, 4, 1.5), (4, 1.5, 1, 3),
+        (1, 3, 4, 6),
+    ],
+    "kaun": [(1, 0, 1, 6), (1, 3, 4, 0)],
+    "hagall": [
+        (2, 0, 2, 6), (0, 1.5, 4, 4.5),
+        (4, 1.5, 0, 4.5),
+    ],
+    "naud": [(2, 0, 2, 6), (0.5, 2, 3.5, 4)],
+    "iss": [(2, 0, 2, 6)],
+    "ar": [(2, 0, 2, 6), (0.5, 4, 3.5, 2)],
+    "sol": [
+        (3, 0, 1, 2.5), (1, 2.5, 3, 3.5),
+        (3, 3.5, 1, 6),
+    ],
+    "tyr": [
+        (2, 0, 2, 6), (2, 0, 0, 2.5), (2, 0, 4, 2.5),
+    ],
+    "bjarkan": [
+        (1, 0, 1, 6), (1, 0, 4, 1.5), (4, 1.5, 1, 3),
+        (1, 3, 4, 4.5), (4, 4.5, 1, 6),
+    ],
+    "madur": [
+        (2, 0, 2, 6), (2, 3, 0, 0), (2, 3, 4, 0),
+    ],
+    "logur": [(1, 0, 1, 6), (1, 0, 4, 2.5)],
+    "yr": [(2, 0, 2, 6), (2, 3, 0, 6), (2, 3, 4, 6)],
+    "aegishjalmur": [
+        (2, 0, 2, 6), (0, 3, 4, 3), (0.5, 1, 3.5, 5),
+        (3.5, 1, 0.5, 5), (1.3, 0.4, 2.7, 0.4),
+        (1.3, 5.6, 2.7, 5.6), (0.2, 2.3, 0.2, 3.7),
+        (3.8, 2.3, 3.8, 3.7),
+    ],
+    "vegvisir": [
+        (2, 0, 2, 6), (0, 3, 4, 3), (0.5, 1, 3.5, 5),
+        (3.5, 1, 0.5, 5), (1.3, 0.4, 2.7, 0.4),
+        (0.2, 2.3, 0.2, 3.7), (2, 6, 1.3, 5.3),
+        (2, 6, 2.7, 5.3), (4, 3, 3.4, 2.4),
+        (4, 3, 3.4, 3.6),
+    ],
+}
+
+# ── Meta progression og verð ───────────────────────
+GARMENTS = {
+    "vettlingar": {
+        "costs": [40, 90, 160],
+        "stat": "damage_bonus", "add": 0.04,
+    },
+    "hufa": {
+        "costs": [40, 90, 160], "stat": "drain_mult",
+        "add": -0.05,
+    },
+    "skor": {
+        "costs": [40, 90, 160],
+        "stat": "dash_cd_mult", "add": -0.05,
+    },
+    "sokkar": {
+        "costs": [30, 70, 130], "stat": "speed_mult",
+        "add": 0.03,
+    },
+    "trefill": {
+        "costs": [30, 70, 130],
+        "stat": "silver_mult", "add": 0.1,
+    },
+    "peysa": {
+        "costs": [120, 260], "stat": "max_hp",
+        "add": 1,
+    },
+}
+MERCHANT = {
+    "flask": {"cost": 20, "oil": 40},
+    "heart": {"cost": 30, "hp": 2},
+    "rune": {"cost": 60},
+}
+CHEST = {"silver": (20, 30), "oil": 20}
+SILVER = {
+    "elite": 15, "boss": [40, 60, 80],
+    "kept_on_death": 1.0, "kept_on_victory": 1.0,
+    "victory_bonus": 50,
+}
+HUB = {
+    "size_tiles": (20, 12), "player_spawn": (10, 9),
+    "amma": (4, 4), "weapon_chest": (15, 4),
+    "door": (10, 1), "hearth": (10, 6),
+    "interact_radius": 22,
+}
+
+# ── Óvinir ─────────────────────────────────────────
+ENEMIES = {
+    "draugur": {
+        "cls": "Draugur", "biome": 1, "hp": 24,
+        "speed": 48, "damage": 1, "radius": 6,
+        "threat": 1, "silver": (1, 2), "size": 16,
+        "windup_ms": 350, "hit_range": 18,
+        "recover_ms": 500, "dark_damage_mult": 0.5,
+    },
+    "tilberi": {
+        "cls": "Tilberi", "biome": 1, "hp": 12,
+        "speed": 110, "damage": 0, "radius": 5,
+        "threat": 1, "silver": (2, 3), "size": 16,
+        "steal_oil": 15, "flee_ms": 6000,
+        "refund_oil": 20, "flee_speed": 125,
+    },
+    "utilegumadur": {
+        "cls": "Utilegumadur", "biome": 1, "hp": 30,
+        "speed": 55, "damage": 1, "radius": 6,
+        "threat": 2, "silver": (2, 3), "size": 16,
+        "range_min": 90, "range_max": 140,
+        "windup_ms": 600, "lock_ms": 450,
+        "proj_speed": 200, "proj_range": 260,
+        "cooldown_ms": 1800, "flee_dist": 50,
+    },
+    "nykur": {
+        "cls": "Nykur", "biome": 2, "hp": 60,
+        "speed": 45, "damage": 2, "radius": 9,
+        "threat": 3, "silver": (4, 6), "size": 24,
+        "windup_ms": 600, "charge_speed": 280,
+        "stun_ms": 1200, "stun_damage_mult": 2.0,
+        "trigger_dist": 150,
+    },
+    "skoffin": {
+        "cls": "Skoffin", "biome": 2, "hp": 30,
+        "speed": 0, "damage": 1, "radius": 6,
+        "threat": 2, "silver": (2, 4), "size": 16,
+        "windup_ms": 900, "lock_ms": 600,
+        "beam_range": 220, "beam_width": 6,
+        "cooldown_ms": 2200, "sight": 240,
+    },
+    "skotta": {
+        "cls": "Skotta", "biome": 2, "hp": 36,
+        "speed": 60, "damage": 0, "radius": 6,
+        "threat": 3, "silver": (3, 5), "size": 16,
+        "range_min": 100, "range_max": 160,
+        "windup_ms": 700, "cloud_radius": 36,
+        "cloud_ms": 4000, "cloud_drain": 6,
+        "cloud_slow": 0.2, "cooldown_ms": 3500,
+        "blink_trigger": 60, "blink_dist": 140,
+        "blink_cd_ms": 4000,
+    },
+    "stufur": {
+        "cls": "Stufur", "biome": 3, "hp": 10,
+        "speed": 120, "damage": 1, "radius": 4,
+        "threat": 2, "silver": (1, 1), "size": 16,
+        "group": 3, "windup_ms": 250,
+        "hit_range": 12, "recover_ms": 400,
+        "zigzag_px": 20, "zigzag_ms": 500,
+    },
+    "hurdaskellir": {
+        "cls": "Hurdaskellir", "biome": 3, "hp": 110,
+        "speed": 38, "damage": 2, "radius": 9,
+        "threat": 4, "silver": (6, 8), "size": 24,
+        "windup_ms": 800, "wave_radius": 56,
+        "wave_ms": 300, "snuff_radius": 80,
+        "recover_ms": 1000, "trigger_dist": 44,
+    },
+    "ketkrokur": {
+        "cls": "Ketkrokur", "biome": 3, "hp": 50,
+        "speed": 50, "damage": 1, "radius": 6,
+        "threat": 3, "silver": (3, 5), "size": 16,
+        "windup_ms": 700, "hook_range": 150,
+        "hook_speed": 320, "pull_speed": 260,
+        "root_ms": 400, "swing_windup_ms": 300,
+        "cooldown_ms": 3000,
+    },
+    "skuggabaldur": {
+        "cls": "Skuggabaldur", "hp": None,
+        "speed": 70, "damage": 2, "radius": 6,
+        "size": 16, "spawn_dist": 160,
+        "hit_cooldown_ms": 1500,
+    },
+    "kertasnikir": {
+        "cls": "Kertasnikir", "hp": 20, "speed": 115,
+        "damage": 0, "radius": 5, "size": 16,
+        "snuff_ms": 2000, "steal_oil": 15,
+        "death_oil": 10,
+    },
+}
+ELITE = {
+    "hp_mult": 2.2, "size_mult": 1.25,
+    "damage_add": 0, "silver": 15,
+    "heart_drop": True, "outline": "#FFD166",
+    "names": {
+        1: ("draugur", "Móri"),
+        2: ("nykur", "Vatnanykur"),
+        3: ("hurdaskellir", "Leppalúði"),
+    },
+}
+BIOME_HP_STEP = 1.4
+WAVES = {
+    "budgets": {
+        1: [6, 7, 8, 9], 2: [10, 11, 12, 13],
+        3: [14, 15, 16, 17],
+    },
+    "elite_budget": {1: 4, 2: 6, 3: 8},
+    "pools": {
+        1: {
+            "draugur": 5, "tilberi": 2,
+            "utilegumadur": 3,
+        },
+        2: {
+            "nykur": 3, "skoffin": 3, "skotta": 2,
+            "draugur": 2, "tilberi": 1,
+        },
+        3: {
+            "stufur": 3, "hurdaskellir": 2,
+            "ketkrokur": 3, "skoffin": 1,
+            "skotta": 1, "utilegumadur": 1,
+        },
+    },
+    "caps": {
+        "tilberi": 2, "utilegumadur": 3, "nykur": 2,
+        "skoffin": 2, "skotta": 2, "stufur": 6,
+        "hurdaskellir": 2, "ketkrokur": 2,
+    },
+    "split_at": 10, "split": (0.6, 0.4),
+    "max_alive": 14, "telegraph_ms": 800,
+    "min_spawn_dist": 96, "next_wave_alive": 2,
+    "next_wave_timeout_ms": 12000,
+    "reward_chance": 0.3,
+}
+
+# ── Bossar ─────────────────────────────────────────
+BOSSES = {
+    "natttroll": {
+        "cls": "Natttroll", "biome": 1, "hp": 900,
+        "radius": 18, "speed": 40,
+        "thresholds": (0.6, 0.25), "intro_ms": 3200,
+        "transition_ms": 1500, "death_ms": 2500,
+        "idle_ms": [800, 800, 400],
+        "speed_mult": [1.0, 1.0, 1.25],
+        "patterns": {
+            "slam": {
+                "tele": 700, "active": 150,
+                "recover": 900, "damage": 2,
+                "radius": 40, "double_gap_ms": 400,
+            },
+            "boulders": {
+                "tele": 800, "active": 400,
+                "recover": 700, "damage": 1,
+                "count": [3, 3, 6], "radius": 20,
+                "spread": (60, 120),
+            },
+            "charge": {
+                "tele": 600, "active": 1200,
+                "recover": 1500, "damage": 2,
+                "speed": 240, "width": 36,
+                "daybreak_mult": 2.0,
+                "daybreak_extra_ms": 1000,
+            },
+            "roar": {
+                "tele": 500, "active": 300,
+                "recover": 600, "damage": 0,
+                "push_px": 40,
+            },
+        },
+        "weights": [
+            {"slam": 4, "boulders": 3, "charge": 3},
+            {
+                "slam": 4, "boulders": 3,
+                "charge": 3, "roar": 1,
+            },
+            {
+                "slam": 4, "boulders": 4,
+                "charge": 4, "roar": 1,
+            },
+        ],
+    },
+    "jolakottur": {
+        "cls": "Jolakottur", "biome": 2, "hp": 1250,
+        "radius": 14, "speed": 120,
+        "thresholds": (0.6, 0.25), "intro_ms": 3600,
+        "transition_ms": 1500, "death_ms": 2500,
+        "idle_ms": [900, 700, 500],
+        "speed_mult": [1.0, 1.1, 1.2],
+        "patterns": {
+            "pounce": {
+                "tele": 500, "active": 350,
+                "recover": 1000, "damage": 2,
+                "dist": 160, "chain": [1, 3, 4],
+                "chain_gap_ms": 400,
+                "chain_recover_ms": 1600,
+                "lit_recover_extra_ms": 400,
+            },
+            "claw": {
+                "tele": 400, "active": 200,
+                "recover": 700, "damage": 1,
+                "range": 44, "arcs": 3, "arc": 60,
+            },
+            "hiss": {
+                "tele": 700, "active": 1200,
+                "recover": 800, "damage": 1,
+                "arc": 50, "range": 120, "slow": 0.4,
+                "slow_ms": 2000, "drain_mult": 2.0,
+            },
+            "snuff": {
+                "tele": 600, "active": 300,
+                "recover": 900, "damage": 0,
+                "cooldown_ms": 12000,
+            },
+        },
+        "weights": [
+            {"pounce": 5, "claw": 3},
+            {"pounce": 5, "claw": 3, "hiss": 2},
+            {
+                "pounce": 5, "claw": 3, "hiss": 2,
+                "snuff": 2,
+            },
+        ],
+    },
+    "gryla": {
+        "cls": "Gryla", "biome": 3, "hp": 1750,
+        "radius": 18, "speed": 45,
+        "thresholds": (0.66, 0.33), "intro_ms": 4500,
+        "transition_ms": 2000, "death_ms": 3500,
+        "idle_ms": [900, 700, 600],
+        "speed_mult": [1.0, 1.0, 1.1],
+        "patterns": {
+            "sack": {
+                "tele": 600, "active": 200,
+                "recover": 800, "damage": 2,
+                "arc": 140, "range": 52,
+            },
+            "ladles": {
+                "tele": 500, "active": 300,
+                "recover": 600, "damage": 1,
+                "count": [3, 5, 5],
+                "spread": [40, 80, 80], "speed": 140,
+                "range": 320,
+            },
+            "stomp": {
+                "tele": 700, "active": 1300,
+                "recover": 700, "damage": 1,
+                "speed": 90, "max_radius": 120,
+                "thickness": 6,
+            },
+            "summon": {
+                "tele": 800, "active": 200,
+                "recover": 500, "damage": 0,
+                "count": 2, "max_alive": 4,
+                "cooldown_ms": 10000,
+            },
+            "darkness": {
+                "tele": 1000, "active": 0,
+                "recover": 0, "damage": 0,
+                "light_mult": 0.5,
+                "snuff_every_ms": 14000,
+                "stun_ms": 6000,
+                "stun_damage_mult": 2.0,
+            },
+        },
+        "weights": [
+            {"sack": 4, "ladles": 3},
+            {
+                "sack": 4, "ladles": 3, "stomp": 2,
+                "summon": 2,
+            },
+            {
+                "sack": 4, "ladles": 3, "stomp": 3,
+                "summon": 2,
+            },
+        ],
+    },
+}
+HALL_BARREL_S = {
+    "natttroll": 30, "jolakottur": 30, "gryla": 20,
+}
+
+# ── Game feel ──────────────────────────────────────
+SHAKE = {
+    "max_offset_px": 6, "decay_per_s": 1.8,
+    "freq_hz": 28,
+}
+FEEL = {
+    "Melee-högg lendir": {
+        "hit_stop_ms": 40, "trauma": 0.12,
+        "particles": "hit", "sound": "hit",
+    },
+    "Crit": {
+        "hit_stop_ms": 70, "trauma": 0.2,
+        "particles": "crit", "sound": "crit",
+    },
+    "Óvinur deyr": {
+        "hit_stop_ms": 0, "trauma": 0.15,
+        "particles": "death", "sound": "enemy_die",
+    },
+    "Elite deyr": {
+        "hit_stop_ms": 100, "trauma": 0.35,
+        "particles": "death_big",
+        "sound": "explosion",
+    },
+    "Leikmaður meiðist": {
+        "hit_stop_ms": 90, "trauma": 0.45,
+        "particles": "hurt", "sound": "player_hurt",
+    },
+    "Dash": {
+        "hit_stop_ms": 0, "trauma": 0.0,
+        "particles": "dash", "sound": "dash",
+    },
+    "Blossi": {
+        "hit_stop_ms": 60, "trauma": 0.3,
+        "particles": "flare", "sound": "flare",
+    },
+    "Eldstæði kviknar": {
+        "hit_stop_ms": 0, "trauma": 0.05,
+        "particles": "ignite", "sound": "ignite",
+    },
+    "Nátttröll dagar uppi": {
+        "hit_stop_ms": 120, "trauma": 0.5,
+        "particles": "petrify", "sound": "petrify",
+    },
+    "Boss skiptir um phase": {
+        "hit_stop_ms": 250, "trauma": 0.6,
+        "particles": "death_big",
+        "sound": "boss_phase",
+    },
+    "Boss deyr": {
+        "hit_stop_ms": 600, "trauma": 0.8,
+        "particles": "boss_death",
+        "sound": "boss_die",
+    },
+}
+SLOWMO = {
+    "boss_kill_scale": 0.3, "boss_kill_ms": 1200,
+    "revive_scale": 0.5, "revive_ms": 600,
+}
+DMG_NUM = {
+    "size": 14, "crit_size": 20, "rise_px": 20,
+    "life_ms": 600, "pool": 40,
+}
+PARTICLES = {
+    "hit": {
+        "count": 6, "speed": (60, 130),
+        "life_ms": (160, 300), "size": 2,
+    },
+    "crit": {
+        "count": 12, "speed": (90, 180),
+        "life_ms": (220, 420), "size": 2,
+    },
+    "death": {
+        "count": 16, "speed": (40, 150),
+        "life_ms": (300, 600), "size": 2,
+    },
+    "death_big": {
+        "count": 36, "speed": (50, 190),
+        "life_ms": (400, 800), "size": 3,
+    },
+    "dash": {
+        "count": 8, "speed": (20, 60),
+        "life_ms": (200, 350), "size": 2,
+    },
+    "flare": {
+        "count": 40, "speed": (120, 260),
+        "life_ms": (250, 500), "size": 2,
+    },
+    "ember": {
+        "count": "10/s", "speed": (5, 20),
+        "life_ms": (400, 900), "size": 1,
+    },
+    "brazier": {
+        "count": "8/s", "speed": (5, 15),
+        "life_ms": (500, 900), "size": 1,
+    },
+    "hurt": {
+        "count": 14, "speed": (70, 160),
+        "life_ms": (300, 500), "size": 2,
+    },
+    "ignite": {
+        "count": 20, "speed": (30, 110),
+        "life_ms": (300, 600), "size": 2,
+    },
+    "petrify": {
+        "count": 30, "speed": (20, 80),
+        "life_ms": (500, 900), "size": 2,
+    },
+    "pickup": {
+        "count": 6, "speed": (30, 80),
+        "life_ms": (200, 350), "size": 1,
+    },
+    "boss_death": {
+        "count": 150, "speed": (30, 260),
+        "life_ms": (600, 1600), "size": 3,
+    },
+    "ambient": {
+        "count": "12/s", "speed": (8, 20),
+        "life_ms": (2000, 4000), "size": 1,
+    },
+}
+POOLS = {
+    "projectiles": 256, "particles": 2000,
+    "damage_numbers": 40, "pickups": 64,
+}
+TIMING = {
+    "hit_flash_ms": 60, "death_fade_ms": 200,
+    "room_banner_ms": 1200, "door_lock_ms": 150,
+    "low_oil_blink_hz": 3, "pickup_life_ms": 10000,
+    "stair_fade_ms": 800, "hint_ms": 4000,
+    "game_over_fade_ms": 1500,
+    "telegraph_blink_hz": 8,
+}
+
+# ── Viðmót ─────────────────────────────────────────
+FONT_SIZES = [16, 18, 22, 24, 28, 36, 44, 72, 120]
+UI = {
+    "margin": 32, "button": (320, 52),
+    "focus": "#FFD166", "panel": "#12141D",
+    "panel_hi": "#1B1E2B", "line": "#2A2E3F",
+    "text": "#F4EFE2", "text_dim": "#8B90A3",
+    "danger": "#FF3B4E", "ok": "#5FBF7A",
+    "toast_ms": 3000, "card_stagger_ms": 80,
+    "fade_ms": 250,
+}
+COLORS = {
+    "bg": "#0B0C12", "panel": "#12141D",
+    "panel_hi": "#1B1E2B", "line": "#2A2E3F",
+    "text": "#F4EFE2", "text_dim": "#8B90A3",
+    "focus": "#FFD166", "lamp": "#FFC47C",
+    "fire": "#F08A3C", "danger": "#FF3B4E",
+    "heart": "#D8413A", "silver": "#B9BED0",
+    "ok": "#5FBF7A", "ice": "#7FD3E8",
+}
+
+# ── Hljóð ──────────────────────────────────────────
+AUDIO = {
+    "sample_rate": 22050, "bits": -16, "channels": 1,
+    "buffer": 512, "mixer_channels": 16,
+    "max_same_sound": 3, "retrigger_ms": 40,
+    "clip": 29490,
+}
+MUSIC_LOOP_S = 8
+
+# ── Takkar ─────────────────────────────────────────
+KEYS = {
+    "move_up": ["w"], "move_down": ["s"],
+    "move_left": ["a"], "move_right": ["d"],
+    "dash": ["space"], "flare": ["q"],
+    "interact": ["e"], "map": ["tab"],
+    "pause": ["escape"], "fullscreen": ["f11"],
+    "mute": ["m"], "confirm": ["return", "space"],
+    "pick_1": ["1"], "pick_2": ["2"],
+    "pick_3": ["3"],
+}
+
+# ── Sprite-paletta ─────────────────────────────────
+PALETTE = {
+    "k": "#0B0C12", "K": "#1B1E2B", "x": "#2A2E3F",
+    "G": "#555A6E", "g": "#8B90A3", "s": "#B9BED0",
+    "w": "#F4EFE2", "W": "#FFFFFF", "N": "#4A2F1D",
+    "n": "#7A4E2D", "T": "#9A7848", "t": "#C9A26B",
+    "H": "#C98F64", "h": "#E8B48A", "R": "#8E1F2B",
+    "r": "#D8413A", "o": "#F08A3C", "y": "#FFD166",
+    "Y": "#FFF1B8", "B": "#24385F", "b": "#3E6FB5",
+    "C": "#3D9AB8", "c": "#7FD3E8", "E": "#2E7D55",
+    "e": "#5FBF7A", "U": "#56705A", "u": "#7F9A7A",
+    "P": "#4A2F78", "p": "#8A5CC2", "m": "#D86FA8",
+}
+OUTLINE = "#0B0C12"

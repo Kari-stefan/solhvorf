@@ -1,0 +1,182 @@
+"""AssetFactory: býr til sprites og gólfmynd í kóða (kafli 15).
+
+Sprites eru búin til úr gridunum í sprites.py: grunnmynd með 1 px útlínu,
+spegilmynd, hvít útgáfa (hit flash), augnalag (emissive) og Elite-útgáfa.
+Allt er geymt í cache eftir (name, flip, white, eyes, elite).
+"""
+
+import pygame
+
+from ..config import ELITE, OUTLINE, PALETTE, TILE
+from ..sprites import SPRITES
+from ..world.floor import T_WALL
+
+# ── Fastar úr kafla 15 („Tiles, ljós og lög“) sem eru ekki í config.py ──
+WALL_VISIBLE_TILES = 2      # veggir innan 2 tiles (Chebyshev) frá gólfi eru teiknaðir
+FLOOR2_ONE_IN = 7           # sjöunda hvert gólf-tile fær gólflit 2
+FLOOR_SPOT_SIZE = (2, 1)    # einn 2 × 1 px blettur á hverju gólf-tile
+WALL_LIP_PX = 7             # neðri 7 px veggjar með gólf fyrir neðan: brúnarlitur
+WALL_LIP_STRIPE_PX = 4      # 1 px lóðrétt strik á 4 px fresti (stuðlaberg)
+WALL_MARK_POS = (4, 2)      # stutt lóðrétt strik ofarlega til vinstri
+WALL_MARK_SIZE = (1, 4)     # 1 × 4 px
+
+# Deterministic heiltöluhash af tile-hnitum (fmix32 úr MurmurHash3).
+_HASH_X = 0x9E3779B1
+_HASH_Y = 0x85EBCA77
+_FMIX_1 = 0x85EBCA6B
+_FMIX_2 = 0xC2B2AE35
+_MASK32 = 0xFFFFFFFF
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+
+def tile_hash(tx, ty):
+    """Deterministic 32 bita hash af (tx, ty); óháð hash() og random."""
+    h = ((tx * _HASH_X) ^ (ty * _HASH_Y)) & _MASK32
+    h ^= h >> 16
+    h = (h * _FMIX_1) & _MASK32
+    h ^= h >> 13
+    h = (h * _FMIX_2) & _MASK32
+    h ^= h >> 16
+    return h
+
+
+def _rgb(hex_color):
+    c = pygame.Color(hex_color)
+    return (c.r, c.g, c.b)
+
+
+class AssetFactory:
+    def __init__(self):
+        self._sprites = {}
+        self._fonts = {}
+
+    # ── Sprites ───────────────────────────────────
+    def sprite_size(self, name):
+        return len(SPRITES[name]["grid"])
+
+    def _colored(self, name, white=False, eyes=False):
+        """Litað n × n grid án útlínu."""
+        data = SPRITES[name]
+        grid = data["grid"]
+        eye = _rgb(data["eye"])
+        n = len(grid)
+        surf = pygame.Surface((len(grid[0]), n), pygame.SRCALPHA)
+        surf.fill((0, 0, 0, 0))
+        for y, row in enumerate(grid):
+            for x, ch in enumerate(row):
+                if ch == ".":
+                    continue
+                if eyes:
+                    if ch == "*":
+                        surf.set_at((x, y), eye)
+                    continue
+                if white:
+                    color = WHITE
+                elif ch == "*":
+                    color = eye
+                else:
+                    color = _rgb(PALETTE[ch])
+                surf.set_at((x, y), color)
+        return surf
+
+    @staticmethod
+    def _outlined(src, outline):
+        """Ný Surface (w + 2) × (h + 2) með src í (1, 1) og 1 px útlínu."""
+        w, h = src.get_size()
+        out = pygame.Surface((w + 2, h + 2), pygame.SRCALPHA)
+        out.fill((0, 0, 0, 0))
+        out.blit(src, (1, 1))
+        if outline is None:
+            return out
+        color = _rgb(outline)
+        opaque = [[src.get_at((x, y)).a > 0 for x in range(w)] for y in range(h)]
+
+        def solid(x, y):
+            return 0 <= x < w and 0 <= y < h and opaque[y][x]
+
+        for oy in range(h + 2):
+            for ox in range(w + 2):
+                x, y = ox - 1, oy - 1
+                if solid(x, y):
+                    continue
+                if solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1):
+                    out.set_at((ox, oy), color)
+        return out
+
+    def sprite(self, name, flip=False, white=False, eyes=False, elite=False):
+        key = (name, bool(flip), bool(white), bool(eyes), bool(elite))
+        cached = self._sprites.get(key)
+        if cached is not None:
+            return cached
+        img = self._colored(name, white=white, eyes=eyes)
+        if elite:
+            w, h = img.get_size()
+            size = (round(w * ELITE["size_mult"]), round(h * ELITE["size_mult"]))
+            img = pygame.transform.scale(img, size)
+            outline = ELITE["outline"]
+        else:
+            outline = OUTLINE
+        img = self._outlined(img, None if eyes else outline)
+        if flip:
+            img = pygame.transform.flip(img, True, False)
+        self._sprites[key] = img
+        return img
+
+    # ── Letur ─────────────────────────────────────
+    def font(self, size):
+        f = self._fonts.get(size)
+        if f is None:
+            f = pygame.font.Font(None, size)
+            self._fonts[size] = f
+        return f
+
+    # ── Gólfmynd ──────────────────────────────────
+    def floor_surface(self, floor, biome):
+        floor_c = _rgb(biome["floor"])
+        floor2_c = _rgb(biome["floor2"])
+        wall_c = _rgb(biome["wall"])
+        edge_c = _rgb(biome["edge"])
+        surf = pygame.Surface((floor.w * TILE, floor.h * TILE))
+        surf.fill(BLACK)
+
+        def is_floor(tx, ty):
+            return floor.in_bounds(tx, ty) and floor.tiles[ty][tx] != T_WALL
+
+        r = WALL_VISIBLE_TILES
+        for ty in range(floor.h):
+            for tx in range(floor.w):
+                px, py = tx * TILE, ty * TILE
+                if is_floor(tx, ty):
+                    h = tile_hash(tx, ty)
+                    if h % FLOOR2_ONE_IN == 0:
+                        base, spot = floor2_c, floor_c
+                    else:
+                        base, spot = floor_c, floor2_c
+                    surf.fill(base, (px, py, TILE, TILE))
+                    sw, sh = FLOOR_SPOT_SIZE
+                    sx = (h >> 8) % (TILE - sw + 1)
+                    sy = (h >> 16) % (TILE - sh + 1)
+                    surf.fill(spot, (px + sx, py + sy, sw, sh))
+                    continue
+                near = any(
+                    is_floor(tx + dx, ty + dy)
+                    for dy in range(-r, r + 1)
+                    for dx in range(-r, r + 1)
+                )
+                if not near:
+                    continue
+                surf.fill(wall_c, (px, py, TILE, TILE))
+                mx, my = WALL_MARK_POS
+                mw, mh = WALL_MARK_SIZE
+                surf.fill(edge_c, (px + mx, py + my, mw, mh))
+                if is_floor(tx, ty + 1):
+                    lip_y = py + TILE - WALL_LIP_PX
+                    surf.fill(edge_c, (px, lip_y, TILE, WALL_LIP_PX))
+                    for x in range(0, TILE, WALL_LIP_STRIPE_PX):
+                        surf.fill(wall_c, (px + x, lip_y, 1, WALL_LIP_PX))
+                else:
+                    surf.fill(edge_c, (px, py + TILE - 1, TILE, 1))
+        floor.surface = surf
+        return surf
