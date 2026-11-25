@@ -560,6 +560,39 @@ def test_stairs_next_floor_through_biomes_then_menu(run_game):
     assert isinstance(run_game.stack.top, MainMenuState)
 
 
+def test_stairs_keeps_same_sunna_hp_oil_runes_weapon(run_game):
+    run = run_game.stack.top
+    run.take_rune("thurs")
+    run.take_rune("sol")
+    player = run.player
+    weapon = player.weapon
+    lantern = player.lantern
+    player.hp = 3
+    lantern.oil = 40.0
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.biome_index == 2
+    assert run.player is player and player.weapon is weapon and player.lantern is lantern
+    assert weapon.world is run and player.floor is run.floor
+    assert player.hp == 3 and player.max_hp == 8
+    assert lantern.oil == pytest.approx(40.0, abs=0.05)
+    assert lantern.light_mult == pytest.approx(1.2)
+    assert run.floor.room_at(player.pos) is run.floor.start_room
+    assert run.floor.tile_at(player.pos) == run.floor.start_room.center_tile()
+    assert run.hud.hp == 3 and run.hud.max_hp == 8
+    assert run.hud.oil == pytest.approx(40.0, abs=0.05)
+
+
+def test_empty_lamp_restarts_shadow_countdown_on_new_floor(run_game):
+    run = run_game.stack.top
+    run.player.lantern.spend(run.player.lantern.oil, "debug")
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.biome_index == 2
+    assert run.shadow is None and run._shadow_ms is not None
+    assert run._shadow_ms < 100
+
+
 def test_new_floor_seen_is_reset(run_game):
     run = run_game.stack.top
     # Gengið um 1. hæð svo seen stækki.
@@ -2269,3 +2302,429 @@ def test_debug_f8_spawns_150_and_f5_skips_room(run_game, monkeypatch):
 def test_smoke_1500_steps_returns_zero():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=1500) == 0
+
+
+# ── M5-2: sérherbergi, rúnaval, Huldukonan, rúnir í HUD og pásu ─────
+from solhvorf.config import MERCHANT, RARITY_COLORS, RUNES  # noqa: E402
+
+
+def _props_of(run, cls_name):
+    return [p for p in run.props if type(p).__name__ == cls_name]
+
+
+def _go_to(run, prop):
+    player = run.player
+    player.pos = pygame.math.Vector2(prop.pos.x, prop.pos.y + 6)
+    player.prev_pos = pygame.math.Vector2(player.pos)
+
+
+def _stone(run):
+    return _props_of(run, "RuneStone")[0]
+
+
+def _open_stone(game):
+    run = game.stack.top
+    stone = _stone(run)
+    _go_to(run, stone)
+    tap(game, "e")
+    return run, stone
+
+
+def test_floor_has_chest_rune_stone_and_merchant_in_room_centers(run_game):
+    from solhvorf.entities.props import Chest, Npc, RuneStone
+    run = run_game.stack.top
+    floor = run.floor
+    for cls, room_type in ((Chest, "chest"), (RuneStone, "rune"), (Npc, "merchant")):
+        found = [p for p in run.props if isinstance(p, cls)]
+        assert len(found) == 1, room_type
+        room = next(r for r in floor.rooms if r.type == room_type)
+        assert tuple(found[0].pos) == room.center_px()
+        assert found[0] in run.entities
+    npc = _props_of(run, "Npc")[0]
+    assert npc.kind == "merchant" and npc.sprite == "huldukona"
+    assert npc.prompt_key == "merchant"
+    stone = _stone(run)
+    assert stone.sprite == "runasteinn" and stone.prompt_key == "rune_stone"
+    run._collect_lights()
+    lights = [lt for lt in run.lightmap.lights if lt.kind == "rune"]
+    assert len(lights) == 1
+    lt = lights[0]
+    assert (lt.x, lt.y) == tuple(stone.pos) and lt.radius == 24
+    assert lt.color == (40, 150, 100)
+    assert not run.lightmap.is_lit(stone.pos)       # "rune" telur ekki í is_lit
+
+
+def test_rune_stone_prompt_and_emissive(run_game):
+    run = run_game.stack.top
+    stone = _stone(run)
+    _go_to(run, stone)
+    run_game.step_frame(FIXED_DT, [])
+    assert run.player.target_prop is stone
+    assert run._prompt_text() == "[E] Lesa rúnir"
+    surf = pygame.Surface((64, 64))
+    surf.fill((0, 0, 0))
+    stone.draw_emissive(surf, (stone.pos.x - 32, stone.pos.y - 32), 1.0)
+    assert _rgb("#5FBF7A") in {tuple(surf.get_at((x, y)))[:3]
+                               for x in range(64) for y in range(64)}
+
+
+def test_e_at_rune_stone_opens_choice_and_pick_1_takes_first(run_game):
+    from solhvorf.states.rune_choice import RuneChoiceState
+    run, stone = _open_stone(run_game)
+    top = run_game.stack.top
+    assert isinstance(top, RuneChoiceState) and top.is_overlay
+    assert len(top.offer) == 2 and len(top.card_rects()) == 2
+    assert [r.x for r in top.card_rects()] == [330, 650]
+    t = run.ctx.time_s
+    for _ in range(10):
+        run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.time_s == t                 # RunState frosið
+    offer = list(top.offer)
+    tap(run_game, "1")
+    assert run_game.stack.top is run
+    assert run.ctx.runes == [offer[0]]
+    assert stone.used and stone.prompt_key is None
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.time_s > t
+    tap(run_game, "e")                         # notaður steinn opnar ekkert
+    assert run_game.stack.top is run
+
+
+def test_esc_closes_choice_without_pick_and_same_offer_again(run_game):
+    run, stone = _open_stone(run_game)
+    offer = list(run_game.stack.top.offer)
+    assert run_game.stack.top.hint_text() == "[1] [2] velja · [Esc] sleppa"
+    tap(run_game, "escape")
+    assert run_game.stack.top is run
+    assert run.ctx.runes == [] and not stone.used
+    assert stone.prompt_key == "rune_stone"
+    tap(run_game, "e")
+    assert run_game.stack.top is not run
+    assert run_game.stack.top.offer == offer
+
+
+def test_choice_closing_clears_buffer(run_game):
+    run, stone = _open_stone(run_game)
+    tap(run_game, "space")                     # confirm (og dash) velur fyrra spjaldið
+    assert run_game.stack.top is run and len(run.ctx.runes) == 1
+    assert not run_game.input.buffered("dash")
+    assert not run_game.input.buffered("interact")
+
+
+def test_f9_debug_opens_three_cards_and_d_enter_picks_second(run_game, monkeypatch):
+    from solhvorf import config
+    from solhvorf.states.rune_choice import RuneChoiceState
+    run = run_game.stack.top
+    monkeypatch.setattr(config, "DEBUG", False)
+    tap(run_game, "f9")
+    assert run_game.stack.top is run
+    monkeypatch.setattr(config, "DEBUG", True)
+    tap(run_game, "f9")
+    top = run_game.stack.top
+    assert isinstance(top, RuneChoiceState) and len(top.offer) == 3
+    assert [r.x for r in top.card_rects()] == [170, 490, 810]
+    assert top.hint_text() == "[1] [2] [3] velja · [Esc] sleppa"
+    offer = list(top.offer)
+    tap(run_game, "d")
+    tap(run_game, "return")
+    assert run_game.stack.top is run and run.ctx.runes == [offer[1]]
+
+
+def test_choice_without_skip_ignores_esc(run_game):
+    run = run_game.stack.top
+    done = []
+    offer = run.open_rune_choice(2, can_skip=False, on_done=done.append)
+    top = run_game.stack.top
+    assert top.offer == offer and top.hint_text() == "[1] [2] velja"
+    tap(run_game, "escape")
+    assert run_game.stack.top is top
+    tap(run_game, "2")
+    assert run_game.stack.top is run and run.ctx.runes == [offer[1]] and done == [offer[1]]
+
+
+def test_choice_mouse_click_picks_card(run_game):
+    run = run_game.stack.top
+    offer = run.open_rune_choice(3)
+    rect = run_game.stack.top.card_rects()[2]
+    run_game.step_frame(FIXED_DT, [pygame.event.Event(pygame.MOUSEMOTION, pos=rect.center,
+                                                      rel=(0, 0), buttons=(0, 0, 0))])
+    assert run_game.stack.top.focus == 2
+    run_game.step_frame(FIXED_DT, [pygame.event.Event(pygame.MOUSEBUTTONDOWN,
+                                                      pos=rect.center, button=1)])
+    assert run_game.stack.top is run and run.ctx.runes == [offer[2]]
+
+
+def test_offer_with_one_left_shows_one_card_and_none_opens_nothing(run_game):
+    run = run_game.stack.top
+    ids = list(RUNES)
+    for rune_id in ids[:-1]:
+        run.take_rune(rune_id)
+    _, stone = _open_stone(run_game)
+    top = run_game.stack.top
+    assert top is not run and top.offer == [ids[-1]]
+    assert [r.x for r in top.card_rects()] == [490]
+    assert top.hint_text() == "[1] velja · [Esc] sleppa"
+    tap(run_game, "1")
+    assert len(run.ctx.runes) == 18 and stone.used
+    stone.used = False
+    stone.offer = None
+    tap(run_game, "e")
+    assert run_game.stack.top is run
+    assert run.open_rune_choice(3) is None and run_game.stack.top is run
+
+
+def test_overlay_not_opened_when_dead_or_other_overlay(run_game):
+    run = run_game.stack.top
+    run.open_rune_choice(2)
+    top = run_game.stack.top
+    assert run.open_rune_choice(2) is None and run_game.stack.top is top
+    tap(run_game, "escape")
+    assert run_game.stack.top is run
+    run._death_ms = 0.0
+    assert run.open_rune_choice(2) is None and run_game.stack.top is run
+
+
+def _merchant(game):
+    run = game.stack.top
+    npc = _props_of(run, "Npc")[0]
+    _go_to(run, npc)
+    tap(game, "e")
+    return run, game.stack.top
+
+
+class _Rec:
+    def __init__(self, bus, *names):
+        self.got = []
+        for name in names:
+            bus.subscribe(name, self._make(name), owner=self)
+
+    def _make(self, name):
+        def fn(**data):
+            self.got.append((name, data))
+        return fn
+
+    def of(self, name):
+        return [d for n, d in self.got if n == name]
+
+
+def test_merchant_buys_flask_heart_and_rune(run_game):
+    from solhvorf.states.merchant import MerchantState
+    run = run_game.stack.top
+    rec = _Rec(run_game.events, "purchase", "silver_changed")
+    run.ctx.silver = 100
+    run.player.lantern.oil = 50.0
+    run, shop = _merchant(run_game)
+    assert isinstance(shop, MerchantState) and shop.is_overlay
+    rune_id = run.merchant_rune
+    assert rune_id is not None and rune_id in RUNES
+    assert MERCHANT["flask"]["cost"] == 20 and MERCHANT["heart"]["cost"] == 30
+    assert MERCHANT["rune"]["cost"] == 60
+    t = run.ctx.time_s
+    oil = run.player.lantern.oil                # lampinn brann meðan E var ýtt
+    assert 49.0 < oil <= 50.0
+    # Lýsisflaska: 20 silfur, +40 lýsi (klemmt við 100).
+    tap(run_game, "return")
+    assert run.ctx.silver == 80 and run.player.lantern.oil == pytest.approx(oil + 40.0)
+    tap(run_game, "return")
+    assert run.ctx.silver == 60 and run.player.lantern.oil == pytest.approx(100.0)
+    # Hjarta: ekki hægt með fullt líf.
+    tap(run_game, "s")
+    assert shop.focus == 1
+    assert run.player.hp == run.player.max_hp
+    tap(run_game, "return")
+    assert run.ctx.silver == 60
+    run.player.hp = run.player.max_hp - 3
+    tap(run_game, "return")
+    assert run.ctx.silver == 30 and run.player.hp == run.player.max_hp - 1
+    # Rún: 60 silfur, einu sinni.
+    run.ctx.silver = 100
+    tap(run_game, "s")
+    assert shop.focus == 2 and shop.can_buy("rune")
+    tap(run_game, "return")
+    assert run.ctx.silver == 40 and rune_id in run.ctx.runes
+    assert run.merchant_sold and not shop.can_buy("rune")
+    tap(run_game, "return")
+    assert run.ctx.silver == 40 and run.ctx.runes.count(rune_id) == 1
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.time_s == t                  # RunState frosið
+    kinds = [d["kind"] for d in rec.of("purchase")]
+    assert kinds == ["flask", "flask", "heart", "rune"]
+    assert rec.of("purchase")[-1] == {"kind": "rune", "id": rune_id, "cost": 60}
+    assert [d["silver"] for d in rec.of("silver_changed")] == [80, 60, 30, 40]
+    assert run.hud.silver == 40
+    shop.draw(run_game.screen, 0.0)
+    tap(run_game, "escape")
+    assert run_game.stack.top is run
+    assert not run_game.input.buffered("interact")
+    # Opnuð aftur á sömu hæð: sama rún, enn seld.
+    _, shop2 = _merchant(run_game)
+    assert run.merchant_rune == rune_id and not shop2.can_buy("rune")
+
+
+def test_merchant_with_10_silver_buys_nothing(run_game):
+    run = run_game.stack.top
+    run.ctx.silver = 10
+    run.player.hp = 2
+    run.player.lantern.oil = 30.0
+    run, shop = _merchant(run_game)
+    for _ in range(3):
+        tap(run_game, "return")
+        tap(run_game, "s")
+    assert run.ctx.silver == 10 and run.player.hp == 2
+    assert run.player.lantern.oil == pytest.approx(30.0, abs=0.5) and run.ctx.runes == []
+    assert not any(shop.can_buy(k) for k in ("flask", "heart", "rune"))
+    tap(run_game, "escape")
+    assert run_game.stack.top is run
+
+
+def test_merchant_same_rune_on_reopen_and_new_if_owned(run_game):
+    run, shop = _merchant(run_game)
+    rune_id = run.merchant_rune
+    tap(run_game, "escape")
+    _merchant(run_game)
+    assert run.merchant_rune == rune_id
+    tap(run_game, "escape")
+    run.take_rune(rune_id)                      # fékk hana annars staðar
+    _merchant(run_game)
+    assert run.merchant_rune is not None and run.merchant_rune != rune_id
+
+
+def test_merchant_rows_and_mouse_focus(run_game):
+    from solhvorf.states.merchant import row_rect
+    run, shop = _merchant(run_game)
+    assert row_rect(0) == pygame.Rect(252, 162, 776, 120)
+    assert row_rect(2).bottom <= 150 + 414
+    c = row_rect(1).center
+    run_game.step_frame(FIXED_DT, [pygame.event.Event(pygame.MOUSEMOTION, pos=c, rel=(0, 0),
+                                                      buttons=(0, 0, 0))])
+    assert shop.focus == 1
+
+
+def test_rune_choice_draws_1_2_3_cards_while_sliding(run_game):
+    run = run_game.stack.top
+    for offer in (["madur"], ["tyr", "sol"], ["sol", "tyr", "madur"]):
+        run.open_rune_choice(len(offer), offer=offer)
+        top = run_game.stack.top
+        for _ in range(4):
+            run_game.step_frame(FIXED_DT, [])
+        assert 0 < top.card_progress(0) and top.card_progress(len(offer) - 1) < 1
+        for _ in range(40):
+            run_game.step_frame(FIXED_DT, [])
+        assert all(top.card_progress(i) == 1 for i in range(len(offer)))
+        screen = run_game.screen
+        for i, rid in enumerate(offer):
+            rect = top.card_rects()[i]
+            frame = pygame.Rect(rect.centerx - 50, 215, 100, 140)
+            color = _rgb(RARITY_COLORS[RUNES[rid]["rarity"]])
+            assert any(tuple(screen.get_at((x, y)))[:3] == color
+                       for x in range(frame.x, frame.right)
+                       for y in range(frame.y, frame.bottom))
+        tap(run_game, "escape")
+        assert run_game.stack.top is run
+
+
+def test_pause_draws_rune_list(run_game):
+    from solhvorf.states.pause import PauseState, fit_text
+    run = run_game.stack.top
+    ids = list(RUNES)
+    for n in (0, 3, 10):
+        while len(run.ctx.runes) < n:
+            run.take_rune(ids[len(run.ctx.runes)])
+        run_game.stack.push(PauseState(run_game), run=run)
+        run_game.step_frame(FIXED_DT, [])
+        run_game.stack.pop()
+    font = run_game.assets.font(16)
+    text = "orð " * 100
+    short = fit_text(font, text, 200)
+    assert short.endswith("…") and font.size(short)[0] <= 200
+    assert fit_text(font, "stutt", 200) == "stutt"
+
+
+def _hud_with_runes(game, runes):
+    from solhvorf.ui.hud import HUD
+    from solhvorf.ui.minimap import Minimap
+    bus = EventBus()
+    hud = HUD(game.assets, bus, Minimap(game.assets))
+    hud.reset(6, 6, 100.0, 0, 1, "Hraunhellar", runes=runes)
+    return hud, bus
+
+
+def test_hud_rune_cells(game):
+    ids = list(RUNES)
+    for n in (0, 3, 10):
+        runes = ids[:n]
+        hud, _ = _hud_with_runes(game, runes)
+        cells = hud.rune_rects()
+        assert len(cells) == min(n, 8)
+        surf = _hud_surface(hud)
+        if not n:
+            continue
+        assert [rid for rid, _ in cells] == runes[-8:]
+        newest, rect = cells[-1]
+        assert newest == runes[-1]
+        assert rect.right == 1248 and rect.y == 648 and rect.size == (34, 40)
+        assert all(r.y == 648 and r.size == (34, 40) for _, r in cells)
+        assert [r.x for _, r in cells] == sorted(r.x for _, r in cells)
+        color = _rgb(RARITY_COLORS[RUNES[newest]["rarity"]])
+        inner = rect.inflate(-4, -4)
+        assert any(tuple(surf.get_at((x, y)))[:3] == color
+                   for x in range(inner.x, inner.right) for y in range(inner.y, inner.bottom))
+
+
+def test_hud_rune_taken_after_flush(game):
+    hud, bus = _hud_with_runes(game, None)
+    assert hud.runes == []
+    bus.emit("rune_taken", rune_id="tyr")
+    assert hud.runes == []
+    bus.flush()
+    assert hud.runes == ["tyr"]
+    assert len(hud.rune_rects()) == 1
+
+
+def test_run_hud_gets_runes_on_new_floor(run_game):
+    run = run_game.stack.top
+    run.take_rune("sol")
+    run_game.step_frame(FIXED_DT, [])
+    assert run.hud.runes == ["sol"]
+    run.next_floor()
+    run_game.step_frame(FIXED_DT, [])
+    assert run.ctx.biome_index == 2 and run.hud.runes == ["sol"]
+
+
+def test_game_over_draws_seed_line(game):
+    from solhvorf.config import COLORS
+    from solhvorf.states.game_over import GameOverState
+    state = GameOverState(game)
+    game.stack.switch(state, summary={"seed": 20261221, "biome": "hraun", "biome_index": 1})
+    assert state.seed_text() == "seed 20261221"
+    surf = pygame.Surface(WINDOW)
+    state.draw(surf, 0.0)
+    bg = _rgb(COLORS["bg"])
+    assert any(tuple(surf.get_at((x, y)))[:3] != bg for x in range(32, 140)
+               for y in range(672, 690))
+
+
+def test_smoke_bot_presses_esc_only_with_overlay():
+    from solhvorf.smoke import SmokeBot
+    esc = _key("escape")
+    bot = SmokeBot(1)
+    with_overlay = [e for i in range(2000) for e in bot.events(i, overlay=True)
+                    if e.type == pygame.KEYDOWN]
+    assert any(e.key == esc for e in with_overlay)
+
+
+def test_smoke_closes_merchant_overlay(game):
+    from solhvorf.states.merchant import MerchantState
+    from solhvorf.states.run import RunState
+    game.stack.switch(RunState(game), seed=WORLD["fallback_seed"])
+    run = game.stack.top
+    run._use_merchant()
+    assert isinstance(game.stack.top, MerchantState)
+    from solhvorf.smoke import SmokeBot
+    bot = SmokeBot(WORLD["fallback_seed"])
+    for i in range(2000):
+        top = game.stack.top
+        game.step_frame(FIXED_DT, bot.events(i, overlay=getattr(top, "is_overlay", False)))
+        if game.stack.top is run:
+            break
+    assert game.stack.top is run

@@ -71,6 +71,10 @@ class GameOverState(GameState):
     def silver_text(self):
         return strings.GAME_OVER["silver"].format(n=kept_silver(self.summary.get("silver", 0)))
 
+    def seed_text(self):
+        """„seed 20261221“ (kafli 13: seed sést á lokaskjá)."""
+        return strings.GAME_OVER["seed"].format(seed=self.summary.get("seed", ""))
+
     def stat_rows(self):
         """Fimm línur (heiti, gildi): Tími, Hæð, Kills, Damage, Rúnir."""
         G = strings.GAME_OVER
@@ -129,6 +133,7 @@ class GameOverState(GameState):
             draw_text(surf, assets, value, (rect.right - pad, y), spec["size"], UI["text"], "right")
 
         draw_text_spec(surf, assets, self.silver_text(), L["silver"], COLORS["focus"])
+        draw_text_spec(surf, assets, self.seed_text(), L["seed"], UI["text_dim"])
         # L["ach"]: ný achievements koma í M9.
         for b in self.buttons:
             b.draw(surf, assets)

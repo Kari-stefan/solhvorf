@@ -1,12 +1,13 @@
 """RunContext: staða eins runs (kafli 20)."""
 
+from ..runes.manager import RuneManager
 from .biome import BIOME_ORDER, Biome
 
 SEALS_REQUIRED = 4      # kafli 13, „Innsigli“: fjögur innsigli opna hliðið að Boss-sal
 
 
 class RunContext:
-    def __init__(self, seed, weapon="atgeir"):
+    def __init__(self, seed, weapon="atgeir", rune_manager=None):
         self.seed = int(seed)
         self.weapon = weapon
         self.biome_index = 1
@@ -16,8 +17,13 @@ class RunContext:
         self.kills = 0
         self.damage_dealt = 0
         self.rooms_cleared = 0
-        self.runes = []
+        self.rune_manager = rune_manager if rune_manager is not None else RuneManager()
         self.fights_started = 0     # bardagaherbergi sem hafa byrjað á þessari hæð
+
+    @property
+    def runes(self):
+        """id rúna runsins í þeirri röð sem þær fengust (Game over og run-saga)."""
+        return self.rune_manager.ids
 
     @property
     def biome(self):

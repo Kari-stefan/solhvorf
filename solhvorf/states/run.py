@@ -10,6 +10,9 @@ hit stop og slow motion (time_scale), game feel úr FEEL og glóandi sprungur.
 Bardagaherbergi (WaveDirector, læstar hurðir, innsigli og hlið Boss-salar),
 Skuggabaldur án lýsis, verur sofa utan herbergis Sunnu, dauði og
 GameOverState; F5 og F8 (debug).
+M5: rúnir (RuneManager í ctx.rune_manager): take_rune(id), stat(name, base) og
+reveal_map (rúnin Vegvísir). Sérherbergin: Chest, RuneStone og Npc (Huldukonan);
+open_rune_choice (RuneChoiceState), MerchantState og F9 (debug).
 
 `test_room=True` heldur prufuherbergi M1: Floor(24, 16) með 20 × 12 tiles af
 gólfi í (2, 2)–(21, 13), 2 tiles af vegg allt í kring og þremur 2 × 2
@@ -26,8 +29,8 @@ from .. import config, strings
 from ..combat.collision import CollisionSystem
 from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_LINE_PX
-from ..config import (COLORS, ELITE, ENEMIES, FEEL, FLARE, LAMP, PLAYER, POOLS, SCALE, TILE,
-                      TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
+from ..config import (COLORS, ELITE, ENEMIES, FEEL, FLARE, LAMP, PLAYER, POOLS, RUNE_OFFERS,
+                      SCALE, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
 from ..core.pool import ObjectPool
@@ -37,10 +40,11 @@ from ..entities.enemies.base import HEART_HP
 from ..entities.pickup import Pickup
 from ..entities.player import Player
 from ..entities.projectile import Projectile
-from ..entities.props import Barrel, Brazier, Gate, Stairs
+from ..entities.props import Barrel, Brazier, Chest, Gate, Npc, RuneStone, Stairs
 from ..render.fx import DamageNumbers, PostFX
 from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
+from ..runes.manager import RuneManager
 from ..ui import layout
 from ..ui.hud import HUD
 from ..ui.minimap import Minimap
@@ -65,6 +69,8 @@ GATED_ROOM_TYPES = ("combat", "elite")           # hurðir sem læsast (M4)
 
 # ── Ljós (kafli 15, ljósataflan), ekki í config.py ──
 CRACK_LIGHT_COLOR = (150, 70, 20)       # glóandi sprunga
+RUNE_STONE_LIGHT_RADIUS = 24            # rúnasteinn: 24 px
+RUNE_STONE_LIGHT_COLOR = (40, 150, 100)
 LIGHT_CULL_MARGIN = 2 * TILE            # spássía utan sýnar fyrir sprunguljós
 DEBUG_OIL_STEP = 10                     # F7: lýsi ±10 (kafli 27)
 
@@ -81,6 +87,7 @@ FLARE_FLASH_MS = 120
 LAMP_EMBER_OFFSET = (4, -3)             # lampinn í hendi Sunnu (x speglast með facing)
 BRAZIER_FLAME_OFFSET = (0, -7)          # loginn ofan á eldstæðinu
 PICKUP_PARTICLE_COLORS = {"oil": "#FFD166", "silver": "#B9BED0"}
+CHEST_PARTICLE_COLORS = ("#B9BED0", "#FFD166")   # kista: silfur og lýsi
 AMBIENT_DRIFT_SPEED = {"hraun": 12, "is": 20, "hellir": 8}   # px/s (kafli 13, Particles)
 AMBIENT_DRIFT_DEG = {"hraun": -90, "is": 45, "hellir": -90}  # upp; snjór á ská niður
 PARTICLE_SEED_SALT = 0x5A17             # agnir fá eigið seed út frá seed runsins
@@ -197,6 +204,7 @@ class RunState(GameState):
         self.flow = FlowField()
         self.minimap = None
         self.reveal_all = False
+        self.reveal_map = False         # rúnin Vegvísir: kortið sýnir öll herbergi
         self.test_room = False
         self.seed = WORLD["fallback_seed"]
         self._last_tile = None
@@ -207,7 +215,10 @@ class RunState(GameState):
         self._cracks = []               # miðjur T_CRACK-tiles hæðarinnar (heims-px)
         self.braziers = []
         self.barrels = []
+        self.rune_stones = []
         self.pickups = []
+        self.merchant_rune = None       # rúnin sem Huldukonan selur á þessari hæð
+        self.merchant_sold = False
         self.particles = ParticleSystem()
         self.flares = []                # ActiveFlare sem lýsa
         self.collision = CollisionSystem(None)
@@ -250,10 +261,12 @@ class RunState(GameState):
     # ── Líftími ───────────────────────────────────
     def enter(self, seed=None, test_room=False, **kwargs):
         seed = WORLD["fallback_seed"] if seed is None else int(seed)
-        self.ctx = RunContext(seed)
+        self.ctx = RunContext(seed, rune_manager=RuneManager(self, self._bus))
         self.seed = self.ctx.seed
         self.test_room = bool(test_room)
         self.reveal_all = False
+        self.reveal_map = False
+        self.player = None              # ný Sunna í nýju runi
         self._pending_next_floor = False
         self.lightmap = LightMap()
         self.particles = ParticleSystem(seed=self.seed ^ PARTICLE_SEED_SALT)
@@ -274,6 +287,7 @@ class RunState(GameState):
             self.load_floor()
 
     def exit(self):
+        self.ctx.rune_manager.clear()
         if self.hud is not None:
             self.hud.close()
         if self.game is not None:
@@ -286,6 +300,7 @@ class RunState(GameState):
         bus.subscribe("brazier_changed", self._on_brazier_changed, owner=self)
         bus.subscribe("dash_used", self._on_dash_used, owner=self)
         bus.subscribe("barrel_opened", self._on_barrel_opened, owner=self)
+        bus.subscribe("chest_opened", self._on_chest_opened, owner=self)
         bus.subscribe("pickup_taken", self._on_pickup_taken, owner=self)
         bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
         bus.subscribe("player_hit", self._on_player_hit, owner=self)
@@ -304,6 +319,35 @@ class RunState(GameState):
         return self._bus
 
     @property
+    def map_reveal(self):
+        """Minimap, Tab-kort og kort pásunnar sýna öll herbergi (F6 eða Vegvísir)."""
+        return self.reveal_all or self.reveal_map
+
+    # ── Rúnir (kafli 10) ──────────────────────────
+    def stat(self, name, base):
+        """Breytt tala úr rúnum runsins (heimsviðmótið)."""
+        return self.ctx.rune_manager.stat(name, base)
+
+    def take_rune(self, rune_id):
+        """Tekur rúnina (RuneManager.take) og uppfærir það sem les tölur hennar."""
+        rune = self.ctx.rune_manager.take(rune_id)
+        self._apply_rune_stats()
+        return rune
+
+    def _apply_rune_stats(self):
+        """Lampinn og kostnaður sérárásar (HUD) eftir rúnum: þegar rún er tekin og í
+        byrjun hæðar, ekki í hverjum ramma."""
+        player = self.player
+        if player is None:
+            return
+        lantern = player.lantern
+        lantern.drain_mult = self.stat("drain_mult", 1.0)
+        lantern.light_mult = self.stat("light_mult", 1.0)
+        weapon = player.weapon
+        if weapon is not None and hasattr(weapon, "special_cost"):
+            self._emit("special_cost_changed", cost=weapon.special_cost())
+
+    @property
     def see_all(self):
         """Prufuherbergi og F6: engin sjónlína, allt sést."""
         return self.test_room or self.reveal_all
@@ -315,6 +359,9 @@ class RunState(GameState):
     def _reset_floor_objects(self):
         self.braziers = []
         self.barrels = []
+        self.rune_stones = []
+        self.merchant_rune = None
+        self.merchant_sold = False
         self.pickups = []
         self.flares = []
         self.particles.clear()
@@ -339,10 +386,16 @@ class RunState(GameState):
         self._shadow_ms = None
 
     def _start_player(self, pos):
-        bus = self.game.events if self.game is not None else None
-        self.player = Player(Vector2(pos), self.floor, bus=bus)
-        # Vopnið fylgir Sunnu milli hæða (ctx.weapon).
-        self.player.equip(WEAPON_CLASSES[self.ctx.weapon](self.player, self))
+        """Sunna er búin til einu sinni í runi (fyrsta hæð); á næstu hæðum fylgir sami
+        hlutur með líf, lampa, vopn og cooldowns (Player.place)."""
+        if self.player is None:
+            bus = self.game.events if self.game is not None else None
+            self.player = Player(Vector2(pos), self.floor, bus=bus)
+            self.player.equip(WEAPON_CLASSES[self.ctx.weapon](self.player, self))
+            self.player.stat_source = self.ctx.rune_manager
+        else:
+            self.player.place(pos, self.floor)
+        self._apply_rune_stats()
         self.camera = Camera()
         self.camera.set_bounds(self.floor.w * TILE, self.floor.h * TILE)
         self.camera.follow(self.player.pos)
@@ -355,7 +408,7 @@ class RunState(GameState):
         self.fx.set_vignette(vignette_strength(oil))
         if self.hud is not None:
             self.hud.reset(player.hp, player.max_hp, oil, self.ctx.silver,
-                           self.ctx.biome_index, self.ctx.biome.name)
+                           self.ctx.biome_index, self.ctx.biome.name, runes=self.ctx.runes)
 
     def _clear_buffer(self):
         if self.game is not None:
@@ -425,6 +478,8 @@ class RunState(GameState):
 
         # Eldstæði (kveikt í byrjunarherbergi ef biome.prelit) og tunnur.
         self._reset_floor_objects()
+        if self.player.lantern.empty and not self.player.dead:
+            self._shadow_ms = 0.0       # lýsið enn 0: 8 s niðurtalningin byrjar aftur
         bus = self._bus
         prelit = bool(ctx.biome.prelit)
         for room in floor.rooms:
@@ -436,6 +491,7 @@ class RunState(GameState):
             self.barrels.append(Barrel(((tx + 0.5) * TILE, (ty + 0.5) * TILE), bus=bus))
         props.extend(self.braziers)
         props.extend(self.barrels)
+        props.extend(self._special_props(floor))
         self.props = props
         self.entities = [self.player] + props
 
@@ -448,6 +504,74 @@ class RunState(GameState):
         self._clear_buffer()
         if self._bus is not None:
             self._bus.emit("floor_entered", biome=ctx.biome.id)
+
+    def _special_props(self, floor):
+        """Kista, rúnasteinn og Huldukonan, hvert í miðju síns herbergis (kafli 13)."""
+        out = []
+        for room in floor.rooms:
+            pos = room.center_px()
+            if room.type == "chest":
+                out.append(Chest(pos, bus=self._bus, rng=self.rng))
+            elif room.type == "rune":
+                stone = RuneStone(pos, on_use=self._use_rune_stone)
+                self.rune_stones.append(stone)
+                out.append(stone)
+            elif room.type == "merchant":
+                out.append(Npc(pos, kind="merchant", on_use=self._use_merchant))
+        return out
+
+    # ── Rúnaval og Huldukonan (kafli 10, 14 og 21) ──
+    def can_open_overlay(self):
+        """Yfirlag opnast ekki meðan Sunna er dauð eða annað yfirlag er efst."""
+        if self.game is None or self.game.stack.top is not self:
+            return False
+        return self._death_ms is None and not (self.player is not None and self.player.dead)
+
+    def open_rune_choice(self, count, source="rune_stone", can_skip=True, on_done=None,
+                         offer=None):
+        """RuneChoiceState með `count` rúnum úr ctx.rune_manager.offer (eða `offer`).
+
+        Skilar tilboðinu sem var sýnt, eða None ef ekkert opnaðist (tómt tilboð,
+        Sunna dauð eða annað yfirlag efst)."""
+        if not self.can_open_overlay():
+            return None
+        if offer is None:
+            offer = self.ctx.rune_manager.offer(count, self.rng)
+        offer = list(offer)
+        if not offer:
+            return None
+        from .rune_choice import RuneChoiceState
+        self.game.stack.push(RuneChoiceState(self.game), run=self, offer=offer,
+                             can_skip=can_skip, on_done=on_done)
+        return offer
+
+    def _use_rune_stone(self, stone):
+        """Sama tilboð þar til rún er valin; rúnir sem fengust annars staðar á meðan
+        detta úr því (og nýtt er dregið ef ekkert er eftir)."""
+        manager = self.ctx.rune_manager
+        offer = [r for r in (stone.offer or ()) if not manager.has(r)] or None
+
+        def done(rune_id):
+            if rune_id is not None:
+                stone.used = True
+                stone.offer = None
+
+        shown = self.open_rune_choice(RUNE_OFFERS["rune_stone"], "rune_stone",
+                                      on_done=done, offer=offer)
+        if shown is not None:
+            stone.offer = shown
+
+    def _use_merchant(self, npc=None):
+        """MerchantState; rúnin er dregin einu sinni á hæð (ný ef Sunna á hana þegar)."""
+        if not self.can_open_overlay():
+            return
+        manager = self.ctx.rune_manager
+        if not self.merchant_sold and (self.merchant_rune is None
+                                       or manager.has(self.merchant_rune)):
+            offer = manager.offer(RUNE_OFFERS["merchant"], self.rng)
+            self.merchant_rune = offer[0] if offer else None
+        from .merchant import MerchantState
+        self.game.stack.push(MerchantState(self.game), run=self)
 
     def next_floor(self):
         """Stiginn: skipt um hæð í lok update (aldrei í miðri uppfærslu)."""
@@ -831,6 +955,16 @@ class RunState(GameState):
         self.particles.emit("pickup", pos, color=PICKUP_PARTICLE_COLORS["oil"],
                             target=self.player.pos)
 
+    def _on_chest_opened(self, pos, silver, oil, **_):
+        player = self.player
+        if player is None:
+            return
+        self.ctx.silver += round(silver * self.stat("silver_mult", 1.0))
+        self._emit("silver_changed", silver=self.ctx.silver)
+        player.lantern.gain(oil, "chest")
+        self.particles.emit("pickup", pos, color=list(CHEST_PARTICLE_COLORS),
+                            target=player.pos)
+
     def _on_pickup_taken(self, kind, amount, pos, **_):
         player = self.player
         if player is None:
@@ -838,7 +972,7 @@ class RunState(GameState):
         if kind == "oil":
             player.lantern.gain(amount, "pickup")
         elif kind == "silver":
-            self.ctx.silver += amount
+            self.ctx.silver += round(amount * self.stat("silver_mult", 1.0))
             if self._bus is not None:
                 self._bus.emit("silver_changed", silver=self.ctx.silver)
         elif kind == "heart":
@@ -858,6 +992,8 @@ class RunState(GameState):
             self._debug_spawn()
         if config.DEBUG and inp.pressed("debug_reveal"):
             self.reveal_all = not self.reveal_all
+        if config.DEBUG and inp.pressed("debug_rune"):
+            self.open_rune_choice(RUNE_OFFERS["boss"], source="debug")
         if config.DEBUG and inp.pressed("debug_oil") and self.player is not None:
             lantern = self.player.lantern
             if inp.shift_held():
@@ -937,6 +1073,15 @@ class RunState(GameState):
                 continue
             color = tuple(int(c * f) for c in FLARE["color"])
             lightmap.add_light(fl.pos, FLARE["radius"], color, kind="flare", tiles=fl.tiles)
+        # Rúnasteinar: aðeins útlit (kind "rune" telur ekki í is_lit).
+        m = LIGHT_CULL_MARGIN + RUNE_STONE_LIGHT_RADIUS
+        for stone in self.rune_stones:
+            sx, sy = stone.pos.x, stone.pos.y
+            if alpha is not None and not (ox - m <= sx <= ox + VIEW[0] + m
+                                          and oy - m <= sy <= oy + VIEW[1] + m):
+                continue
+            lightmap.add_light((sx, sy), RUNE_STONE_LIGHT_RADIUS, RUNE_STONE_LIGHT_COLOR,
+                               kind="rune")
         if self._cracks:
             radius = self.ctx.biome.rules.get("crack_light", 0)
             m = LIGHT_CULL_MARGIN + radius
@@ -1134,8 +1279,8 @@ class RunState(GameState):
         self.damage_numbers.draw(surf, self.camera.offset(alpha))
         if self.hud is not None:
             self.hud.draw(surf, self.floor, self.player.pos, self.time_s,
-                          prompt=self._prompt_text(),
-                          reveal_all=self.reveal_all,
+                          prompt=self._prompt_text() if self.game.stack.top is self else None,
+                          reveal_all=self.map_reveal,
                           map_held=self.game.input.held("map"))
         self.fx.draw(surf)
 

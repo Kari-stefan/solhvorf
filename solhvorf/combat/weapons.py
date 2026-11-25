@@ -75,13 +75,29 @@ class Weapon:
         a = math.radians(self.aim_angle())
         return Vector2(math.cos(a), math.sin(a))
 
+    def stat(self, name, base):
+        """Breytt tala gegnum eigandann (Player.stat); base ef hann hefur ekkert stat."""
+        stat = getattr(self.owner, "stat", None)
+        return stat(name, base) if stat is not None else base
+
     def damage_bonus(self, melee):
-        """Bónusar sem leggjast saman (kafli 9, regla 1); rúnir og flíkur koma í M5/M8."""
-        return 0.0
+        """Bónusar sem leggjast saman (kafli 9, regla 1): damage_bonus + melee_bonus ef melee."""
+        bonus = self.stat("damage_bonus", 0.0)
+        if melee:
+            bonus += self.stat("melee_bonus", 0.0)
+        return bonus
 
     def crit(self):
-        """Crit (rúnin Kaun, M5)."""
-        return False
+        """Crit (rúnin Kaun): eitt kast á world.rng; ekkert kast ef líkurnar eru 0."""
+        chance = self.stat("crit_chance", 0.0)
+        if chance <= 0:
+            return False
+        rng = getattr(self.world, "rng", None)
+        return rng is not None and rng.random() < chance
+
+    def special_cost(self):
+        """Lýsiskostnaður sérárásar (RMB): rmb["cost"] × special_cost_mult (má vera brot)."""
+        return self.cfg["rmb"]["cost"] * self.stat("special_cost_mult", 1.0)
 
     # ── Viðmót ────────────────────────────────────
     def primary(self, pressed, held, dt):
@@ -128,7 +144,8 @@ class Atgeir(Weapon):
                 away = away.normalize() if away.length_squared() > 0 else Vector2(aim)
                 amount = collision.deal_damage(e, lmb["damage"], bonus=self.damage_bonus(True),
                                                crit=self.crit(), source=owner,
-                                               knockback=away * lmb["knockback_px"])
+                                               knockback=away * lmb["knockback_px"],
+                                               melee=True)
                 if amount > 0:
                     hit += 1
         if hit:
@@ -155,14 +172,15 @@ class Atgeir(Weapon):
             return False
         rmb = self.cfg["rmb"]
         owner = self.owner
-        if not owner.lantern.spend(rmb["cost"], "special"):
+        if not owner.lantern.spend(self.special_cost(), "special"):
             return False
         spawn = getattr(self.world, "spawn_projectile", None)
         if spawn is not None:
-            spawn(pos=Vector2(owner.pos), velocity=self.aim_dir() * rmb["speed"],
+            speed = rmb["speed"] * self.stat("proj_speed_mult", 1.0)
+            spawn(pos=Vector2(owner.pos), velocity=self.aim_dir() * speed,
                   damage=rmb["damage"], owner="player", radius=rmb["radius"],
                   max_range=rmb["range"], pierce=rmb["pierce"], sprite="w_atgeir",
-                  source=owner)
+                  source=owner, bonus=self.damage_bonus(False), crit=self.crit())
         self.secondary_cd_ms = float(rmb["cooldown_ms"])
         self._begin_attack()
         self._emit("attack_used", slot="rmb", cooldown_ms=self.secondary_cd_ms)

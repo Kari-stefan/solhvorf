@@ -2,14 +2,16 @@
 
 M2: Prop (grunnklasi), Stairs (stigi niður) og Gate (hlið Boss-salar og
 hurðir bardagaherbergja). M3: Brazier (eldstæði) og Barrel (lýsistunna).
+M5: Chest (kista), RuneStone (rúnasteinn) og Npc (Huldukonan og Amma).
 """
 
 import math
+import random
 
 import pygame
 from pygame.math import Vector2
 
-from ..config import LAMP, PALETTE, TILE
+from ..config import CHEST, LAMP, PALETTE, TILE
 from ..world.fov import Fov
 from .entity import Entity
 
@@ -190,7 +192,7 @@ class Brazier(Prop):
 
 
 class Barrel(Prop):
-    """Lýsistunna: E gefur LAMP["barrel_oil"] lýsi og tunnan hverfur."""
+    """Lýsistunna: E gefur player.stat("barrel_oil", LAMP["barrel_oil"]) lýsi og tunnan hverfur."""
 
     prompt_key = "barrel"
 
@@ -201,7 +203,82 @@ class Barrel(Prop):
     def interact(self, player):
         if not self.alive:
             return
-        player.lantern.gain(LAMP["barrel_oil"], "barrel")
+        stat = getattr(player, "stat", None)
+        oil = stat("barrel_oil", LAMP["barrel_oil"]) if stat is not None else LAMP["barrel_oil"]
+        player.lantern.gain(oil, "barrel")
         self.alive = False
         if self.bus is not None:
             self.bus.emit("barrel_opened", pos=Vector2(self.pos))
+
+
+class Chest(Prop):
+    """Kista (kafli 13): E opnar hana einu sinni og sendir chest_opened.
+
+    Kistan beitir áhrifunum ekki sjálf; RunState hlustar á chest_opened
+    (silfur og lýsi)."""
+
+    prompt_key = "chest"
+
+    def __init__(self, pos, bus=None, rng=None):
+        super().__init__(pos, sprite="kista")
+        self.bus = bus
+        self.rng = rng if rng is not None else random.Random()
+
+    def interact(self, player):
+        if not self.alive:
+            return
+        self.alive = False
+        silver = self.rng.randint(*CHEST["silver"])
+        if self.bus is not None:
+            self.bus.emit("chest_opened", pos=Vector2(self.pos), silver=silver,
+                          oil=CHEST["oil"])
+
+
+class RuneStone(Prop):
+    """Rúnasteinn (kafli 10 og 13): E kallar á on_use(self) meðan hann er ónotaður.
+
+    `offer` geymir tilboðið svo sama tilboð sjáist ef leikmaður lokar án vals."""
+
+    def __init__(self, pos, on_use=None):
+        super().__init__(pos, sprite="runasteinn")
+        self.on_use = on_use
+        self.used = False
+        self.offer = None
+
+    @property
+    def prompt_key(self):
+        return None if self.used else "rune_stone"
+
+    def interact(self, player):
+        if self.used or self.on_use is None:
+            return
+        self.on_use(self)
+
+    def draw_emissive(self, surf, cam, alpha):
+        # Rúnirnar (grænu *-pixlarnir) glóa í myrkri: augnalag sprite-sins.
+        if Entity.assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        img = Entity.assets.sprite(self.sprite, eyes=True)
+        surf.blit(img, self.sprite_topleft(img, sx, sy))
+
+
+NPC_SPRITES = {"merchant": "huldukona", "amma": "amma"}
+NPC_PROMPTS = {"merchant": "merchant"}      # Amma (baðstofan) kemur í M8
+
+
+class Npc(Prop):
+    """Huldukonan (kind "merchant") og Amma (kind "amma"): E kallar á on_use(self)."""
+
+    def __init__(self, pos, kind="merchant", on_use=None):
+        super().__init__(pos, sprite=NPC_SPRITES[kind])
+        self.kind = kind
+        self.on_use = on_use
+
+    @property
+    def prompt_key(self):
+        return NPC_PROMPTS.get(self.kind)
+
+    def interact(self, player):
+        if self.on_use is not None:
+            self.on_use(self)

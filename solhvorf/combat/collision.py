@@ -420,7 +420,8 @@ class CollisionSystem:
                 out.append(e)
         return out
 
-    def deal_damage(self, target, base, bonus=0.0, crit=False, source=None, knockback=None):
+    def deal_damage(self, target, base, bonus=0.0, crit=False, source=None, knockback=None,
+                    melee=False):
         if _is_down(target):
             return 0
         amount = compute_damage(base, bonus=bonus, crit=crit,
@@ -431,7 +432,7 @@ class CollisionSystem:
         if knockback is not None and hasattr(target, "apply_knockback"):
             target.apply_knockback(knockback)
         self._emit("damage_dealt", amount=amount, crit=bool(crit), source=source,
-                   pos=Vector2(target.pos), target=target)
+                   pos=Vector2(target.pos), target=target, melee=bool(melee))
         return amount
 
     # ── Árásarform óvina á móti Sunnu ─────────────
@@ -500,7 +501,7 @@ class CollisionSystem:
                 if not swept_hit(p0, end, p.radius, e.pos, e.radius):
                     continue
                 p.hit_ids.add(id(e))
-                self.deal_damage(e, p.damage, source=source)
+                self.deal_damage(e, p.damage, bonus=p.bonus, crit=p.crit, source=source)
                 p.pierce -= 1
                 if p.pierce <= 0:
                     self._kill_projectile(p, p0 + seg * max(0.0, min(1.0, along(e))), p0)
@@ -542,4 +543,4 @@ class CollisionSystem:
                 continue
             if circle_hit(center, p.blast_radius, e.pos, e.radius):
                 p.hit_ids.add(id(e))
-                self.deal_damage(e, p.damage, source=source)
+                self.deal_damage(e, p.damage, bonus=p.bonus, crit=p.crit, source=source)

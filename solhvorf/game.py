@@ -130,7 +130,9 @@ class Game:
                     self.running = True
                     self.stack.clear()
                     self.stack.switch(RunState(self), seed=seed)
-                self.step_frame(FIXED_DT, bot.events(i))
+                top = self.stack.top
+                overlay = top is not None and getattr(top, "is_overlay", False)
+                self.step_frame(FIXED_DT, bot.events(i, overlay=overlay))
         if screenshot is not None:
             self.save_screenshot(screenshot)
         return 0

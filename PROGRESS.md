@@ -14,20 +14,20 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 | M2 | Kort | lokið |
 | M3 | Ljós | lokið |
 | M4 | Bardagi | lokið |
-| M5 | Rúnir og sérherbergi | í vinnslu |
-| M6 | Fyrsti Boss og heil hæð | ekki byrjað |
+| M5 | Rúnir og sérherbergi | lokið |
+| M6 | Fyrsti Boss og heil hæð | í vinnslu |
 | M7 | Biome 2 og 3 | ekki byrjað |
 | M8 | Meta, vopn og vistun | ekki byrjað |
 | M9 | Hljóð, achievements og fínpússun | ekki byrjað |
 
 ## Næsta skref
 
-M1–M4 eru lokið (tags `m1`–`m4`). M5 · Rúnir og sérherbergi er skipt í tvö verk sem `coder` vinnur í röð:
+M1–M5 eru lokið (tags `m1`–`m5`). M6 · Fyrsti Boss og heil hæð er skipt í tvö verk sem `coder` vinnur í röð:
 
-1. **M5-1 Rökfræði rúnanna:** Rune, StatRune, sérrúnirnar átta (CritRune, HailRune, NeedRune, FrostRune, HarvestRune, ReviveRune, TerrorRune, WayfinderRune), RuneManager (`offer`, `take`, `has`, `stat`); tölurnar tengdar inn í Player, Lantern, Weapon, Enemy (hæging, flótti) og RunState; test_runes.py (eitt próf á rún, rarity-dreifing).
-2. **M5-2 Viðmót og sérherbergi:** `ui/glyphs.py`, RuneChoiceState, MerchantState, Chest, RuneStone, Npc (Huldukonan), rúnir í HUD (eining 10) og í pásu, F9; seed runsins á Game over-skjánum (kafli 13 biður um það, sjá ákvörðun #40).
+1. **M6-1 Boss og Nátttröllið:** `entities/bosses/base.py` (Boss: phases eftir HP-þröskuldum, vegið mynsturval sem endurtekur aldrei sama mynstur, innkoma, ósæranleiki í transition), `natttroll.py` (Jarðhögg, Grjótkast, Áhlaup, Öskur, Dagar uppi); test_boss_phases.py. Telegraph fær útlit myndar 12: heil útlína og fylltur kjarni sem vex.
+2. **M6-2 Boss-salurinn í leiknum:** bardaginn hefst þegar Sunna gengur inn (hlið lokast, myndavél læsist, innkoma 3200 ms sem má sleppa með Bili ef hún hefur sést), Boss-stika í HUD (eining 12), tunna í miðjum sal á 30 s fresti, dauði Boss (slow motion, silfur, rúnaval með 3 rúnum, stigi birtist), F10. Smoke-botinn er færður milli herbergja með reglulegu millibili svo hann fari um alla hæðina.
 
-Svo hliðið (regla 8), commit „M5: Rúnir og sérherbergi“, tag `m5`, push. Mynd 8 (rúnatáknin, bls. 11) og wireframes 24–25 (bls. 22) eru vektormyndir sem ekki er hægt að skoða (ákvörðun #1): notaðu `RUNE_GLYPHS` í config og töflurnar í kafla 10 og 14.
+Svo hliðið (regla 8), commit „M6: Fyrsti Boss og heil hæð“, tag `m6`, push. Viðmiðunarmynd: `build/pdf/p15_obj232_1200x675.png` (mynd 12: Nátttröllið, Jarðhögg undir Sunnu, Grjótkast, lokað hlið, fjögur eldstæði).
 
 Til M7: pool 2. og 3. hæðar er síað niður á þær óvinategundir sem eru til (ákvörðun #40); taktu síuna út þegar óvinir M7 eru komnir.
 
@@ -89,6 +89,18 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[m]` Tilfinning bardagans. **Skoða:** bera bardagaherbergi á 1. hæð saman við mynd 1 á bls. 3 (sveiflubogi, damage-tala, rauð miðunarlína, augu í myrkri); hvort hit stop (40 ms), hristingur og knockback finnist rétt; hvort rauða vignette-ið við 0 lýsi (sjá `build/screens/m4.png`) sé of áberandi (ákvörðun #32).
 - Athugasemd: á 2. og 3. hæð spawnast aðeins þær óvinategundir sem eru til (ákvörðun #40) og enginn Boss er í Boss-salnum fyrr en í M6; stiginn stendur þar áfram.
 
+### M5 · Rúnir og sérherbergi (hlið staðið: 633 próf græn, `--smoke` skilar 0 í 1800 og 9000 skrefum, skjámyndir `build/screens/m5*.png`)
+
+- `[x]` Rúnasteinn býður 2 rúnir, Boss-verðlaun 3; aldrei rún sem þú átt: `test_rune_offer_counts_and_never_owned`, `test_offer_never_owned_never_duplicate_and_count`, `test_e_at_rune_stone_opens_choice_and_pick_1_takes_first`, `test_f9_debug_opens_three_cards_and_d_enter_picks_second`. (Þriggja rúna valið er til og prófað með F9; það tengist dauða Boss í M6.)
+- `[x]` Hver af 18 rúnunum breytir því sem taflan í kafla 10 segir (eitt próf á rún í test_runes.py): `test_fe_silver_plus_50_percent`, `test_ur_oil_burns_032_per_second`, `test_thurs_max_hp_plus_2_and_heals_2`, `test_oss_flare_costs_15`, `test_reid_speed_100_8_px_per_second`, `test_kaun_crit_20_percent_over_10000_hits`, `test_hagall_hits_only_near_dash_start`, `test_naud_bonus_at_2_hp`, `test_iss_melee_slows_30_percent_for_1500_ms`, `test_ar_heals_2_on_floor_entered`, `test_sol_light_radius_144_at_full_oil`, `test_tyr_swing_14_throw_still_20`, `test_bjarkan_barrel_gives_45`, `test_madur_revives_once`, `test_logur_dash_cooldown_630`, `test_yr_throw_costs_5_6_and_flies_325`, `test_aegishjalmur_enemies_flee_3000_ms`, `test_vegvisir_minimap_draws_unseen_room`.
+- `[x]` 10000 drættir gefa rarity-dreifingu innan ±2 prósentustiga frá 60 / 30 / 10: `test_rarity_distribution_60_30_10`; aðallota mældi að auki 20000 drætti með öðru seed: 60.1 / 29.8 / 10.2.
+- `[x]` Huldukonan selur lýsisflösku (20), hjarta (30) og rún (60) og tekur silfur: `test_merchant_buys_flask_heart_and_rune`, `test_merchant_with_10_silver_buys_nothing`, `test_merchant_same_rune_on_reopen_and_new_if_owned`.
+- `[x]` Kista gefur 20–30 silfur og 20 lýsi: `test_chest_emits_silver_20_30_and_oil_20_once`, `test_chest_in_runstate_adds_silver_and_oil`.
+- `[x]` Maður lífgar Sunnu einu sinni með 4 líf og ókeypis Blossa: `test_madur_revives_once`, `test_madur_in_runstate_slow_motion`, `test_madur_used_on_floor_1_not_again_on_floor_2`.
+- `[x]` `pytest` grænt: test_runes.py (633 próf alls).
+- `[m]` Útlit rúnatákna, rúnavals og búðar. **Skoða:** F9 (með `DEBUG = True`) eða rúnasteinn á 1. hæð; bera táknin saman við mynd 8 á bls. 11 og skjáina við wireframes á bls. 22 í `honnunarskjal.pdf`. Þær myndir eru vektormyndir sem aðallotan gat ekki skoðað (ákvörðun #1); táknin eru teiknuð beint úr `RUNE_GLYPHS`. Skjámyndir til hliðsjónar: `build/screens/m5_glyphs.png`, `m5_choice3.png`, `m5_merchant.png`, `m5_pause.png`.
+- Athugasemd: líf og lýsi Sunnu fylgja nú milli hæða (ákvörðun #43; galli frá M2 sem fannst hér).
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -131,6 +143,11 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 38 | M4 | Smáatriði bardagaherbergja, verðlauna og Game over sem skjalið gefur ekki. | Budget bardagaherbergis ræðst af röðinni sem Sunna gengur í þau (fyrsta fær 6, fjórða 9 á 1. hæð). Hurðir lokast aðeins þegar Sunna er komin inn á innra gólf herbergis. Fjórða innsiglið sýnir „Hliðið er opið.“ í stað „Innsigli brotið.“; Elite-herbergi brýtur ekkert innsigli. Verðlaun (30%): einn pickup í miðju herbergis, jafnt milli lýsis (6), hjarta (2 líf) og silfurs (magn = budget herbergisins). „Í baðstofuna“ á Game over byrjar nýtt run þar til baðstofan kemur í M8. Damage-tölur rísa með ease_out_cubic en dofna í lokin (1 − ease_in_cubic), svo þær séu læsilegar. | „Eftir því hvar það er í röðinni á hæðinni“ (kafli 11); upphæð verðlauna er ekki í config. | 5, 11, 13, 14, 16 |
 | 39 | M4 | Hvaðan run-seed kemur; „Byrja“ notaði alltaf `fallback_seed`. | Hvert nýtt run fær seed úr `random.SystemRandom()` (`Game.new_seed()`); aðeins `--smoke` og próf nota `fallback_seed`. Kortagerð, bardagi og agnir nota áfram aðeins `random.Random(seed)`. | Roguelike þarf nýja hæð í hvert sinn; seed runsins sést í pásu og á lokaskjá (kafli 13). | 13 |
 | 40 | M4 | Atriði sem komu upp í M4-4. | (a) Þar til óvinir M7 eru til er pool 2. og 3. hæðar síað niður á tegundir sem eru í `ENEMY_CLASSES` og Elite sem er ekki til (Vatnanykur, Leppalúði) er sleppt: bráðabirgðalausn sem er tekin út í M7. (b) Ef Sunna er farin út úr herberginu þegar 150 ms læsingartíminn er liðinn læsist ekkert (annars gæti hún lokast úti). (c) `room_cleared` er sent af RunState, ekki WaveDirector, því RunState á innsiglin og hurðirnar. (d) Seed runsins vantar enn á Game over-skjáinn (kafli 13 biður um það en taflan í kafla 14 hefur ekkert pláss); bætt við í M5-2 neðst til vinstri í stærð 16. (e) Samantekt Game over er tekin á dauðastundu, ekki eftir 1500 ms fade. | Leikurinn má aldrei hrynja á hæðum 2 og 3 (stiginn er opinn); læsing má ekki loka Sunnu úti. | 11, 13, 14, 20 |
+| 41 | M5 | Kafli 10 segir að níu rúnir noti `StatRune` og níu séu sérklasar, en config og klasalistinn í kafla 26 hafa tíu `StatRune` og átta sérklasa. | Config ræður: fe, ur, thurs, oss, reid, sol, tyr, bjarkan, logur og yr eru `StatRune`; kaun, hagall, naud, iss, ar, madur, aegishjalmur og vegvisir sérklasar. | Kafli 23 er sannleikurinn um gögnin. | 10, 23, 26 |
+| 42 | M5 | Hvernig rúnir (og síðar flíkur) breyta tölum, og smáatriði sérrúna. | Ein leið, `stat(name, base)`: fyrst `set`, svo öll `add`, svo öll `mul`; sérrúnir geta breytt tölu eftir aðstæðum með `modify` (Nauð við ≤ 2 líf). Rúnir fá heimsviðmótið (`world`) eins og óvinir. Hagall mælir 24 px frá upphafsstað Dash. Maður: Sunna deyr ekki, fær 4 líf, i-frames, ókeypis Blossa og slow motion 0.5 í 600 ms. Ægishjálmur: óvinir vankast fyrst (1500 ms) og flýja svo þar til 3000 ms eru liðin frá Blossanum. Íss hægir aðeins við melee-högg (ekki skot). Kostnaður sérárásar með Ýr má vera brot (5.6). Rarity er dregið fyrst (60 / 30 / 10 meðal rarity sem eiga lausa rún), svo jafnt milli rúna. | Taflan í kafla 10 og reglan um að bónusar leggist saman (kafli 9). | 9, 10, 16 |
+| 43 | M5 | Galli frá M2 sem fannst í M5-1: `RunState` bjó til nýja Sunnu á hverri hæð, svo líf og lýsi núllstilltust við stigann (mælt: 3 líf og 40 lýsi urðu 6 og 100). | Sunna (líf, hámarkslíf, lampi með lýsi, vopn og cooldowns) er búin til einu sinni í byrjun runs og fylgir milli hæða; aðeins staða og hæð breytast. Skot Sunnu fá bónusa og crit eins og sveiflan (eitt crit-kast per skot); Týr gildir áfram aðeins um melee. | Lýsisdæmið í kafla 8, rúnin Ár („í byrjun hverrar hæðar“) og reglur 1–2 í kafla 9. | 8, 9, 10 |
+| 44 | M5 | Smáatriði rúnavals og búðar sem kafli 14 gefur ekki eða er óljós um. | Rúnaval: tvö spjöld eru miðjuð (x = 330 og 650); nafn í stærð 28, merking í sviga í stærð 18 (taflan nefnir bæði 22 og 28); Esc lokar aðeins vali við rúnastein (valfrjálst) og steinninn býður þá sama tilboð aftur; verðlaun eftir Boss krefjast vals. Búð: flösku og hjarta má kaupa oftar en einu sinni, hjarta ekki með fullt líf, rúnina einu sinni; rúnin er dregin einu sinni per hæð. Kista: silfur fær `silver_mult` (Fé). HUD sýnir 8 nýjustu rúnirnar. | Næst töflunum í kafla 10 og 14. | 10, 14 |
+| 45 | M5 | Smoke-botinn festist í búð Huldukonunnar: Enter kaupir en lokar ekki, og listinn í CLAUDE.md yfir aðgerðir botsins hefur ekki Esc. | Botinn ýtir á Esc (1% líkur á skref) AÐEINS þegar yfirlag er efst; atburðarásin er óbreytt annars, svo hann opnar aldrei pásu. | „--smoke er stækkað með hverju milestone“; annars keyrði smoke aðeins búðina eftir að hún opnaðist. | CLAUDE.md |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

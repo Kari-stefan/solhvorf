@@ -37,6 +37,46 @@ PAUSE = {
     "panel_map": {"rect": (880, 140, 340, 440)},
     "run_info": {"pos": (640, 548), "size": 16, "align": "center"},
 }
+# Rúnalistinn í panel_runes (M5): fyrirsögn og mest 8 línur.
+PAUSE_RUNES = {
+    "header": {"dx": 20, "dy": 28, "size": 22},          # „Rúnir“, vinstrijafnað
+    "first_row_dy": 60,                                   # efri brún fyrstu línu frá spjaldi
+    "row_h": 46,
+    "max": 8,
+    "glyph": {"dx": 20, "size": (24, 32), "width": 2},
+    "name": {"dx": 58, "dy": 10, "size": 18},             # miðja línu (dy) frá efri brún línu
+    "effect": {"dx": 58, "dy": 28, "size": 16},
+    "pad_right": 14,                                      # bil frá hægri brún að texta
+}
+
+# ── Skjár: Rúnaval (RuneChoiceState) ───────────────
+RUNE_CHOICE = {
+    "title": {"pos": (640, 110), "size": 44, "align": "center"},
+    "card_size": (300, 380),
+    "card_y": 180,
+    "card_x": {1: (490,), 2: (330, 650), 3: (170, 490, 810)},
+    "glyph": {"y": 215, "size": (100, 140), "unit": 20, "width": 4},
+    "name": {"y": 385, "size": 28},
+    "meaning": {"y": 410, "size": 18},
+    "effect": {"y": 440, "size": 18, "wrap": 260, "line_h": 20},
+    "rarity": {"y": 530, "size": 16},
+    "hint": {"pos": (640, 610), "size": 18, "align": "center"},
+}
+
+# ── Huldukonan (MerchantState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──
+MERCHANT = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "silver": {"pos": (640, 118), "size": 24, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "row_pitch": 138,                    # 3 línur, 138 px hver
+    "row_pad": 12,                       # lína (252, 162 + n × 138), 776 × 120
+    "row_h": 120,
+    "icon": {"dx": 24, "size": (72, 96), "sprite_scale": 4, "glyph_width": 3},
+    "name": {"dx": 128, "dy": 40, "size": 28},
+    "desc": {"dx": 128, "dy": 74, "size": 18, "wrap": 520, "line_h": 20},
+    "price": {"dx": 24, "size": 28},     # hægrijafnað, dx frá hægri brún línu
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
 
 # ── Skjár: Game over og sigur (GameOverState / VictoryState) ──
 GAME_OVER = {
@@ -47,6 +87,7 @@ GAME_OVER = {
     "ach": {"pos": (640, 580), "size": 18, "align": "center"},
     "btn_hub": {"rect": (400, 620, 220, 52)},
     "btn_menu": {"rect": (660, 620, 220, 52)},
+    "seed": {"pos": (32, 680), "size": 16, "align": "left"},    # kafli 13: seed á lokaskjá
 }
 GAME_OVER_STATS_PAD = 32    # bil frá hlið spjalds að heiti (vinstri) og gildi (hægri)
 GAME_OVER_STATS_ROWS = 5    # Tími · Hæð · Kills · Damage · Rúnir, jafnt dreift lóðrétt
@@ -57,7 +98,7 @@ DEBUG_OVERLAY = {
 }
 
 # ── HUD (kafli 14, HUD-taflan, einingar 1–14) ──────
-# Einingar 10 og 12 eru ekki teiknaðar enn (M5–M6); aðeins hnitin.
+# Eining 12 er ekki teiknuð enn (M6); aðeins hnitin.
 HUD = {
     "hearts": {"pos": (24, 14), "size": (42, 48), "max": 5},            # 1
     "oil_bar": {"rect": (32, 66, 244, 22), "text_size": 24},             # 2
@@ -70,7 +111,7 @@ HUD = {
     "slot_flare": {"rect": (168, 628, 60, 60)},                          # 8
     "slot_dash": {"rect": (236, 628, 60, 60)},                           # 9
     "runes": {"pos": (1248, 648), "size": (34, 40), "align": "right",    # 10
-              "max": 8},
+              "max": 8, "glyph_pad": 6, "glyph_width": 2},
     "seals": {"pos": (1248, 620), "size": 22, "align": "right"},         # 11
     "boss_bar": {"rect": (400, 664, 480, 18), "name_size": 28},          # 12
     "banner": {"pos": (640, 96), "size": 44, "align": "center"},         # 13

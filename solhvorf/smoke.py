@@ -2,7 +2,8 @@
 
 Býr til tilbúin pygame.event.Event sem fara í gegnum
 InputManager.process_event eins og alvöru inntak. Eigin random.Random(seed):
-sama seed gefur sömu atburðarás. Ýtir aldrei á Esc, F-takka eða Tab.
+sama seed gefur sömu atburðarás. Ýtir aldrei á F-takka eða Tab, og á Esc
+aðeins þegar yfirlag (rúnaval eða búð) er efst, svo það lokist aftur (M5).
 Tölurnar hér stýra aðeins botnum, ekki spiluninni.
 """
 
@@ -24,6 +25,8 @@ ATTACK_SHORT_STEPS = (1, 4)
 ATTACK_LONG_STEPS = (20, 60)
 TAP_CHANCE = {"dash": 0.012, "flare": 0.006, "interact": 0.006, "confirm": 0.006}
 TAP_STEPS = (2, 6)                    # KEYUP 2–6 skrefum eftir KEYDOWN
+OVERLAY_ESC_CHANCE = 0.01             # yfirlag efst: líkur á Esc í hverju skrefi
+ESC_KEY = "escape"
 MOUSE_BUTTONS = (1, 3)                # vinstri og hægri músartakki
 
 
@@ -70,7 +73,8 @@ class SmokeBot:
         return {self.move_codes[a] for a in actions}
 
     # ── Atburðir eins skrefs ──────────────────────
-    def events(self, step):
+    def events(self, step, overlay=False):
+        """Atburðir skrefs `step`; `overlay=True` ef yfirlag (ekki RunState) er efst."""
         rng = self.rng
         out = []
 
@@ -117,5 +121,13 @@ class SmokeBot:
             self.keys_down.add(code)
             out.append(self._key_event(pygame.KEYDOWN, code))
             self._schedule(step + rng.randint(*TAP_STEPS), "k", code)
+
+        # Esc lokar rúnavali og búð (aðeins þegar yfirlag er efst).
+        if overlay:
+            code = pygame.key.key_code(ESC_KEY)
+            if code not in self.keys_down and rng.random() < OVERLAY_ESC_CHANCE:
+                self.keys_down.add(code)
+                out.append(self._key_event(pygame.KEYDOWN, code))
+                self._schedule(step + rng.randint(*TAP_STEPS), "k", code)
 
         return out

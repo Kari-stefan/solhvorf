@@ -54,6 +54,8 @@ class Player(Actor):
         self.target_prop = None     # næsti Prop innan interact_radius (RunState setur)
         self.weapon = None
         self.attack_ms = 0.0        # tími eftir í stöðunni "attack"
+        self.stat_source = None     # hlutur með stat(name, base) (RuneManager), eða None
+        self.revive_hook = None     # fall(player) -> bool: True = Sunna deyr ekki (rúnin Maður)
 
     # ── Eiginleikar ───────────────────────────────
     @property
@@ -68,6 +70,20 @@ class Player(Actor):
         elapsed = PLAYER["iframes_ms"] - self.hurt_ms
         half_period = 1000.0 / (2 * HURT_BLINK_HZ)
         return int(elapsed // half_period) % 2 == 1
+
+    def stat(self, name, base):
+        """Breytt tala úr stat_source (rúnir), annars base."""
+        if self.stat_source is None:
+            return base
+        return self.stat_source.stat(name, base)
+
+    @property
+    def walk_speed(self):
+        return PLAYER["speed"] * self.stat("speed_mult", 1.0)
+
+    @property
+    def flare_cost(self):
+        return self.stat("flare_cost", FLARE["cost"])
 
     @property
     def dash_speed(self):
@@ -92,26 +108,31 @@ class Player(Actor):
         self.state = "dash"
         self.dash_left_ms = float(PLAYER["dash_ms"])
         self.dash_elapsed_ms = 0.0
-        self.dash_cooldown_ms = float(PLAYER["dash_cooldown_ms"])
+        self.dash_cooldown_ms = float(PLAYER["dash_cooldown_ms"]) * self.stat("dash_cd_mult", 1.0)
         self.attack_ms = 0.0            # Dash hættir við árás (mynd 6)
         self.iframes_ms = max(self.iframes_ms, float(PLAYER["dash_iframes_ms"]))
         self._afterimages_spawned = 0
         self._update_facing(self.dash_dir.x)
-        self._emit("dash_used", cooldown_ms=self.dash_cooldown_ms)
+        self._emit("dash_used", cooldown_ms=self.dash_cooldown_ms, pos=Vector2(self.pos))
         return True
 
     def can_flare(self):
         """Cooldown búið og lýsi ≥ kostnaður (Blossi virkar ekki án lýsis)."""
         return (not self.dead and self.flare_cooldown_ms <= 0 and not self.lantern.empty
-                and self.lantern.oil >= FLARE["cost"])
+                and self.lantern.oil >= self.flare_cost)
 
-    def flare(self):
-        """Blossi (kafli 8): kostar FLARE["cost"] lýsi; áhrifin fara í gegnum flare_used."""
-        if not self.can_flare():
-            return False
-        if not self.lantern.spend(FLARE["cost"], "flare"):
-            return False
-        self.flare_cooldown_ms = float(FLARE["cooldown_ms"])
+    def flare(self, free=False):
+        """Blossi (kafli 8): kostar flare_cost lýsi; áhrifin fara í gegnum flare_used.
+        free=True (rúnin Maður): enginn kostnaður og cooldown hunsað."""
+        if free:
+            if self.dead:
+                return False
+        else:
+            if not self.can_flare():
+                return False
+            if not self.lantern.spend(self.flare_cost, "flare"):
+                return False
+        self.flare_cooldown_ms = float(self.stat("flare_cooldown_ms", FLARE["cooldown_ms"]))
         self._emit("flare_used", pos=Vector2(self.pos), cooldown_ms=self.flare_cooldown_ms)
         return True
 
@@ -122,6 +143,14 @@ class Player(Actor):
         if self.hp != before:
             self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
         return self.hp - before
+
+    def revive(self, hp):
+        """Lifnar við með hp líf (rúnin Maður); i-frames eftir högg haldast."""
+        self.hp = max(1, min(self.max_hp, int(hp)))
+        self.dead = False
+        self.iframes_ms = max(self.iframes_ms, float(PLAYER["iframes_ms"]))
+        self.hurt_ms = max(self.hurt_ms, float(PLAYER["iframes_ms"]))
+        self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
 
     def take_damage(self, amount, source=None):
         """False í i-frames (líka Dash) eða dauð; annars hp lækkar, 800 ms i-frames,
@@ -144,11 +173,34 @@ class Player(Actor):
     def die(self, source=None):
         if self.dead:
             return
+        hook = self.revive_hook
+        if hook is not None and hook(self):
+            return                      # rúnin Maður: Sunna deyr ekki
         super().die(source)
         self.state = "dead"
         self.dash_left_ms = 0.0
         self.attack_ms = 0.0
         self._emit("player_died", source_id=source_id_of(source))
+
+    def place(self, pos, floor):
+        """Ný hæð: sama Sunna á nýjum stað. Hraði, knockback, Dash-hreyfing og
+        target_prop núllstillt; líf, lampi, vopn, i-frames og cooldowns haldast."""
+        self.floor = floor
+        self.pos = Vector2(pos)
+        self.prev_pos = Vector2(self.pos)
+        self.velocity = Vector2(0, 0)
+        self.move_input = Vector2(0, 0)
+        self.moving = False
+        self._kb_vel = Vector2(0, 0)
+        self._kb_left_ms = 0.0
+        self.dash_left_ms = 0.0
+        self.dash_elapsed_ms = 0.0
+        self.attack_ms = 0.0
+        self.afterimages = []
+        self.target_prop = None
+        self.aim = Vector2(self.pos)
+        if not self.dead:
+            self.state = "move"
 
     def equip(self, weapon):
         """Setur vopnið (Weapon); Player.update kallar á weapon.update(dt)."""
@@ -232,7 +284,7 @@ class Player(Actor):
             if direction.length_squared() > 0:
                 direction.normalize_ip()
                 self._update_facing(direction.x)
-                self._move(direction * (PLAYER["speed"] * walk_ms / 1000.0))
+                self._move(direction * (self.walk_speed * walk_ms / 1000.0))
 
         moved = self.pos - start
         self.velocity = moved / dt if dt > 0 else Vector2(0, 0)

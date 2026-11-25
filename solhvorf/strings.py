@@ -26,6 +26,7 @@ PAUSE = {
     "abandon": "Hætta í runi",
     "menu": "Aðalvalmynd",
     "run_info": "{floor}. hæð · {time} · seed {seed}",
+    "runes": "Rúnir",
 }
 
 # ── Biomes ─────────────────────────────────────────
@@ -98,6 +99,7 @@ GAME_OVER = {
     "silver": "+{n} silfur lagt inn",
     "btn_hub": "Í baðstofuna",
     "btn_menu": "Aðalvalmynd",
+    "seed": "seed {seed}",
 }
 
 # ── [E]-ábendingar (HUD-eining 14) ─────────────────
@@ -105,6 +107,9 @@ PROMPTS = {
     "stairs": "[E] Niður á næstu hæð",
     "brazier": "[E] Kveikja ({cost} lýsi)",
     "barrel": "[E] Taka lýsi",
+    "chest": "[E] Opna kistu",
+    "rune_stone": "[E] Lesa rúnir",
+    "merchant": "[E] Versla",
 }
 
 # ── Lyklar í FEEL (config.py, kafli 16) ────────────
@@ -150,4 +155,64 @@ CLI = {
     "headless": "enginn gluggi og ekkert hljóð; bíður ekki eftir klukkunni",
     "smoke": "sjálfvirk keyrsla: bot í N skref, svo hætt með 0",
     "screenshot": "vista síðasta rammann (1280 × 720) í PATH",
+}
+
+# ── Rúnir (kafli 10, rúnataflan: nafn, merking og áhrif orðrétt) ──
+RUNES = {
+    "fe": {"name": "Fé", "meaning": "auður", "effect": "+50% silfur úr öllu."},
+    "ur": {"name": "Úr", "meaning": "úði", "effect": "Lýsi brennur 20% hægar."},
+    "thurs": {"name": "Þurs", "meaning": "jötunn",
+              "effect": "+2 hámarkslíf (eitt hjarta) og læknar 2 strax."},
+    "oss": {"name": "Óss", "meaning": "ás", "effect": "Blossi kostar 15 lýsi í stað 25."},
+    "reid": {"name": "Reið", "meaning": "ferð", "effect": "+12% hraði."},
+    "kaun": {"name": "Kaun", "meaning": "sár",
+             "effect": "20% líkur á crit sem tvöfaldar damage."},
+    "hagall": {"name": "Hagall", "meaning": "hagl",
+               "effect": "Dash skilur eftir haglél: 12 damage á alla innan 24 px "
+                         "frá upphafsstað."},
+    "naud": {"name": "Nauð", "meaning": "neyð",
+             "effect": "Við 2 líf eða minna: +30% damage og +15% hraði."},
+    "iss": {"name": "Íss", "meaning": "ís",
+            "effect": "Melee-högg hægja á óvinum um 30% í 1500 ms."},
+    "ar": {"name": "Ár", "meaning": "gott ár", "effect": "Læknar 2 líf í byrjun hverrar hæðar."},
+    "sol": {"name": "Sól", "meaning": "sól", "effect": "Ljósradíus lampans +20%."},
+    "tyr": {"name": "Týr", "meaning": "guðinn Týr", "effect": "+20% melee damage."},
+    "bjarkan": {"name": "Bjarkan", "meaning": "björk",
+                "effect": "Lýsistunnur gefa 45 lýsi í stað 30."},
+    "madur": {"name": "Maður", "meaning": "maður",
+              "effect": "Einu sinni í runi: í stað þess að deyja lifnarðu við með 4 líf "
+                        "og ókeypis Blossa."},
+    "logur": {"name": "Lögur", "meaning": "vatn", "effect": "Dash cooldown 30% styttra."},
+    "yr": {"name": "Ýr", "meaning": "bogi",
+           "effect": "Sérárásir (RMB) kosta 30% minna lýsi og skot fljúga 25% hraðar."},
+    "aegishjalmur": {"name": "Ægishjálmur", "meaning": "galdrastafur",
+                     "effect": "Eftir Blossa flýja óvinir innan 80 px í 3000 ms og Blossi "
+                               "cooldown er 2000 ms."},
+    "vegvisir": {"name": "Vegvísir", "meaning": "galdrastafur",
+                 "effect": "Kortið sýnir öll herbergi og tegund þeirra frá byrjun hæðar."},
+}
+
+RARITY_NAMES = {"common": "Algeng", "rare": "Sjaldgæf", "mighty": "Mögnuð"}
+
+# ── Skjár: Rúnaval (kafli 14) ──────────────────────
+RUNE_CHOICE = {
+    "title": "VELDU RÚN",
+    "meaning": "({meaning})",
+    "pick": "[{n}]",
+    "pick_suffix": " velja",
+    "skip": " · [Esc] sleppa",
+}
+
+# ── Huldukonan (kafli 14, „Aðrir skjáir“) ──────────
+MERCHANT = {
+    "title": "HULDUKONAN",
+    "silver": "Silfur: {n}",
+    "flask": "Lýsisflaska",
+    "heart": "Hjarta",
+    "rune": "Rún",
+    "rune_name": "Rún: {name}",
+    "flask_desc": "+{n} lýsi",
+    "heart_desc": "+{n} líf",
+    "sold": "Selt",
+    "hint": "[W/S] velja · [Enter] kaupa · [Esc] loka",
 }

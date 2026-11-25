@@ -49,6 +49,8 @@ class Projectile(Entity):
         self.alive = False              # ónotað þar til reset()
         self.velocity = Vector2(0, 0)
         self.damage = 0
+        self.bonus = 0.0            # bónusar Sunnu þegar skotinu var kastað (kafli 9, regla 1)
+        self.crit = False           # crit kastað þegar skotinu var kastað (regla 2)
         self.owner = "enemy"
         self.pierce = 1
         self.traveled = 0.0
@@ -62,11 +64,13 @@ class Projectile(Entity):
 
     def reset(self, pos, velocity, damage, owner, radius, max_range, pierce=1,
               sprite=None, color=None, source=None, source_id=None,
-              light_radius=0.0, blast_radius=0.0):
+              light_radius=0.0, blast_radius=0.0, bonus=0.0, crit=False):
         self.pos = Vector2(pos)
         self.prev_pos = Vector2(self.pos)
         self.velocity = Vector2(velocity)
         self.damage = int(damage)
+        self.bonus = float(bonus)
+        self.crit = bool(crit)
         self.owner = owner
         self.radius = float(radius)
         self.max_range = float(max_range)

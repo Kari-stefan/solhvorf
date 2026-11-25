@@ -13,11 +13,12 @@ import math
 import pygame
 
 from .. import strings
-from ..config import COLORS, LAMP, OUTLINE, TIMING, UI, WEAPONS, WINDOW
+from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WEAPONS, WINDOW
 from .layout import (DIM_ALPHA, HUD as L, HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
                      SLOT_LABEL_SIZE, TAB_MAP_SCALE)
 from ..world.run_context import SEALS_REQUIRED
+from .glyphs import draw_glyph
 from .widgets import BORDER_PX, draw_panel
 
 MS_PER_S = 1000.0
@@ -66,6 +67,8 @@ class HUD:
         self.biome_name = ""
         self.weapon = "atgeir"
         self.seals = 0                      # brotin innsigli á þessari hæð (eining 11)
+        self.special_cost = None            # kostnaður RMB með rúnum (special_cost_changed)
+        self.runes = []                     # id rúna runsins í röð (eining 10, rune_taken)
         self.time = 0.0                     # eigin klukka HUD (blikk)
         self.banner_text = None
         self.banner_ms = 0.0
@@ -87,10 +90,15 @@ class HUD:
             bus.subscribe("attack_used", self._on_attack_used, owner=self)
             bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
             bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
+            bus.subscribe("special_cost_changed", self._on_special_cost_changed, owner=self)
+            bus.subscribe("rune_taken", self._on_rune_taken, owner=self)
 
     # ── Líftími ───────────────────────────────────
-    def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir"):
+    def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir",
+              runes=None):
         """Kallað af RunState í byrjun hverrar hæðar (ekki í hverjum ramma)."""
+        if runes is not None:
+            self.runes = list(runes)
         self.hp = hp
         self.max_hp = max_hp
         self.oil = float(oil)
@@ -144,6 +152,13 @@ class HUD:
         if seals is not None:
             self.seals = int(seals)
 
+    def _on_special_cost_changed(self, cost, **_):
+        self.special_cost = cost
+
+    def _on_rune_taken(self, rune_id, **_):
+        if rune_id not in self.runes:
+            self.runes.append(rune_id)
+
     def _on_floor_entered(self, **_):
         self.seals = 0
 
@@ -187,7 +202,15 @@ class HUD:
         return (self.time * TIMING["low_oil_blink_hz"]) % 1.0 < 0.5
 
     def rmb_cost(self):
+        if self.special_cost is not None:
+            return self.special_cost
         return WEAPONS[self.weapon]["rmb"]["cost"]
+
+    def rmb_cost_text(self):
+        """Kostnaðurinn án aukastafa nema þess þurfi (5.6)."""
+        cost = round(float(self.rmb_cost()), 1)
+        text = str(int(cost)) if cost == int(cost) else f"{cost:.1f}"
+        return strings.HUD["rmb_cost"].format(cost=text)
 
     def rmb_cost_color(self):
         return COLORS["danger"] if self.oil < self.rmb_cost() else COLORS["focus"]
@@ -260,6 +283,7 @@ class HUD:
         self._draw_floor_label(surf, time_s)
         if floor is not None and floor.rooms:
             self._draw_seals(surf)
+        self._draw_runes(surf)
         self._draw_slots(surf)
         self._draw_banner(surf)
         if prompt:
@@ -332,6 +356,24 @@ class HUD:
         spec = L["seals"]
         self._blit_text(surf, text, spec["pos"], spec["size"], COLORS["focus"], spec["align"])
 
+    def rune_rects(self):
+        """[(rune_id, Rect)] reita einingar 10: mest 8 nýjustu, hægrijafnað í (1248, 648)
+        og nýjasta rúnin lengst til hægri."""
+        spec = L["runes"]
+        shown = self.runes[-spec["max"]:]
+        w, h = spec["size"]
+        right, top = spec["pos"]
+        n = len(shown)
+        return [(rid, pygame.Rect(right - (n - i) * w, top, w, h)) for i, rid in enumerate(shown)]
+
+    def _draw_runes(self, surf):
+        spec = L["runes"]
+        pad = spec["glyph_pad"]
+        for rid, rect in self.rune_rects():
+            draw_panel(surf, rect)
+            color = RARITY_COLORS[RUNES[rid]["rarity"]]
+            draw_glyph(surf, rid, rect.inflate(-2 * pad, -2 * pad), color, spec["glyph_width"])
+
     def _draw_slots(self, surf):
         weapon_icon = self._sprite("w_" + self.weapon)
         for key in SLOT_KEYS:
@@ -352,7 +394,7 @@ class HUD:
                 self._draw_cooldown(surf, rect, self.cooldown_fraction("dash"))
             if key == "slot_rmb":
                 ix, iy = SLOT_COST_INSET
-                self._blit_text(surf, strings.HUD["rmb_cost"].format(cost=self.rmb_cost()),
+                self._blit_text(surf, self.rmb_cost_text(),
                                 (rect.right - ix, rect.y + iy), SLOT_COST_SIZE,
                                 self.rmb_cost_color(), "right")
             self._blit_text(surf, strings.HUD[key],

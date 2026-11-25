@@ -33,6 +33,12 @@ class Skuggabaldur(Enemy):
     def apply_knockback(self, vec):
         pass
 
+    def slow(self, fraction, ms):       # rúnirnar Íss og Ægishjálmur hafa engin áhrif
+        pass
+
+    def fear(self, ms):
+        pass
+
     def die(self, source=None):
         pass
 

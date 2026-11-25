@@ -5,8 +5,10 @@ Hver tegund er undirklasi sem notar sömu StateMachine (mynd 9) og yfirskrifar
 í leiknum), sem hefur floor, player, flow, lightmap, visible, bus, rng,
 collision, spawn_projectile(**kwargs) og spawn_pickup(kind, pos, amount).
 
-Sameiginlegar stöður: idle, chase, windup, attack, recover og stunned.
+Sameiginlegar stöður: idle, chase, windup, attack, recover, stunned og fear.
 Utan ljóss eru óvinir 25% hraðari og aðeins augun eru teiknuð (emissive).
+Rúnir (M5): `slow(fraction, ms)` hægir á allri hreyfingu (sterkasta hægingin
+gildir, rúnin Íss) og `fear(ms)` lætur óvininn flýja frá Sunnu (Ægishjálmur).
 """
 
 import pygame
@@ -22,6 +24,7 @@ HEART_HP = 2                # hjarta sem Elite sleppir: 2 líf (kafli 8: „hver
 OUTLINE_BLINK_OFFSETS = ((1, 0), (-1, 0), (0, 1), (0, -1))   # hvít útlína í Windup
 _MOVE_EPS = 1e-9
 _TIMER_EPS_MS = 1e-6         # 12 × (1000 / 60) má ná 200 þótt summan verði 199.999…
+_NEIGHBOURS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
 
 _body_cache = {}
@@ -88,6 +91,8 @@ class Enemy(Actor):
         self.vulnerable_mult = 1.0
         self.death_ms = 0.0
         self.attack = None              # Attack sem óvinurinn bjó til (telegraph)
+        self.slows = []                 # [[fraction, ms eftir]] (rúnin Íss)
+        self.fear_ms = 0.0              # ótti eftir (rúnin Ægishjálmur)
         self.fsm = StateMachine(owner=self, initial="idle")
 
     # ── Eiginleikar ───────────────────────────────
@@ -102,6 +107,17 @@ class Enemy(Actor):
     @property
     def dark_halved(self):
         return False
+
+    @property
+    def slow_mult(self):
+        """1 − sterkasta virka hægingin."""
+        if not self.slows:
+            return 1.0
+        return max(0.0, 1.0 - max(f for f, _ in self.slows))
+
+    @property
+    def feared(self):
+        return self.fear_ms > 0
 
     @property
     def player(self):
@@ -129,19 +145,19 @@ class Enemy(Actor):
         return (self.dist_to(p) <= WORLD["fov_tiles"] * TILE) and self.has_los(p)
 
     def move_toward(self, goal, dt, speed):
-        """Færir í átt að goal um mest speed × dt (fer ekki fram hjá)."""
+        """Færir í átt að goal um mest speed × slow_mult × dt (fer ekki fram hjá)."""
         d = Vector2(goal) - self.pos
         dist = d.length()
         if dist <= _MOVE_EPS:
             return
-        step = speed * dt
+        step = speed * self.slow_mult * dt
         self._move_by(d * min(1.0, step / dist))
 
     def move_dir(self, direction, dt, speed):
         d = Vector2(direction)
         if d.length_squared() <= _MOVE_EPS:
             return
-        self._move_by(d.normalize() * (speed * dt))
+        self._move_by(d.normalize() * (speed * self.slow_mult * dt))
 
     def steer_to(self, target, dt, speed=None):
         """Bein lína ef sjónlína er til; annars miðja næsta tile úr FlowField."""
@@ -190,6 +206,38 @@ class Enemy(Actor):
         if self.dead:
             return
         self.stun(FLARE["stun_ms"])
+
+    def slow(self, fraction, ms):
+        """Hægir á hreyfingu um fraction í ms; sterkasta virka hægingin gildir."""
+        if self.dead or ms <= 0 or fraction <= 0:
+            return
+        self.slows.append([float(fraction), float(ms)])
+
+    def fear(self, ms):
+        """Flýr frá Sunnu í ms; vönkun gengur fyrir og óttatíminn líður á meðan."""
+        if self.dead or ms <= 0:
+            return
+        self.fear_ms = max(self.fear_ms, float(ms))
+        if not self.stunned and self.fsm.state != "fear":
+            self.fsm.set_state("fear")
+
+    def flee_goal(self):
+        """Miðja nágranna-tile með hæsta FlowField-gildið (fjærst Sunnu), eða None."""
+        floor = self.world.floor
+        flow = getattr(self.world, "flow", None)
+        if floor is None or flow is None:
+            return None
+        tx, ty = floor.tile_at(self.pos)
+        best = flow.value(tx, ty)
+        if best < 0:
+            return None
+        goal = None
+        for ox, oy in _NEIGHBOURS:
+            v = flow.value(tx + ox, ty + oy)
+            if v > best:
+                best = v
+                goal = Vector2((tx + ox + 0.5) * TILE, (ty + oy + 0.5) * TILE)
+        return goal
 
     def on_hurt(self, amount, source):
         if self.fsm.state == "idle":
@@ -251,7 +299,30 @@ class Enemy(Actor):
 
     def state_stunned(self, dt):
         if not self.stunned:
+            self.fsm.set_state("fear" if self.feared else self.resume_state())
+
+    def enter_fear(self):
+        self.cancel_attack()
+
+    def state_fear(self, dt):
+        if not self.feared:
             self.fsm.set_state(self.resume_state())
+            return
+        goal = self.flee_goal()
+        if goal is not None:
+            self.move_toward(goal, dt, self.speed)
+        else:
+            self.move_dir(self.away_from_player(), dt, self.speed)
+
+    def _tick_effects(self, step_ms):
+        if self.slows:
+            for s in self.slows:
+                s[1] -= step_ms
+            self.slows = [s for s in self.slows if s[1] > _TIMER_EPS_MS]
+        if self.fear_ms > 0:
+            self.fear_ms -= step_ms
+            if self.fear_ms <= _TIMER_EPS_MS:
+                self.fear_ms = 0.0
 
     # ── Uppfærsla (Template Method) ───────────────
     def update(self, dt):
@@ -266,6 +337,7 @@ class Enemy(Actor):
         if self.stunned and self.fsm.state != "stunned":
             self.fsm.set_state("stunned")
         self.fsm.update(dt)
+        self._tick_effects(dt * 1000.0)
         self._update_facing()
 
     def _update_facing(self):
