@@ -1762,6 +1762,42 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P14 ──
 
+EXTRA_SPRITES.update({
+    # P14 · bærinn á sigurskjánum (states/victory.py les gridið)
+    "f_baer": dict(eye="#FFFFFF", grid=[
+        ".....................................xxx....................",
+        "............................wwwww....gGG....................",
+        "...........................sssssss...gGG....................",
+        "..........................ssUUwUuss..gGG....................",
+        ".........wwwww...........ssUUUwuUUss.gGG.......wwwww........",
+        "........sssssss.........ssUUUwNwUUUssgGG......sssssss.......",
+        ".......ssuUwUUss.......ssUUUwnNnwUuUsgGG.....ssUUwUUss......",
+        "......ssuUUwUuUss.....EuUUUwNnNnNwUUUUE.....ssUUuwUUUss.....",
+        ".....ssuUUwNwUUUss...EuUUUwnTTTTTnwUUuUE...ssUUuwNwUuUss....",
+        "....ssuUUwnNnwUUuss.EuUUUwNnNyyyNnNwuUUUE.ssUUuwnNnwUUUss...",
+        "...EUuUUwNnNnNwuUUUEuUUUwnNnNyyyNnNnwUUUuEUUUuwNnNnNwUUuUE..",
+        "..EUuUUwnNnNnNnwUUEuUUUwNnNnTTTTTnNnNwUuEUUUuwnNnNnNnwuUUUE.",
+        ".EUuUUwNnNnNnNnNwEuUUUUnNnNnNnNnNnNnNnuEUUUuwNnNnNnNnNwUUUuE",
+        "EUuUUwnNnNnNnNnNnwUUUUunNnNnNnNnNnNnNnEUUUuwnNnNnNnNnNnwUuUU",
+        "UuUUwNnNnNnNnNnNnNwUUuUnNnNnNnNnNnNnNnUUUuwNnNnNnNnNnNnNwUUU",
+        "uUUUnNnNnNnNnNnNnNnUuUUnNnNnNnNnNnNnNnUUuUnNnNnNnNnNnNnNnUUU",
+        ".UUUnNnNnTTTTTnNnNnUUUUnNnNnNnNnNnNnNnUUUUnNnNnTTTTTnNnNnUU.",
+        ".UUUnNnNnTYyyTnNnNnUUUUnNnNnNnNnNnNnNnUUUUnNnNnTYyyTnNnNnUU.",
+        ".TTTnNnNnTyyyTnNnNnTTTTnNnNnNnNnNnNnNnTTTTnNnNnTyyyTnNnNnTT.",
+        ".UUUnNnNnTTTTTnNnNnUUUUnNnNnNnNnNnNnNnUUUUnNnNnTTTTTnNnNnUU.",
+        ".UUUnNnNnNnNnNnNnNnUUUUnNnNnTTTTTnNnNnUUUUnNnNnNnNnNnNnNnUU.",
+        ".TTTnNnNnNnNnNnNnNnTTTTnNnNnTNNNTnNnNnTTTTnNnNnNnNnNnNnNnTT.",
+        ".UUUnNnNnNnNnNnNnNnUUUUnNnNnTNNNTnNnNnUUUUnNnNnNnNnNnNnNnUU.",
+        ".UUUnNnNnNnNnNnNnNnUUUUnNnNnTNNNTnNnNnUUUUnNnNnNnNnNnNnNnUU.",
+        ".TTTnNnNnNnNnNnNnNnTTTTnNnNnTNNNTnNnNnTTTTnNnNnNnNnNnNnNnTT.",
+        ".UUUnNnNnNnNnNnNnNnUUUUnNnNnTNNyTnNnNnUUUUnNnNnNnNnNnNnNnUU.",
+        ".GGGnNnNnNnNnNnNnNnGGGGnNnNnTNNNTnNnNnGGGGnNnNnNnNnNnNnNnGG.",
+        ".GGGnNnNnNnNnNnNnNnGGGGnNnNnTNNNTnNnNnGGGGnNnNnNnNnNnNnNnGG.",
+        ".GGGnNnNnNnNnNnNnNnGGGGnNnNnTNNNTnNnNnGGGGnNnNnNnNnNnNnNnGG.",
+        "swwwwwwswwwwwwswwwwwwswwwwwwswwwwwwswwwwwwswwwwwwswwwwwwswww",
+    ]),
+})
+
 # ── Áfangi 2 · P15 ──
 
 # ── Áfangi 2 · lok bylgju 3 ──
