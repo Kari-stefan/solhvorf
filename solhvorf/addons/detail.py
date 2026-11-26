@@ -5,11 +5,13 @@ AssetFactory.floor_surface eru ósnert. Engin spilun breytist: ekkert skraut fæ
 árekstur og floor.tiles, floor.blocked og props eru aðeins lesin.
 
 Röð bökunar:
-  1. gólf: grunnlitur, blettir í klösum (suð úr smoothscale), troðnar slóðir
+  1. gólf: grunnlitur, hellur með samskeytum (P24a; ís: rispur og snjór, mold:
+     kögglar og fjalir), troðnar slóðir undir samskeytunum
   2. gólfskraut eftir biome (í klösum) og hrúgur upp við veggi
   3. sérkenni herbergja (rúnahringur, ábreiður, klóför, merki Boss-salar ...)
   4. mjúkur skuggi á gólfi við veggi (BLEND_RGB_MULT)
-  5. veggir: toppar með áferð og brún, framhliðar (stuðlaberg, ísblokkir, hleðsla)
+  5. veggir: toppar með klettaáferð, dökkri skör og ljósri brún gólfmegin (P24a);
+     framhliðar (stuðlaberg, ísblokkir, hleðsla) ná upp á tile fyrir ofan (P24a)
   6. skraut á veggjum og í hornum, hlutir upp við norðurvegg
   7. hættu- og dyra-tile fá aftur upprunalega pixla; utan beltisins er svart
 
@@ -39,17 +41,48 @@ RESTORED_TILES = (T_DOOR, T_CRACK, T_ICE, T_BONES)   # ósnert: sömu pixlar og 
 SHADOW_NORTH = (0.62, 0.74, 0.85, 0.93)     # undir framhlið (4 px)
 SHADOW_SIDE = (0.80, 0.91)                  # vinstri/hægri veggur (2 px)
 SHADOW_SOUTH = (0.88,)                      # veggur fyrir neðan (1 px)
+ICE_TAPER = (0.25, 0.5, 0.75)               # P24a: styrkur norðurskugga næst svelli (px 0, 1, 2)
 
-# Gólfblettir (klasar): suð í NOISE_CELL px reitum, skalað mjúkt og þröskuldað.
-NOISE_CELL = 22
+# Suð (mjúkt, þröskuldað) fyrir rof í troðnum slóðum. Stóru gólfblettirnir (felulitir)
+# eru horfnir í P24a: í þeirra stað koma hellur (SLABS).
 LIGHT_NOISE_CELL = 16
 NOISE_BLOCK = 1             # suð í 1 px (2 = grófari blokkir)
-# Þekja (hlutfall gólfs) en ekki föst suðgildi: þröskuldur er fundinn úr sýni.
-DARK_COVER = 0.20           # dökkir blettir (floor2)
-DARK_DITHER_COVER = 0.30    # dithered jaðar dökku blettanna
-LIGHT_COVER = 0.10          # ljósir blettir (light1)
 GRAIN_PER_TILE = 3          # stakir 1 px dílar (d/l) per gólf-tile: kornótt áferð
 LIGHT_BLOT_MIX = 0.10       # light1 = blanda gólfs og veggjar
+
+# P24a · Hellugólf: óreglulegar hellur í múrsteinsröð (punktanet með hnikum).
+# cw/rh: bil punkta (hellan er 2 × cw á breidd), jx/jy: hnik punkta, hdrop: líkur á
+# að lárétt samskeyti vanti (hellur renna saman), vkeep/vextra: lóðrétt samskeyti,
+# part: hluti hvers samskeytis sem er teiknaður (1.0 = allt; mold: rofnar sprungur),
+# tones: (litur, líkur) á hellu í öðrum tón, hi: litur brúnar við samskeyti.
+SLABS = {
+    1: dict(cw=13, rh=12, jx=3, jy=2, hdrop=0.16, vkeep=0.92, vextra=0.10, part=1.0,
+            tones=(("d", 0.14), ("lt", 0.10)), hi="hi"),
+    2: dict(cw=24, rh=19, jx=6, jy=4, hdrop=0.30, vkeep=0.70, vextra=0.04, part=1.0,
+            tones=(("d", 0.16), ("lt", 0.10)), hi="f"),
+    3: dict(cw=26, rh=20, jx=7, jy=6, hdrop=0.45, vkeep=0.60, vextra=0.0, part=0.6,
+            tones=(), hi="l"),
+}
+SLAB_HI_MIX = 0.30          # ljós brún við samskeyti: blanda gólfs og veggjar
+SLAB_TONE_MIX = 0.12        # ljósari hellur
+ICE_SCRATCH_PER_TILE = 0.30  # rispuhópar á ís (per gólf-tile)
+ICE_SNOW_CHANCE = 0.22       # snjór í lægð við samskeyti (per punkt)
+MUD_CLODS_PER_TILE = 2       # moldarkögglar per gólf-tile
+MUD_PLANKS = (1, 3)          # fjalir per herbergi (min, max)
+
+# P24a · Toppar veggja: samfelld klettaáferð (TOPTEX_SIZE px, endurtekin) margfölduð
+# eftir fjarlægð frá gólfi; brún gólfmegin: dökk skör, ljós brún, ljós klettur.
+TOPTEX_SIZE = 96
+TOPTEX_SEED = 0x70F7E7
+TOPTEX_DENSITY = 15         # einn steinn á hverja 15 px² áferðar
+TOPTEX_BOULDERS = 0.15      # hlutfall stærri steina
+TOP_FADE_K = 0.028          # birta = 1 − k · fjarlægð (px) frá gólfi ...
+TOP_FADE_MIN = 0.40         # ... en aldrei dekkra en þetta
+TOP_VARIANTS = 4            # afbrigði brúnar (hnik)
+FACE_EXT = 10               # framhlið nær EXT px upp á vegg-tile fyrir ofan
+# margföldun efst í hárri framhlið (efst → niður); síðustu 4 línurnar eru á framhliðar-tile
+FACE_FADE = (0.42, 0.48, 0.54, 0.60, 0.66, 0.71, 0.76, 0.80, 0.84, 0.87,
+             0.90, 0.93, 0.96, 0.98)
 
 # Klasar gólfskrauts (suð sótt í miðju tile)
 CLUSTER_CELL = 56
@@ -98,6 +131,12 @@ CHEST_RUG = (44, 30)
 MERCHANT_RUG = (64, 40)
 FEATURE_CLEAR_R = {"rune": 40, "chest": 34, "merchant": 42, "boss": 62}
 STAIR_FAN_TILES = 3
+STAIR_INSET = 3             # P24a: opið nær yfir 2 tiles nema 3 px karma hvorum megin
+STAIR_STEPS = 4
+STAIR_TINT = (28, 34, 50)   # kalt ljós (ADD) efst í geislanum á gólfinu
+WEB_R = (10, 13)            # P24a: radíus vefja (px)
+WEB_SPOKES = (0.10, 0.62, 1.05, 1.47)   # horn geislaþráða (rad, 0 = lárétt út frá horni)
+WEB_RINGS = (0.38, 0.68, 0.96)          # þverþræðir (hlutfall af radíus)
 COLD_COLOR = "#B9BED0"      # kalt loft úr uppganginum (PALETTE "s")
 COLD_MIX = 0.16
 
@@ -162,37 +201,48 @@ STAMPS = {
         ".DDDDDDDD.",
     ],
     "stalagmite": [
-        "...r...",
-        "...hv..",
-        "..hve..",
-        "..hve..",
-        "..hvve.",
-        ".hhvoe.",
-        ".hvvoe.",
-        ".hvvoe.",
-        "hhvvooe",
-        "hvvoooe",
-        "eeeeeee",
+        "....r....",
+        "....rh...",
+        "...rhv...",
+        "...rhve..",
+        "...rhvo..",
+        "..rhhvoe.",
+        "..rhvvoe.",
+        "..rhvvooe",
+        ".rhhvvooe",
+        ".rhvvvooe",
+        "rhhvvvooe",
+        "rhvvvoooe",
+        "eeeeeeeee",
     ],
     "rubble": [
-        "...rh.....",
-        ".rhvhe.rh.",
-        "rhvvoe.hve",
-        "hvvooeehoe",
-        ".eeee.eee.",
+        "....rr.......",
+        "...rhhv......",
+        "..rhhvvo..rr.",
+        ".rrhvvooerhve",
+        "rhhvhvoeerhoe",
+        "rhvvvooeehvoe",
+        ".eeeeeeeeeee.",
     ],
     "stump": [
-        ".rrrrrrr..",
-        "rhhrrhrhr.",
-        "hvvvvvvoe.",
-        "hvhvvvooe.",
-        "hvhvvvooe.",
-        "hvvvevooe.",
-        "hvvvvvooe.",
-        "hhvvvoooee",
-        "eeeeeeeee.",
+        "....r.r....",
+        "..rrhrhr.r.",
+        ".rhhrhhhrh.",
+        ".ehhhhhhhoe",
+        ".rhvvvvvooe",
+        ".rhvhvvvooe",
+        ".rhvhvvooee",
+        ".rhvhvvvooe",
+        ".rhvvvvvooe",
+        ".rhvhvvooee",
+        ".rhvhvvvooe",
+        "rrhvvvvvooe",
+        "rhhvvvvoooe",
+        "rhvvvvvoooe",
+        ".eeeeeeeee.",
     ],
 }
+
 RUNE_GLYPH_STAMPS = (
     ["c..", "cc.", "c.c", "c..", "c.."],   # ᚠ
     ["c.c", "cc.", "c..", "cc.", "c.c"],
@@ -273,6 +323,16 @@ def palette_for(biome):
         "web": _mix(_rgb(WEB_COLOR), W, 0.35),
         "cold": _mix(F, _rgb(COLD_COLOR), COLD_MIX), "cold2": _mix(F, _rgb(COLD_COLOR), COLD_MIX * 2),
         "hole": _rgb(PALETTE["k"]),
+        # P24a: hellugólf
+        "hi": _mix(F, W, SLAB_HI_MIX), "lt": _mix(F, W, SLAB_TONE_MIX),
+        "plank": _mix(F, wood, 0.62), "plank_hi": _mix(_mix(F, wood, 0.62), straw, 0.30),
+        "plank_d": _mix(_shade(F, 0.70), mud, 0.45),
+        # P24a: klettaáferð á toppum veggja
+        "tex_lo": _shade(E, 0.80), "tex_base": _mix(E, W, 0.22),
+        "tex_a": _mix(E, W, 0.36), "tex_b": _mix(E, W, 0.50), "tex_hi": _mix(E, W, 0.70),
+        # P24a: uppgangur
+        "stair_light": _mix(_rgb(COLD_COLOR), WHITE, 0.35),
+        "web_hi": _mix(_rgb(WEB_COLOR), WHITE, 0.45),
     }
     if idx == 2:
         # ís: framhlið bjartari í toppinn, toppar veggja með hrími
@@ -333,6 +393,155 @@ def stamp_sprite(name, pal, key, outline=False, flip=False):
         img = _grid_surface(grid, pal, _rgb(OUTLINE) if outline else None)
         if flip:
             img = pygame.transform.flip(img, True, False)
+        _SPRITE_CACHE[ck] = img
+    return img
+
+
+def _wobbles():
+    tables = _SPRITE_CACHE.get("wobbles")
+    if tables is None:
+        rnd = random.Random(TOPTEX_SEED ^ 0x5A5A)
+        tables = []
+        for _ in range(TOP_VARIANTS):
+            w = rnd.randint(0, 2)
+            row = []
+            for _ in range(TILE):
+                w = max(0, min(2, w + rnd.choice((-1, 0, 0, 1))))
+                row.append(w)
+            tables.append(row)
+        _SPRITE_CACHE["wobbles"] = tables
+    return tables
+
+
+def top_texture(pal, bi, pkey):
+    """Samfelld klettaáferð toppa (TOPTEX_SIZE px, endurtekin án samskeyta), í cache.
+    Eigin slembiröð (ekki bökunarinnar), svo cache breyti aldrei mynd hæðar."""
+    ck = ("toptex", pkey)
+    img = _SPRITE_CACHE.get(ck)
+    if img is not None:
+        return img
+    S = TOPTEX_SIZE
+    rnd = random.Random(TOPTEX_SEED + bi)
+    img = pygame.Surface((S, S), depth=32)
+    img.fill(pal["tex_lo"])
+
+    def wfill(c, x, y, w, h):
+        if w <= 0 or h <= 0:
+            return
+        for ox in (0, -S):
+            for oy in (0, -S):
+                img.fill(c, (x + ox, y + oy, w, h))
+
+    bodies = (pal["tex_base"], pal["tex_a"], pal["tex_a"], pal["tex_b"])
+    extra = []
+    if bi == 2:
+        extra = [(pal["frost_dim"], _mix(pal["frost_dim"], pal["frost"], 0.5))] * 2
+    elif bi == 3:
+        extra = [(pal["turf_d"], pal["turf"]), (pal["turf"], pal["turf_l"])]
+    for _ in range(S * S // TOPTEX_DENSITY):
+        x, y = rnd.randrange(S), rnd.randrange(S)
+        if rnd.random() < TOPTEX_BOULDERS:
+            w, h = rnd.randint(6, 9), rnd.randint(5, 7)
+        else:
+            w, h = rnd.randint(3, 6), rnd.randint(3, 5)
+        if extra and rnd.random() < 0.22:
+            body, hi = rnd.choice(extra)
+        else:
+            body = rnd.choice(bodies)
+            hi = pal["tex_hi"] if body != pal["tex_base"] else pal["tex_b"]
+        wfill(body, x + 1, y, w - 2, h)
+        wfill(body, x, y + 1, w, h - 2)
+        wfill(hi, x + 1, y, w - 2, 1)
+        wfill(hi, x, y + 1, 1, h - 3)
+        wfill(pal["tex_lo"], x + 1, y + h - 1, w - 2, 1)
+        wfill(pal["tex_lo"], x + w - 1, y + 1, 1, h - 2)
+    _SPRITE_CACHE[ck] = img
+    return img
+
+
+def top_pieces(pal, pkey, key, v):
+    """(margföldun, brún) fyrir topp-tile: key = gólf í (N, V, A, NV, NA, SV, SA).
+    Birta fellur með fjarlægð frá gólfi; brún gólfmegin: skör, ljós brún, ljós klettur."""
+    ck = ("toppc", pkey, key, v)
+    hit = _SPRITE_CACHE.get(ck)
+    if hit is not None:
+        return hit
+    offs = ((0, -1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1))
+    rects = [(dx * TILE, dy * TILE) for (dx, dy), on in zip(offs, key) if on]
+    mult = pygame.Surface((TILE, TILE), depth=32)
+    if not rects:
+        g = int(round(255 * TOP_FADE_MIN))
+        mult.fill((g, g, g))
+        hit = (mult, None)
+        _SPRITE_CACHE[ck] = hit
+        return hit
+    band = pygame.Surface((TILE, TILE), pygame.SRCALPHA)
+    band.fill((0, 0, 0, 0))
+    wob = _wobbles()[v]
+    cols = (pal["base"], pal["rim"], pal["fh"], pal["fv"])
+    for py in range(TILE):
+        for px in range(TILE):
+            cx, cy = px + 0.5, py + 0.5
+            best, t = 1e9, 0
+            for rx, ry in rects:
+                dx = max(rx - cx, 0.0, cx - (rx + TILE))
+                dy = max(ry - cy, 0.0, cy - (ry + TILE))
+                d = math.hypot(dx, dy)
+                if d < best:
+                    best, t = d, (py if dx > dy else px)
+            f = max(TOP_FADE_MIN, 1.0 - TOP_FADE_K * best)
+            g = int(round(255 * f))
+            mult.set_at((px, py), (g, g, g))
+            w = wob[t]
+            if best < 1:
+                band.set_at((px, py), cols[0])
+            elif best < 2:
+                band.set_at((px, py), cols[1])
+            elif best < 3 + w:
+                band.set_at((px, py), cols[2])
+            elif best < 4 + w:
+                band.set_at((px, py), cols[3])
+    hit = (mult, band)
+    _SPRITE_CACHE[ck] = hit
+    return hit
+
+
+def face_fade_strip():
+    img = _SPRITE_CACHE.get("face_fade")
+    if img is None:
+        img = pygame.Surface((TILE, len(FACE_FADE)), depth=32)
+        for i, f in enumerate(FACE_FADE):
+            g = int(round(255 * f))
+            img.fill((g, g, g), (0, i, TILE, 1))
+        _SPRITE_CACHE["face_fade"] = img
+    return img
+
+
+def stair_tread_colors(pal):
+    """Litir þrepanna í uppganginum, neðst → efst (lýsast upp á við)."""
+    return [_mix(pal["fv"], pal["stair_light"], 0.22 + 0.62 * k / max(1, STAIR_STEPS - 1))
+            for k in range(STAIR_STEPS)]
+
+
+def stair_fan(ow):
+    """Kaldur ljósgeisli frá uppganginum (ADD-lag): breikkar og dofnar í þrepum."""
+    ck = ("stair_fan", ow)
+    img = _SPRITE_CACHE.get(ck)
+    if img is None:
+        length = STAIR_FAN_TILES * TILE
+        width = ow + 2 * (length // 3) + 2
+        img = pygame.Surface((width, length), depth=32)
+        img.fill(BLACK)
+        cx = width // 2
+        for r in range(length):
+            band = 4 - (r * 4) // length                # 4 … 1
+            k = band / 4.0
+            hw = (ow - 4) // 2 + r // 3
+            core = int(hw * 0.6)
+            outer = tuple(int(c * k * 0.5) for c in STAIR_TINT)
+            inner = tuple(int(c * k) for c in STAIR_TINT)
+            img.fill(outer, (cx - hw, r, 2 * hw, 1))
+            img.fill(inner, (cx - core, r, 2 * core, 1))
         _SPRITE_CACHE[ck] = img
     return img
 
@@ -402,6 +611,7 @@ class _Baker:
                 for dx in (-1, 0, 1):
                     busy.add((cx + dx, cy + dy))
         self.busy = busy
+        self.stairs = None          # (tx, ty) vinstra tile uppgangsins (P24a)
         self.clear_zones = []       # (cx, cy, r) px: ekkert tilviljunarskraut
         for room in floor.rooms:
             rr = FEATURE_CLEAR_R.get(room.type)
@@ -499,7 +709,8 @@ class _Baker:
     # ── aðalröð ──
     def bake(self):
         self.floor_base()
-        self.paths()
+        self.paths()            # slóðir undir samskeytunum: slitnar hellur
+        self.flush_layer()
         self.decals()
         self.wall_piles()
         self.room_features()
@@ -518,16 +729,14 @@ class _Baker:
         self.regular = self.tile_mask(lambda tx, ty, t: t == T_FLOOR)
         self.check = self.checker()
         self.paint(self.regular, pal["floor"])
-        n1 = self.noise(NOISE_CELL)
-        dark = self.mask_at_least(n1, self.top_value(n1, DARK_COVER))
-        edge = self.mask_at_least(n1, self.top_value(n1, DARK_DITHER_COVER))
-        edge.erase(dark, (0, 0))
-        edge = edge.overlap_mask(self.check, (0, 0))
-        dark.draw(edge, (0, 0))
-        self.paint(dark.overlap_mask(self.regular, (0, 0)), pal["d"])
+        # P24a: hellur með samskeytum í stað skýjaðra bletta (felulita)
+        self.slabs(SLABS[self.bi])
+        if self.bi == 2:
+            self.ice_scratches()
+        elif self.bi == 3:
+            self.mud_clods()
+            self.planks()
         n2 = self.noise(LIGHT_NOISE_CELL)
-        light = self.mask_at_least(n2, self.top_value(n2, LIGHT_COVER))
-        self.paint(light.overlap_mask(self.regular, (0, 0)), pal["l"])
         self.patch_noise = n2
         rnd = self.rng.randrange
         dcol, lcol = pal["d"], pal["l"]
@@ -541,6 +750,172 @@ class _Baker:
                 fill(dcol if v & 1 else lcol, (x + (v >> 1) % TILE, y + (v >> 1) // TILE, 1, 1))
         self.cluster = self.noise(CLUSTER_CELL)
         self.family = self.noise(CLUSTER_CELL * 2)
+
+    # ── 1b. hellugólf (P24a) ──
+    def new_layer(self):
+        """Autt lag (svart = ekkert) sem flush_layer leggur aðeins á venjulegt gólf."""
+        layer = pygame.Surface(self.size, depth=32)
+        layer.fill(BLACK)
+        self.layer = layer
+        return layer
+
+    def flush_layer(self):
+        layer = self.layer
+        reg = self.regular.to_surface(setcolor=WHITE, unsetcolor=BLACK)
+        layer.blit(reg, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        layer.set_colorkey(BLACK)
+        self.surf.blit(layer, (0, 0))
+        self.layer = None
+
+    def slabs(self, cfg):
+        """Hellur í múrsteinsröð úr punktaneti með hnikum: samskeyti 1 px (dökk) með
+        ljósri brún, stöku hella í öðrum tón. Teiknað á lag sem nær aðeins á gólf."""
+        rng = self.rng
+        rnd = rng.random
+        pal = self.pal
+        layer = self.new_layer()
+        w, h = self.size
+        cw, rh, jx, jy = cfg["cw"], cfg["rh"], cfg["jx"], cfg["jy"]
+        cols, rows = w // cw + 3, h // rh + 3
+        pts = [[((i - 1) * cw + int(rnd() * (2 * jx + 1)) - jx,
+                 (j - 1) * rh + int(rnd() * (2 * jy + 1)) - jy) for i in range(cols)]
+               for j in range(rows)]
+        draw = self.drawable
+
+        def near(p):
+            return (p[0] // TILE, p[1] // TILE) in draw
+
+        hdrop, vkeep, vextra, part = cfg["hdrop"], cfg["vkeep"], cfg["vextra"], cfg["part"]
+        segs = []                       # (a, b, lárétt)
+        for j in range(rows):
+            row = pts[j]
+            for i in range(cols - 1):
+                if rnd() < hdrop:
+                    continue
+                a, b = row[i], row[i + 1]
+                if near(a) or near(b):
+                    segs.append((a, b, True))
+        tones = cfg["tones"]
+        poly = pygame.draw.polygon
+        for j in range(rows - 1):
+            joints = [i for i in range(cols)
+                      if rnd() < (vkeep if (i + j) % 2 == 0 else vextra)]
+            top, bot = pts[j], pts[j + 1]
+            for i in joints:
+                a, b = top[i], bot[i]
+                if near(a) or near(b):
+                    segs.append((a, b, False))
+            toned = False               # tvær tónhellur hlið við hlið renna ekki saman
+            for i0, i1 in zip(joints, joints[1:]):
+                r = rnd()
+                was = toned
+                toned = False
+                for key, p in tones:
+                    if r < p:
+                        if not was and (near(top[i0]) or near(bot[i1])):
+                            poly(layer, pal[key], top[i0:i1 + 1] + bot[i0:i1 + 1][::-1])
+                            toned = True
+                        break
+                    r -= p
+        if part < 1.0:
+            cut = []
+            for a, b, horiz in segs:
+                t0 = rnd() * (1.0 - part)
+                t1 = t0 + part
+                cut.append(((int(a[0] + (b[0] - a[0]) * t0), int(a[1] + (b[1] - a[1]) * t0)),
+                            (int(a[0] + (b[0] - a[0]) * t1), int(a[1] + (b[1] - a[1]) * t1)),
+                            horiz))
+            segs = cut
+        line = pygame.draw.line
+        hi, joint = pal[cfg["hi"]], pal["D"]
+        for a, b, horiz in segs:
+            if horiz:
+                line(layer, hi, (a[0], a[1] + 1), (b[0], b[1] + 1))
+            else:
+                line(layer, hi, (a[0] + 1, a[1]), (b[0] + 1, b[1]))
+        for a, b, _ in segs:
+            line(layer, joint, a, b)
+        self.slab_pts = pts
+
+    def ice_scratches(self):
+        """Ís: fínar rispur í hópum og snjór í lægðum við samskeyti."""
+        rng = self.rng
+        pal = self.pal
+        layer = self.layer
+        line = pygame.draw.line
+        dirs = ((5, 0), (5, 2), (4, 3), (5, -2), (4, -3), (3, 4))
+        for (tx, ty) in self.floor_list:
+            if self.tiles[ty][tx] != T_FLOOR or rng.random() >= ICE_SCRATCH_PER_TILE:
+                continue
+            x, y = tx * TILE + rng.randint(0, 15), ty * TILE + rng.randint(0, 15)
+            dx, dy = rng.choice(dirs)
+            k = rng.uniform(1.0, 1.8)
+            col = pal["f"] if rng.random() < 0.6 else pal["l"]
+            for n in range(rng.randint(1, 3)):
+                ox, oy = (n * 2, 0) if abs(dy) > abs(dx) else (0, n * 2)
+                line(layer, col, (x + ox, y + oy), (x + ox + int(dx * k), y + oy + int(dy * k)))
+        draw = self.floor_set
+        for row in self.slab_pts:
+            for (px_, py_) in row:
+                if (px_ // TILE, py_ // TILE) not in draw or rng.random() >= ICE_SNOW_CHANCE:
+                    continue
+                w = rng.randint(3, 6)
+                layer.fill(pal["F"], (px_ - w // 2 + 1, py_ + 1, max(1, w - 2), 1))
+                layer.fill(pal["f"], (px_ - w // 2, py_ + 2, w, 1))
+                layer.fill(pal["f"], (px_ - w // 2 + 1, py_ + 3, max(1, w - 3), 1))
+
+    def mud_clods(self):
+        """Troðin mold: smáir kögglar (ljós toppur, dökkur skuggi) og för."""
+        rng = self.rng
+        pal = self.pal
+        fill = self.layer.fill
+        for (tx, ty) in self.floor_list:
+            if self.tiles[ty][tx] != T_FLOOR:
+                continue
+            x, y = tx * TILE, ty * TILE
+            for _ in range(MUD_CLODS_PER_TILE):
+                px_, py_ = x + rng.randint(0, 14), y + rng.randint(0, 14)
+                w = rng.choice((1, 2, 2, 3))
+                fill(pal["hi"] if rng.random() < 0.5 else pal["l"], (px_, py_, w, 1))
+                fill(pal["D"], (px_, py_ + 1, w, 1))
+
+    def planks(self):
+        """Fjalir lagðar á moldina hér og þar (2–4 borð, endar óreglulegir, naglar)."""
+        rng = self.rng
+        pal = self.pal
+        fill = self.layer.fill
+        for room in self.floor.rooms:
+            if room.type == "boss":
+                continue
+            for _ in range(rng.randint(*MUD_PLANKS)):
+                n = rng.randint(2, 4)
+                length = rng.randint(18, 32)
+                vertical = rng.random() < 0.35
+                bw, bh = (n * 4, length) if vertical else (length, n * 4)
+                x = room.x * TILE + rng.randint(2, max(3, room.w * TILE - bw - 2))
+                y = room.y * TILE + rng.randint(2, max(3, room.h * TILE - bh - 2))
+                tiles = {(xx // TILE, yy // TILE) for xx in (x, x + bw - 1, x + bw // 2)
+                         for yy in (y, y + bh - 1, y + bh // 2)}
+                if any(not self.is_regular(*t) or t in self.busy or t in self.near_door
+                       for t in tiles) or self.in_clear_zone(x + bw // 2, y + bh // 2):
+                    continue
+                for k in range(n):
+                    a = rng.randint(-2, 2)
+                    ln = length - rng.randint(0, 4)
+                    if vertical:
+                        bx, by = x + k * 4, y + a + 2
+                        fill(pal["plank"], (bx, by, 3, ln))
+                        fill(pal["plank_hi"], (bx, by, 1, ln))
+                        fill(pal["plank_d"], (bx + 3, by, 1, ln))
+                        fill(pal["plank_d"], (bx + 1, by + 2, 1, 1))
+                        fill(pal["plank_d"], (bx + 1, by + ln - 3, 1, 1))
+                    else:
+                        bx, by = x + a + 2, y + k * 4
+                        fill(pal["plank"], (bx, by, ln, 3))
+                        fill(pal["plank_hi"], (bx, by, ln, 1))
+                        fill(pal["plank_d"], (bx, by + 3, ln, 1))
+                        fill(pal["plank_d"], (bx + 2, by + 1, 1, 1))
+                        fill(pal["plank_d"], (bx + ln - 3, by + 1, 1, 1))
 
     def paths(self):
         pal = self.pal
@@ -1033,6 +1408,28 @@ class _Baker:
             return img
 
         n = strip("n", TILE, len(SHADOW_NORTH), SHADOW_NORTH, True)
+        tapers = {}
+
+        def north_taper(left, right):
+            """Norðurskuggi sem fjarar út að svelli við hlið (svellið er endurheimt
+            óskyggt; skilin verða mjúk á nágrannanum, svell-pixlarnir ósnertir)."""
+            key = (left, right)
+            img = tapers.get(key)
+            if img is None:
+                img = n.copy()
+                for i, k in enumerate(ICE_TAPER):
+                    for on, col in ((left, i), (right, TILE - 1 - i)):
+                        if not on:
+                            continue
+                        for j, v in enumerate(SHADOW_NORTH):
+                            g = int(round(255 * (1.0 - (1.0 - v) * k)))
+                            img.set_at((col, j), (g, g, g))
+                tapers[key] = img
+            return img
+
+        def ice_shadowed(tx, ty):
+            return 0 <= ty < self.fh and 0 <= tx < self.fw and self.tiles[ty][tx] == T_ICE                 and not self.isf(tx, ty - 1)
+
         so = strip("s", TILE, len(SHADOW_SOUTH), tuple(reversed(SHADOW_SOUTH)), True)
         w_ = strip("w", len(SHADOW_SIDE), TILE, SHADOW_SIDE, False)
         e_ = strip("e", len(SHADOW_SIDE), TILE, tuple(reversed(SHADOW_SIDE)), False)
@@ -1041,7 +1438,9 @@ class _Baker:
         for (tx, ty) in sorted(self.floor_set, key=lambda t: (t[1], t[0])):
             x, y = tx * TILE, ty * TILE
             if not self.isf(tx, ty - 1):
-                blit(n, (x, y), special_flags=mult)
+                left, right = ice_shadowed(tx - 1, ty), ice_shadowed(tx + 1, ty)
+                img = north_taper(left, right) if (left or right) else n
+                blit(img, (x, y), special_flags=mult)
             if not self.isf(tx, ty + 1):
                 blit(so, (x, y + TILE - len(SHADOW_SOUTH)), special_flags=mult)
             if not self.isf(tx - 1, ty):
@@ -1052,6 +1451,7 @@ class _Baker:
     # ── 5. veggir ──
     def wall_tiles(self):
         self.faces = []
+        self.toptex = top_texture(self.pal, self.bi, self.pkey)
         for (tx, ty) in self.walls:
             if self.isf(tx, ty + 1):
                 self.face(tx, ty)
@@ -1060,56 +1460,43 @@ class _Baker:
                 self.top(tx, ty)
 
     def top(self, tx, ty):
-        rng = self.rng
-        pal = self.pal
-        s = self.surf
+        """Toppur veggjar (P24a): samfelld klettaáferð, birta eftir fjarlægð frá gólfi,
+        og gólfmegin dökk skör, ljós brún og ljós klettur (afbrigði með hnikum)."""
+        isf = self.isf
+        key = (isf(tx, ty - 1), isf(tx - 1, ty), isf(tx + 1, ty),
+               isf(tx - 1, ty - 1), isf(tx + 1, ty - 1), isf(tx - 1, ty + 1), isf(tx + 1, ty + 1))
+        v = self.rng.randrange(TOP_VARIANTS)
+        mult, band = top_pieces(self.pal, self.pkey, key, v)
         x, y = tx * TILE, ty * TILE
-        s.fill(pal["top"], (x, y, TILE, TILE))
-        for _ in range(rng.randint(3, 6)):
-            s.fill(pal["top2"], (x + rng.randint(1, 13), y + rng.randint(1, 14),
-                                 rng.choice((1, 2, 3)), 1))
-        for _ in range(rng.randint(1, 2)):
-            self.px(x + rng.randint(1, 14), y + rng.randint(1, 14), pal["topd"])
-        if self.bi == 3:
-            for _ in range(rng.randint(2, 4)):
-                s.fill(_mix(pal["top"], pal["turf"], 0.45),
-                       (x + rng.randint(0, 13), y + rng.randint(0, 14), rng.choice((1, 2)), 1))
-        elif self.bi == 2:
-            for _ in range(rng.randint(1, 3)):
-                self.px(x + rng.randint(1, 14), y + rng.randint(1, 14), pal["frost_dim"])
-        draw = self.drawable
-        up, left, right = self.isf(tx, ty - 1), self.isf(tx - 1, ty), self.isf(tx + 1, ty)
-        if (tx, ty - 1) not in draw:
-            s.fill(pal["topd"], (x, y, TILE, 1))
-        if (tx, ty + 1) not in draw:
-            s.fill(pal["topd"], (x, y + TILE - 1, TILE, 1))
-        if (tx - 1, ty) not in draw:
-            s.fill(pal["topd"], (x, y, 1, TILE))
-        if (tx + 1, ty) not in draw:
-            s.fill(pal["topd"], (x + TILE - 1, y, 1, TILE))
-        if up:
-            s.fill(pal["rim"], (x, y, TILE, 1))
-            s.fill(pal["top2"], (x, y + 1, TILE, 1))
-        if left:
-            s.fill(pal["seam"], (x, y, 1, TILE))
-            s.fill(pal["rim"], (x + 1, y, 1, TILE))
-        if right:
-            s.fill(pal["seam"], (x + TILE - 1, y, 1, TILE))
-            s.fill(pal["rim"], (x + TILE - 2, y, 1, TILE))
-        for dx, cx in ((-1, 0), (1, TILE - 1)):
-            if self.isf(tx + dx, ty - 1) and not up and not self.isf(tx + dx, ty):
-                self.px(x + cx, y, pal["rim"])
+        S = TOPTEX_SIZE
+        s = self.surf
+        s.blit(self.toptex, (x, y), (x % S, y % S, TILE, TILE))
+        s.blit(mult, (x, y), special_flags=pygame.BLEND_RGB_MULT)
+        if band is not None:
+            s.blit(band, (x, y))
+
+    def can_extend(self, tx, ty):
+        """Framhlið nær upp á tile fyrir ofan ef það er toppur án gólfs við hlið."""
+        up = (tx, ty - 1)
+        if up not in self.drawable or up in self.floor_set:
+            return False
+        return not (self.isf(tx - 1, ty - 1) or self.isf(tx + 1, ty - 1) or self.isf(tx, ty - 2))
 
     def face(self, tx, ty):
         x, y = tx * TILE, ty * TILE
+        tall = self.can_extend(tx, ty)
+        h = TILE + (FACE_EXT if tall else 0)
+        y0 = y + TILE - h
         if self.bi == 1:
-            self.face_basalt(tx, ty, x, y)
+            self.face_basalt(tx, ty, x, y0, h)
         elif self.bi == 2:
-            self.face_ice(tx, ty, x, y)
+            self.face_ice(tx, ty, x, y0, h)
         else:
-            self.face_stone(tx, ty, x, y)
+            self.face_stone(tx, ty, x, y0, h)
         pal = self.pal
         s = self.surf
+        if tall:            # hærri brúnin dökknar upp á við (fjær ljósinu)
+            s.blit(face_fade_strip(), (x, y0), special_flags=pygame.BLEND_RGB_MULT)
         if self.isf(tx - 1, ty):
             s.fill(pal["fh"], (x, y + 1, 1, TILE - 1))
         if self.isf(tx + 1, ty):
@@ -1117,7 +1504,7 @@ class _Baker:
         if self.isf(tx, ty - 1):
             s.fill(pal["rim"], (x, y, TILE, 1))
 
-    def face_basalt(self, tx, ty, x, y):
+    def face_basalt(self, tx, ty, x, y, h):
         """Stuðlaberg: lóðréttir stuðlar 3–5 px með ljósa vinstri brún og misháa toppa."""
         rng = self.rng
         pal = self.pal
@@ -1131,33 +1518,39 @@ class _Baker:
             cap = rng.randint(1, 2)
             s.fill(pal["top2"], (x + cx, y, w, cap))
             s.fill(pal["rim"], (x + cx, y + cap, w, 1))
-            s.fill(pal["fv"], (x + cx, y + cap + 1, w, TILE - cap - 1))
-            s.fill(pal["fh"], (x + cx, y + cap + 1, 1, TILE - cap - 1))
-            s.fill(pal["seam"], (x + cx + w - 1, y + cap, 1, TILE - cap))
-            if rng.random() < 0.3:                  # þverbrot í stuðli
-                jy = rng.randint(cap + 4, 11)
-                s.fill(pal["seam"], (x + cx, y + jy, w - 1, 1))
-                s.fill(pal["fh"], (x + cx, y + jy + 1, w - 1, 1))
+            s.fill(pal["fv"], (x + cx, y + cap + 1, w, h - cap - 1))
+            s.fill(pal["fh"], (x + cx, y + cap + 1, 1, h - cap - 1))
+            s.fill(pal["seam"], (x + cx + w - 1, y + cap, 1, h - cap))
+            for _ in range(1 if h <= TILE else 2):
+                if rng.random() < 0.3:                  # þverbrot í stuðli
+                    jy = rng.randint(cap + 4, h - 5)
+                    s.fill(pal["seam"], (x + cx, y + jy, w - 1, 1))
+                    s.fill(pal["fh"], (x + cx, y + jy + 1, w - 1, 1))
             if w >= 4 and rng.random() < 0.4:
-                s.fill(pal["fo"], (x + cx + w - 2, y + cap + 2, 1, TILE - cap - 4))
+                s.fill(pal["fo"], (x + cx + w - 2, y + cap + 2, 1, h - cap - 4))
             cx += w
-        s.fill(pal["fo"], (x, y + TILE - 3, TILE, 1))
-        s.fill(pal["base"], (x, y + TILE - 2, TILE, 2))
+        s.fill(pal["fo"], (x, y + h - 3, TILE, 1))
+        s.fill(pal["base"], (x, y + h - 2, TILE, 2))
 
-    def face_ice(self, tx, ty, x, y):
+    def face_ice(self, tx, ty, x, y, h):
         """Ísblokkir í lögum, ljós efri og vinstri brún, hrím efst."""
         rng = self.rng
         pal = self.pal
         s = self.surf
-        s.fill(pal["fv"], (x, y, TILE, TILE))
-        courses = ((2, 5), (7, 5), (12, 4))
+        s.fill(pal["fv"], (x, y, TILE, h))
+        courses = []
+        cy = 2
+        while cy < h - 1:
+            courses.append((cy, min(5, h - cy)))
+            cy += 5
+        last = len(courses) - 1
         for i, (cy, ch) in enumerate(courses):
             bx = -rng.randint(0, 5)
             while bx < TILE:
                 bw = rng.randint(5, 8)
                 x0, x1 = max(0, bx), min(TILE, bx + bw)
                 if x1 > x0:
-                    body = pal["fo"] if i == 2 else pal["fv"]
+                    body = pal["fo"] if i == last else pal["fv"]
                     s.fill(body, (x + x0, y + cy, x1 - x0, ch))
                     s.fill(pal["fh"], (x + x0, y + cy, x1 - x0, 1))
                     if bx >= 0:
@@ -1176,15 +1569,20 @@ class _Baker:
         for i in range(TILE):
             if rng.random() < 0.3:
                 s.fill(pal["frost_dim"], (x + i, y + 2, 1, rng.randint(1, 2)))
-        s.fill(pal["base"], (x, y + TILE - 1, TILE, 1))
+        s.fill(pal["base"], (x, y + h - 1, TILE, 1))
 
-    def face_stone(self, tx, ty, x, y):
+    def face_stone(self, tx, ty, x, y, h):
         """Hlaðið grjót með torfi efst og timburstoðum."""
         rng = self.rng
         pal = self.pal
         s = self.surf
-        s.fill(pal["seam"], (x, y, TILE, TILE))
-        courses = ((3, 4), (7, 4), (11, 4))
+        s.fill(pal["seam"], (x, y, TILE, h))
+        courses = []
+        cy = 3
+        while cy < h - 1:
+            courses.append((cy, min(4, h - cy)))
+            cy += 4
+        last = len(courses) - 1
         for i, (cy, ch) in enumerate(courses):
             bx = -rng.randint(0, 4)
             while bx < TILE:
@@ -1192,7 +1590,7 @@ class _Baker:
                 x0, x1 = max(0, bx + 1), min(TILE, bx + bw)
                 if x1 > x0:
                     body = rng.choice((pal["fv"], pal["fv"], pal["fo"], pal["fh"]))
-                    if i == 2:
+                    if i == last:
                         body = _mix(body, pal["seam"], 0.3)
                     s.fill(body, (x + x0, y + cy, x1 - x0, ch - 1))
                     s.fill(pal["fh"] if body != pal["fh"] else pal["rim"],
@@ -1202,7 +1600,7 @@ class _Baker:
                     if bx + bw <= TILE:
                         self.px(x + x1 - 1, y + cy + ch - 2, pal["seam"])
                 bx += bw
-        s.fill(pal["base"], (x, y + TILE - 1, TILE, 1))
+        s.fill(pal["base"], (x, y + h - 1, TILE, 1))
         # torf efst
         s.fill(pal["turf_d"], (x, y, TILE, 3))
         s.fill(pal["turf"], (x, y, TILE, 2))
@@ -1216,13 +1614,13 @@ class _Baker:
         if (tx * 7 + ty * 3 + self.bi) % POST_EVERY == 0 and not self.isf(tx - 1, ty) \
                 and not self.isf(tx + 1, ty):
             px0 = x + 6
-            s.fill(pal["wood_d"], (px0 - 1, y, 5, TILE))
-            s.fill(pal["wood"], (px0, y, 3, TILE))
-            s.fill(_mix(pal["wood"], WHITE, 0.15), (px0, y, 1, TILE))
+            s.fill(pal["wood_d"], (px0 - 1, y, 5, h))
+            s.fill(pal["wood"], (px0, y, 3, h))
+            s.fill(_mix(pal["wood"], WHITE, 0.15), (px0, y, 1, h))
             s.fill(pal["wood_d"], (px0 - 2, y + 1, 7, 2))
             s.fill(pal["wood"], (px0 - 2, y + 1, 7, 1))
-            self.px(px0 + 1, y + 5, pal["wood_d"])
-            self.px(px0 + 1, y + 11, pal["wood_d"])
+            self.px(px0 + 1, y + h - 11, pal["wood_d"])
+            self.px(px0 + 1, y + h - 5, pal["wood_d"])
 
     # ── 6. skraut á veggjum ──
     def face_decor(self):
@@ -1312,28 +1710,35 @@ class _Baker:
         self.surf.blit(img, (x + self.rng.randint(3, 11), y + 2))
 
     def corner_webs(self):
+        """P24a: kóngulóarvefir í hornum þar sem norðurveggur mætir hliðarvegg: ljósir
+        þræðir sem geisla út frá horninu og þverþræðir á milli (sjást á dökkri framhlið)."""
         rng = self.rng
         p = WEB_CHANCE[self.bi]
-        web = grid_sprite("d_web")
-        web_r = grid_sprite("d_web", flip=True)
-        alpha_key = ("web_a", self.bi)
-        imgs = _SPRITE_CACHE.get(alpha_key)
-        if imgs is None:
-            imgs = []
-            for img in (web, web_r):
-                im = img.copy()
-                im.set_alpha(150)
-                imgs.append(im)
-            _SPRITE_CACHE[alpha_key] = imgs
         for (tx, ty) in self.faces:
             fx, fy = tx, ty + 1          # gólf-tile undir framhlið
             if self.tiles[fy][fx] == T_DOOR:
                 continue
             x, y = fx * TILE, fy * TILE
             if not self.isf(fx - 1, fy) and rng.random() < p:
-                self.surf.blit(imgs[0], (x, y - 8))
+                self.web(x, y - TILE + 1, 1)
             if not self.isf(fx + 1, fy) and rng.random() < p:
-                self.surf.blit(imgs[1], (x + TILE - 8, y - 8))
+                self.web(x + TILE - 1, y - TILE + 1, -1)
+
+    def web(self, cx, cy, sx):
+        """Vefur með miðju í horni (cx, cy); sx = 1 út til hægri, −1 til vinstri."""
+        rng = self.rng
+        pal = self.pal
+        thread = pal["web_hi"]
+        cross = pal["web"]
+        r = rng.randint(WEB_R[0], WEB_R[1])
+        spokes = WEB_SPOKES
+        for rr in WEB_RINGS:
+            pts = [(cx + sx * int(round(math.cos(a) * r * rr)), cy + int(round(math.sin(a) * r * rr)))
+                   for a in spokes]
+            pygame.draw.lines(self.surf, cross, False, pts)
+        for a in spokes:
+            pygame.draw.line(self.surf, thread, (cx, cy),
+                             (cx + sx * int(round(math.cos(a) * r)), cy + int(round(math.sin(a) * r))))
 
     def eligible_north(self, room):
         out = []
@@ -1379,10 +1784,18 @@ class _Baker:
         w, h = img.get_size()
         x = tx * TILE + (TILE - w) // 2 + rng.randint(-2, 2)
         bottom = ty * TILE + rng.randint(7, 10)        # stendur á gólfinu, fast við vegginn
+        self.cast_shadow(x, bottom, w)
         self.surf.blit(img, (x, bottom - h))
 
+    def cast_shadow(self, x, bottom, w):
+        """P24a: skuggi á gólfi undir hlut (hægra megin og niður, ljós að ofan til vinstri)."""
+        pal = self.pal
+        pygame.draw.ellipse(self.surf, pal["s"], (x + 1, bottom - 3, w + 2, 5))
+        pygame.draw.ellipse(self.surf, _shade(pal["s"], 0.85), (x + 2, bottom - 2, w - 1, 3))
+
     def start_stairs(self):
-        """Byrjunarherbergi: uppgangur í norðurvegg og kalt loft niður á gólfið."""
+        """Byrjunarherbergi (P24a): breiður uppgangur (2 tiles) í norðurvegg; þrep sem
+        lýsast upp á við að köldu ljósi og kaldur ljósgeisli niður á gólfið."""
         room = self.floor.start_room
         if room is None:
             return
@@ -1395,47 +1808,53 @@ class _Baker:
                    and (tx + k, ty + 1) not in self.busy for k in (0, 1)):
                 cands.append(tx)
         if not cands:
+            self.stairs = None
             return
         mid = room.x + room.w // 2 - 1
         tx = min(cands, key=lambda t: (abs(t - mid), t))
+        self.stairs = (tx, ty)
         x, y = tx * TILE, ty * TILE
-        ox, ow = x + 6, 2 * TILE - 12
-        # op með boga
-        s.fill(pal["hole"], (ox, y + 3, ow, TILE - 3))
-        s.fill(pal["hole"], (ox + 2, y + 1, ow - 4, 2))
-        # þrep upp á við (mjókka inn í dimmuna), kalt ljós að ofan
-        steps = ((TILE - 2, 0), (TILE - 5, 2), (TILE - 8, 4), (TILE - 11, 6))
-        for i, (sy, inset) in enumerate(steps):
-            col = _mix(pal["hole"], pal["cold2"], 0.75 - i * 0.15)
-            s.fill(col, (ox + inset, y + sy, ow - 2 * inset, 1))
-            s.fill(_shade(col, 0.6), (ox + inset, y + sy + 1, ow - 2 * inset, 1))
-        s.fill(_mix(pal["hole"], _rgb(COLD_COLOR), 0.45), (ox + 6, y + 2, ow - 12, 1))
-        # bogasteinar
-        for i in range(ow + 2):
-            self.px(ox - 1 + i, y + (0 if 2 <= i < ow else 2), pal["rim"])
-        s.fill(pal["rim"], (ox - 1, y + 2, 1, TILE - 2))
-        s.fill(pal["seam"], (ox + ow, y + 2, 1, TILE - 2))
+        ox, ow = x + STAIR_INSET, 2 * TILE - 2 * STAIR_INSET
+        light, hole = pal["stair_light"], pal["hole"]
+        # op: dimmt, ljós efst
+        s.fill(hole, (ox, y + 2, ow, TILE - 2))
+        s.fill(light, (ox + 2, y + 2, ow - 4, 2))
+        s.fill(_mix(light, hole, 0.35), (ox + 1, y + 4, ow - 2, 1))
+        # þrep: tröppur (ljós efri flötur) og uppstig, lýsast upp á við og mjókka
+        for k, tread in enumerate(stair_tread_colors(pal)):
+            tread_y = y + TILE - 3 - 3 * k
+            inset = k
+            riser = _mix(hole, tread, 0.45)
+            s.fill(tread, (ox + inset, tread_y, ow - 2 * inset, 1))
+            s.fill(riser, (ox + inset, tread_y + 1, ow - 2 * inset, 2))
+            s.fill(_shade(riser, 0.7), (ox + ow - inset - 2, tread_y + 1, 2, 2))
+        # karmar og bogi úr steinum
+        s.fill(pal["rim"], (ox - 2, y + 2, 1, TILE - 2))
+        s.fill(pal["fh"], (ox - 1, y + 2, 1, TILE - 2))
+        s.fill(pal["fo"], (ox + ow, y + 2, 1, TILE - 2))
+        s.fill(pal["seam"], (ox + ow + 1, y + 2, 1, TILE - 2))
+        s.fill(pal["rim"], (ox - 2, y, ow + 4, 1))
+        s.fill(pal["fh"], (ox - 2, y + 1, ow + 4, 1))
+        for i in range(ox + 1, ox + ow, 5):
+            self.px(i, y + 1, pal["seam"])
         # neðsta þrepið stendur út á gólfið
         fy = y + TILE
-        s.fill(pal["rim"], (ox - 1, fy, ow + 2, 1))
+        s.fill(_mix(pal["rim"], light, 0.25), (ox - 1, fy, ow + 2, 1))
         s.fill(pal["fv"], (ox - 1, fy + 1, ow + 2, 2))
         s.fill(pal["seam"], (ox - 1, fy + 3, ow + 2, 1))
-        # kalt loft: dithered vifta niður á gólfið
-        fy += 4
-        rng = self.rng
-        length = STAIR_FAN_TILES * TILE
-        cx = ox + ow // 2
-        for r in range(length):
-            spread = ow // 2 - 2 + r // 3
-            fade = 1.0 - r / length
-            for xx in range(cx - spread, cx + spread):
-                if (xx + r) % 2:
+        # kaldur ljósgeisli niður á gólfið (ADD, í þrepum; samskeytin sjást í gegn)
+        fan = stair_fan(ow)
+        fx0 = ox + ow // 2 - fan.get_width() // 2
+        fy0 = fy + 4
+        fw, fh = fan.get_size()
+        for gy in range(fy0 // TILE, (fy0 + fh - 1) // TILE + 1):
+            for gx in range(fx0 // TILE, (fx0 + fw - 1) // TILE + 1):
+                if not self.is_regular(gx, gy):
                     continue
-                side = abs(xx - cx) / max(1, spread)
-                if rng.random() >= 0.75 * fade * (1.0 - 0.6 * side):
-                    continue
-                if self.is_regular(xx // TILE, (fy + r) // TILE):
-                    self.px(xx, fy + r, pal["cold2"] if r < length // 3 else pal["cold"])
+                r = pygame.Rect(gx * TILE, gy * TILE, TILE, TILE).clip((fx0, fy0, fw, fh))
+                if r.w and r.h:
+                    s.blit(fan, r.topleft, (r.x - fx0, r.y - fy0, r.w, r.h),
+                           special_flags=pygame.BLEND_RGB_ADD)
 
     def boss_fragments(self):
         """Boss-salur: súlubrot og grjót við veggi."""
@@ -1462,6 +1881,7 @@ class _Baker:
                 img = stamp_sprite("rubble", self.pal, self.pkey, outline=True,
                                    flip=side_x != hall.x)
                 x = side_x * TILE + (0 if side_x == hall.x else TILE - img.get_width())
+                self.cast_shadow(x, ty * TILE + 4 + img.get_height(), img.get_width())
                 self.surf.blit(img, (x, ty * TILE + 4))
 
     # ── 7. endurheimt ──
@@ -1490,7 +1910,9 @@ class DetailAddon(Addon):
         run = self.run
         if run.test_room or run.floor is None or surf is None:
             return
-        _Baker(run, surf).bake()
+        baker = _Baker(run, surf)
+        baker.bake()
+        self.stairs = baker.stairs
 
 
 ADDON = DetailAddon
