@@ -5,7 +5,7 @@
 title: SÓLHVÖRF
 subtitle: Lengsta nóttin
 doc: Hönnunarskjal
-literals: M1 M9 m9 p1 p6 v2 5.2 5.5
+literals: M1 M9 m9 p1 p6 v2 v2.1 5.2 5.5
 
 // ── Verur: þjóðsagan og reglan ──────────────────────────────
 
@@ -390,13 +390,13 @@ TEIKNING | heimur, ljós, viðmót
 @@ page kafli="Smíði og prófanir"
 # Smíði og prófanir
 
-**Hönnunarskjalið kom fyrst.** `DESIGN.md`, {{n.design_lines}} línur, lýsti leiknum í smáatriðum áður en nokkur kóði var skrifaður: reglum, tölum, klösum og prófunum. **Kóðann skrifuðu gervigreindar-agentar, ekki manneskja.** Í Claude Code skipulagði ein aðallota (Claude Fable 5.2) verkið, skrifaði verklýsingar, fór yfir og tók ákvarðanir; `coder`-agentar (Claude Opus 5.5) skrifuðu allan kóða og öll próf eftir verklýsingunum. Keyrslan var sjálfvirk frá {{git.first_date}} til {{git.last_date}}, í {{n.commits}} commitum: enginn samþykkti skref né prófaði á meðan. Hlutverk manneskjunnar var að leggja til hönnunarskjalið, fyrirmælin og markmiðin. Textinn í þessu skjali er líka skrifaður af aðallotunni, og skjalið er sett saman af forriti sem tekur skjámyndirnar úr leiknum og les tölurnar úr kóðanum.
+**Hönnunarskjalið kom fyrst.** `DESIGN.md`, {{n.design_lines}} línur, lýsti leiknum í smáatriðum áður en nokkur kóði var skrifaður: reglum, tölum, klösum og prófunum. **Kóðann skrifuðu gervigreindar-agentar, ekki manneskja.** Í Claude Code skipulagði ein aðallota (Claude Fable 5.2) verkið, skrifaði verklýsingar, fór yfir og tók ákvarðanir; `coder`-agentar (Claude Opus 5.5) skrifuðu allan kóða og öll próf eftir verklýsingunum. Smíðin stóð frá {{git.first_date}} til {{git.last_date}}, í {{n.commits}} commitum, og keyrslan sem smíðaði leikinn var sjálfvirk: enginn samþykkti skref né prófaði á meðan. Hlutverk manneskjunnar var að leggja til hönnunarskjalið, fyrirmælin og markmiðin. Textinn í þessu skjali er líka skrifaður af aðallotunni, og skjalið er sett saman af forriti sem tekur skjámyndirnar úr leiknum og les tölurnar úr kóðanum.
 
 ::: cols 52/48
 ::: timeline
 M1–M9 | Áfangi eitt: leikurinn eftir skjalinu | Níu milestones: grunnur, kort, ljós, bardagi, rúnir, fyrsti Boss, hæðirnar þrjár, meta og vistun, hljóð. Hvert endaði á hliði: öll próf græn, sjálfspilandi bot keyrir án villu, commit og tag.
-p1–p6 | Áfangi tvö: útlit, tilfinning, efni | Sex bylgjur þar sem þrír til fimm agentar unnu samhliða, hver að sínum verkpakka og engir tveir í sömu skrá. Aðallotan bar saman fyrir- og eftir-myndir af sömu senum eftir hverja bylgju. {{n.packages}} verkpakkar, enginn tekinn til baka.
-v2 | Lokaútgáfa | Hreyfimyndir, dýpt og bjarmi, Boss-bardagar sem atriði, nýjar verur, atburðir, bragur og galdrastafir. Ákvarðanir á leiðinni, {{n.decisions_1}} í fyrri áfanga og {{n.decisions_2}} í þeim seinni, eru skráðar með rökum.
+p1–p6 | Áfangi tvö: útlit, tilfinning, efni | Sex bylgjur þar sem þrír til fimm agentar unnu samhliða, hver að sínum verkpakka og engir tveir í sömu skrá. Við bættust hreyfimyndir, dýpt og bjarmi, Boss-bardagar sem atriði, nýjar verur, atburðir, bragur og galdrastafir. Fyrir- og eftir-myndir af sömu senum voru bornar saman eftir hverja bylgju.
+v2.1 | Eftir fyrstu spilun | Höfundur spilaði leikinn og bað um mýkra myrkur; ljósakerfið var lagað með sama vinnulagi. Alls {{n.packages}} verkpakkar, enginn tekinn til baka, og {{n.decisions}} ákvarðanir skráðar með rökum.
 :::
 ::: col
 ::: chart tests
@@ -417,4 +417,4 @@ Rammi úr `--smoke`: botinn mætir Nátttröllinu. Rauði flöturinn er viðvör
 :::
 :::
 
->! **Það sem enginn hefur prófað.** Engin manneskja hefur spilað leikinn frá upphafi til enda né heyrt hljóðin. Jafnvægi (lýsi, lengd Boss-bardaga og hve gjafmilt nýja efnið er) er aðeins mælt með bot, sem spilar ekki eins og maður, og hraðinn er aðeins mældur á einni vél. Nokkrar smáveilur eru þekktar og skráðar í `PROGRESS.md`, til dæmis áhrif tveggja galdrastafa sem leggjast saman öðruvísi en ætlað var.
+>! **Hvað er prófað af manneskju.** Eftir sjálfvirku keyrsluna spilaði höfundur leikinn og lét laga ljósakerfið: myrkrið, sem var teiknað í hörðum kubbum, er nú mjúkt. Skipulögð prófun hefur þó ekki farið fram. Jafnvægi (lýsi, lengd Boss-bardaga og hve gjafmilt nýja efnið er) er aðeins mælt með bot, sem spilar ekki eins og maður, og hraðinn er aðeins mældur á einni vél. Nokkrar smáveilur eru þekktar og skráðar í `PROGRESS.md`, til dæmis áhrif tveggja galdrastafa sem leggjast saman öðruvísi en ætlað var.
