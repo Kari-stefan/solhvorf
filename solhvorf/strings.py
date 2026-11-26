@@ -650,6 +650,58 @@ ENEMY_NAMES.update({
 
 # ── Áfangi 2 · P20 ──
 
+# P20 · galdrastafir (world/staves.py, addons/staves.py, states/stave_choice.py)
+STAVE_TEXT = {
+    "kaupaloki": {
+        "name": "Kaupaloki",
+        "origin": "Stafur til gæfu í kaupum og viðskiptum.",
+        "effect": "+{pct}% silfur úr öllu.",
+        "banner": "Kaupaloki: +{pct}% silfur.",
+    },
+    "veidistafur": {
+        "name": "Veiðistafur",
+        "origin": "Aflastafur, ristur á bát til að fiska vel.",
+        "effect": "+{pts}% líkur á lýsi úr óvinum.",
+        "banner": "Veiðistafur: meira lýsi.",
+    },
+    "ginfaxi": {
+        "name": "Ginfaxi",
+        "origin": "Glímustafur sem gefur hugrekki og snerpu.",
+        "effect": "Dash cooldown {pct}% styttra.",
+        "banner": "Ginfaxi: hraðara Dash.",
+    },
+    "rosahringur": {
+        "name": "Rosahringur minni",
+        "origin": "Varnarstafur gegn óvinum og illum öndum.",
+        "effect": "Fyrsta höggið í hverjum bardaga er endurgoldið.",
+        "banner": "Rosahringur ver þig.",
+    },
+    "thjofastafur": {
+        "name": "Þjófastafur",
+        "origin": "Stafur til að sjá og þekkja þjóf.",
+        "effect": "Stolið lýsi kemur strax aftur og þjófurinn glóir.",
+        "banner": "Þjófastafur: ekkert tapast.",
+    },
+    "draumstafur": {
+        "name": "Draumstafur",
+        "origin": "Til að dreyma það sem maður vill vita.",
+        "effect": "Leiðin að Boss-salnum sést á kortinu frá byrjun hæðar.",
+        "banner": "Draumstafur: leiðin birtist.",
+    },
+    "ui": {
+        "title": "Rauðskinna",
+        "subtitle": "Veldu galdrastaf",
+        "pick": "[{n}]",
+        "pick_suffix": " eða A / D og Enter",
+        "skip": " · Esc: geyma blaðið",
+        "page": "Rauðskinnublað",
+    },
+}
+
+PROMPTS.update({
+    "stave_page": "[E] Lesa Rauðskinnublaðið",
+})
+
 # ── Áfangi 2 · P21 ──
 
 # ── Áfangi 2 · P22 ──

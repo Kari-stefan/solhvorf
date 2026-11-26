@@ -2359,6 +2359,45 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P20 ──
 
+EXTRA_SPRITES.update({
+    # P20 · galdrastafir (world/staves.py, addons/staves.py)
+    # Rauðskinnublað: slitið bókfell með rauðu bleki (tveir rammar: blaðið bærist).
+    "gs_page_0": dict(eye="#FFD166", grid=[
+        ".TTTTTTTTTTT.",
+        "TYYhhhhhhhhtT",
+        "TYnnnhhhnnntT",
+        "ThhhhhRhhhhtT",
+        "ThnnhR*RhnntT",
+        "ThhhhhRhhhhtT",
+        "ThnnRhRhRnntT",
+        "ThhhhhRhhhhtT",
+        "ThnnnhhhnnTT.",
+        "TthhhhhhhtT..",
+        ".TTTTTTTTT...",
+    ]),
+    "gs_page_1": dict(eye="#FFD166", grid=[
+        ".TTTTTTTTTT..",
+        "TYYhhhhhhhTY.",
+        "TYnnnhhhnnhYT",
+        "ThhhhhRhhhhtT",
+        "ThnnhR*RhnntT",
+        "ThhhhhRhhhhtT",
+        "ThnnRhRhRnntT",
+        "ThhhhhRhhhhtT",
+        "ThnnnhhhnnTT.",
+        "TthhhhhhhtT..",
+        ".TTTTTTTTT...",
+    ]),
+    # Merki Þjófastafs yfir þjófi (aðeins augnapixlar: glóir í myrkri).
+    "gs_mark": dict(eye="#FF8A3C", grid=[
+        "..***..",
+        ".*...*.",
+        "*..*..*",
+        ".*...*.",
+        "..***..",
+    ]),
+})
+
 # ── Áfangi 2 · P21 ──
 
 # ── Áfangi 2 · P22 ──

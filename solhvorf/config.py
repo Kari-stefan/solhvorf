@@ -1034,6 +1034,80 @@ MOODS = {
 
 # ── Áfangi 2 · P20 ──
 
+# P20 · galdrastafir (world/staves.py, addons/staves.py, states/stave_choice.py)
+STAVES = {
+    "order": ("kaupaloki", "veidistafur", "ginfaxi", "rosahringur", "thjofastafur",
+              "draumstafur"),
+    "offer": 2,                     # stafir í boði á hverju blaði (færri ef færri eru eftir)
+    "seed_salt": 0x20574F,          # eigin slembiröð: (run-seed, hæð) ^ salt ^ teljari
+    "elite_page": True,             # Elite hæðarinnar skilur eftir Rauðskinnublað
+    "page_search_tiles": 4,         # blaðið fært á lausan gólfreit innan þessa (Chebyshev)
+    "page_gap_tiles": 1,            # ekki nær öðrum hlut (prop) en þetta (Chebyshev)
+    "page_light_radius": 16,        # dauft ljós blaðsins (aðeins útlit; telur ekki í is_lit)
+    "kaupaloki": {"stat": "silver_mult", "mul": 1.25},      # +25% silfur
+    "veidistafur": {"stat": "drop_chance", "add": 0.12},    # +0.12 líkur á lýsisdropa
+    "ginfaxi": {"stat": "dash_cd_mult", "mul": 0.85},       # Dash cooldown × 0.85
+    "rosahringur": {"per_fight": 1},                        # högg endurgoldin í bardaga
+    "thjofastafur": {"refund_mult": 1.0, "glow_ms": 3000},  # stolið lýsi aftur; þjófur glóir
+    "draumstafur": {"reveal": "boss_path"},                 # leiðin að Boss-sal á kortinu
+}
+# Línur hvers stafs á 8 × 8 hnitaneti (miðja í (4, 4)). Sama snið og RUNE_GLYPHS:
+# (x1, y1, x2, y2) er strik; P20 bætir við (cx, cy, r) = hringur (galdrastafir hafa hringi).
+STAVE_GLYPH_GRID = 8
+STAVE_GLYPHS = {
+    # Kaupaloki: stofn með tígli í miðju, krókóttar þverslár og hringir á endum.
+    "kaupaloki": [
+        (4, 0.9, 4, 7.1),
+        (4, 2.6, 5.4, 4), (5.4, 4, 4, 5.4), (4, 5.4, 2.6, 4), (2.6, 4, 4, 2.6),
+        (2, 1.8, 6, 1.8), (2, 1.8, 2, 2.9), (6, 1.8, 6, 2.9),
+        (2, 6.2, 6, 6.2), (2, 6.2, 2, 5.1), (6, 6.2, 6, 5.1),
+        (0.8, 4, 2.6, 4), (5.4, 4, 7.2, 4), (0.8, 3.1, 0.8, 4.9), (7.2, 3.1, 7.2, 4.9),
+        (4, 0.55, 0.45), (4, 7.45, 0.45),
+    ],
+    # Veiðistafur: ör efst, tveir önglar neðst, þverslá með hringjum.
+    "veidistafur": [
+        (4, 0.4, 4, 7.6),
+        (4, 0.4, 2.7, 1.7), (4, 0.4, 5.3, 1.7), (3, 2.5, 5, 2.5),
+        (1.6, 4, 6.4, 4), (1.15, 4, 0.45), (6.85, 4, 0.45),
+        (4, 6.4, 2.3, 6.4), (2.3, 6.4, 1.5, 5.6), (1.5, 5.6, 1.5, 4.9), (1.5, 4.9, 2.1, 5.3),
+        (4, 6.4, 5.7, 6.4), (5.7, 6.4, 6.5, 5.6), (6.5, 5.6, 6.5, 4.9), (6.5, 4.9, 5.9, 5.3),
+        (3.3, 7.6, 4.7, 7.6),
+    ],
+    # Ginfaxi: kassi með hornum á stofni og tvöföld vaff (snerpa) fyrir neðan.
+    "ginfaxi": [
+        (4, 0.4, 4, 7.6), (3.2, 0.4, 4.8, 0.4),
+        (2.6, 1.4, 5.4, 1.4), (5.4, 1.4, 5.4, 3.4), (5.4, 3.4, 2.6, 3.4), (2.6, 3.4, 2.6, 1.4),
+        (2.6, 2.4, 1.2, 2.4), (1.2, 2.4, 1.2, 1.2), (5.4, 2.4, 6.8, 2.4), (6.8, 2.4, 6.8, 1.2),
+        (1.3, 4.4, 4, 5.7), (4, 5.7, 6.7, 4.4),
+        (1.3, 6.0, 4, 7.3), (4, 7.3, 6.7, 6.0),
+        (1.3, 4.4, 1.3, 3.7), (6.7, 4.4, 6.7, 3.7), (1.3, 6.0, 1.3, 5.3), (6.7, 6.0, 6.7, 5.3),
+    ],
+    # Rosahringur minni: hringur með fjórum geislum sem enda í hringjum, skástrik á hringnum.
+    "rosahringur": [
+        (4, 4, 2.4), (4, 4, 0.7),
+        (4, 3.3, 4, 0.9), (4, 4.7, 4, 7.1), (3.3, 4, 0.9, 4), (4.7, 4, 7.1, 4),
+        (4, 0.5, 0.4), (4, 7.5, 0.4), (0.5, 4, 0.4), (7.5, 4, 0.4),
+        (3.3, 1.0, 4.7, 1.0), (3.3, 7.0, 4.7, 7.0), (1.0, 3.3, 1.0, 4.7), (7.0, 3.3, 7.0, 4.7),
+        (5.7, 2.3, 6.3, 1.7), (2.3, 2.3, 1.7, 1.7), (5.7, 5.7, 6.3, 6.3), (2.3, 5.7, 1.7, 6.3),
+    ],
+    # Þjófastafur: auga (hringur með sjáaldri) milli tveggja vaffa, armar með þverstrikum.
+    "thjofastafur": [
+        (4, 4, 1.4), (4, 4, 0.45),
+        (4, 0.4, 4, 2.6), (4, 5.4, 4, 7.6), (3.2, 0.4, 4.8, 0.4), (3.2, 7.6, 4.8, 7.6),
+        (1.5, 0.9, 4, 2.6), (4, 2.6, 6.5, 0.9),
+        (1.5, 7.1, 4, 5.4), (4, 5.4, 6.5, 7.1),
+        (0.4, 4, 2.6, 4), (5.4, 4, 7.6, 4), (0.4, 3.2, 0.4, 4.8), (7.6, 3.2, 7.6, 4.8),
+    ],
+    # Draumstafur: tungl (hringur) efst á stofni, þrjár þverslár sem mjókka, krókar.
+    "draumstafur": [
+        (4, 1.2, 0.8),
+        (4, 2.0, 4, 7.6), (3.2, 7.6, 4.8, 7.6),
+        (1.4, 3.4, 6.6, 3.4), (1.0, 3.4, 0.4), (7.0, 3.4, 0.4),
+        (2.2, 5.0, 5.8, 5.0), (2.2, 5.0, 2.2, 4.2), (5.8, 5.0, 5.8, 4.2),
+        (3.0, 6.4, 5.0, 6.4),
+    ],
+}
+
 # ── Áfangi 2 · P21 ──
 
 # ── Áfangi 2 · P22 ──
