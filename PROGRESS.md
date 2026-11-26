@@ -43,6 +43,39 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 **Þekkt frávik sem ekki eru vandamál:** stapp Grýlu nær 117 px en ekki 120 (virkur tími × hraði í config; config ekki breytt). Hljóðin `snuff`, `petrify` og `boss_phase` spilast ekki í `--smoke` (botinn drepur Bossa beint) en eru prófuð í einingaprófum.
 
+## Áfangi 2
+
+Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. Markmið í forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Mest 6 bylgjur með 3–5 samhliða `coder`-agentum; hlið eftir hverja bylgju; tags `p1`…; í lokin „Viðauki: Áfangi 2“ í DESIGN.md, lokaskýrsla hér efst, README og tag `v2`.
+
+### Staða áfanga 2
+
+| Skref | Staða |
+|---|---|
+| M9 lokið, tag `m9` | lokið (`d29e239`) |
+| `CLAUDE.md` uppfært fyrir áfanga 2 | lokið (`200a230`) |
+| Úttektartól: `--scenes` (46 senur með föstum seed, yfirlitsblöð, ræmur, `--scenes-compare`) | lokið (1357 próf græn; grunnlína í `build/screens/scenes/v1/`) |
+| Úttekt (senumyndir bornar saman við mockup og góðan pixel-art leik) | lokið: níu veikleikar U1–U9 í `POLISH.md`, kafla 1 |
+| `POLISH.md` skrifað og committað | lokið: 28 pakkar í 6 bylgjum |
+| Bylgja 1 (P01–P05) | í vinnslu |
+| Bylgja 2–6 | ekki byrjað |
+| Viðauki í DESIGN.md, lokaskýrsla, README, tag `v2` | ekki byrjað |
+
+### Ákvarðanir áfanga 2
+
+| # | Hvað var óljóst | Hvað var valið | Hvers vegna |
+|---|---|---|---|
+| A1 | `goal.txt` nefnir ný vopn og nýjar rúnir sem dæmi um efni, en próf sem eru til festa nákvæmlega 4 vopn, 18 rúnir, 16 achievements, 33 hljóð, 14 agnaforskriftir, 31 sprite í `SPRITES`, 7 herbergjategundir, óvinapool 2. og 3. hæðar og `version` 1 í vistun, og ekkert próf má veikja. | Engin ný vopn, rúnir, achievements, hljóð-id né herbergjategundir. Nýtt efni kemur þar sem prófin leyfa: nýir óvinir (1. hæð og atburðir), afbrigði herbergja innan tegunda sem eru til, atburðir úr þjóðtrú og nýr flokkur hluta ef tími vinnst til. Ný sprites fara í aðra dict en `SPRITES`; ný áhrif í annað kerfi en agnakerfið. Vistunarsniðið er óbreytt. Listinn „Það sem prófin festa“ er í `CLAUDE.md`. | Markið „öll próf sem eru til haldast græn og engu er eytt eða það veikt“ er fast; efni er neðst í forgangsröðinni (C). |
+| A2 | Hvernig taka má einn pakka til baka með `git revert` þegar margir pakkar þurfa sömu skrár. | Sjónræn kerfi eru sjálfstæðar einingar sem leikurinn finnur sjálfur (viðbætur), svo pakki er oftast aðeins nýjar skrár. Breytingar á sameiginlegar skrár (`config.py`, `strings.py`, `sprites.py`) fara í merkta kafla hvers pakka með föstum akkerislínum á milli, settar inn af einum `coder` í lok bylgju, pakka fyrir pakka, og committaðar með sínum pakka. | Regla 5 í „MARGIR AGENTAR“ í `goal.txt`. |
+| A3 | Rofinn fyrir senumyndir. | `--scenes DIR` (og `--scenes-compare A B UT`), sem felur í sér headless eins og `--smoke`, í stað þess að hlaða fleiri hlutverkum á `--smoke N`. Senur eru í `solhvorf/scenes/` og nýir pakkar bæta við senum með nýrri skrá. | `goal.txt` biður um nafngreindar senur með föstum seed sem eru sambærilegar fyrir og eftir; sérstakur rofi heldur `--smoke` (bot) og senum (fastar uppstillingar) aðskildum. |
+
+### Tekið til baka
+
+*(ekkert enn)*
+
+### Þarf mannlega prófun (áfangi 2)
+
+*(fyllt út eftir hverja bylgju)*
+
 ## Staða
 
 | Milestone | Heiti | Staða |
