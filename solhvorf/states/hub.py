@@ -1,4 +1,4 @@
-"""HubState: baðstofan (kafli 6, 14 og 21).
+"""HubState: baðstofan (kafli 6, 14 og 21; áfangi 2 · P05).
 
 Lítið herbergi (HUB["size_tiles"], 1 tile af vegg allt í kring) þar sem Sunna
 gengur milli Ömmu (spjaldið „Amma prjónar“), vopnakistunnar (spjaldið
@@ -8,7 +8,17 @@ og lýsir herbergið. Ekki overlay; spjöldin eru hluti af HubState.
 Sunna gengur og Dash-ar eins og í runi en hefur ekkert vopn, Blossi gerir
 ekkert og lýsið brennur ekki (kafli 8: ekki á valskjám). Kaup vistast strax
 (`purchase` → Game.save); val á vopni vistast strax (`game.save()`).
+
+P05: baðstofan er íslensk baðstofa um 1800. Kyrrstætt efni (timburgólf,
+þiljaðir veggir, húsbúnaður) er teiknað einu sinni í `HubRoom`; flíkur Ömmu og
+vopnin á rekkanum bætast ofan á þá mynd þegar vistunin breytist. Per ramma er
+aðeins teiknað það sem hreyfist (eldur, Amma, köttur, hnykill, norðurljós,
+snjókorn og glit). Allt hreyfist eftir uppsöfnuðum tíma (dt), ekki veggklukku.
+Húsbúnaðurinn er aðeins útlit: enginn árekstur, svo gönguleiðir eru óbreyttar.
 """
+
+import math
+import random
 
 import pygame
 from pygame.math import Vector2
@@ -17,10 +27,12 @@ from .. import strings
 from ..config import COLORS, GARMENTS, HUB, LAMP, PALETTE, TILE, UI, WEAPONS, WINDOW
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
+from ..entities.entity import Entity
 from ..entities.player import Player
 from ..entities.props import Brazier, Npc, Prop
 from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
+from ..sprites import EXTRA_SPRITES
 from ..ui import layout
 from ..ui.layout import HUD as HUD_L, HUD_SPRITE_SCALE, HUD_TEXT_GAP
 from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, draw_panel, draw_text, draw_text_spec,
@@ -39,21 +51,148 @@ HUB_FLOOR = PALETTE["n"]                 # #7A4E2D
 HUB_FLOOR2 = PALETTE["N"]                # #4A2F1D
 HUB_WALL = PALETTE["T"]                  # #9A7848
 HUB_EDGE = PALETTE["N"]
-HUB_AMBIENT = (70, 56, 48)               # hlýtt og dimmt
-HEARTH_LIGHT_MULT = 1.5                  # eldurinn: radíus eldstæðis × 1.5
-HEARTH_FLAME_OFFSET = (0, -7)            # loginn ofan á eldstæðinu (eins og í runi)
+HUB_AMBIENT = (58, 46, 42)               # hlýtt og dimmt; hornin dökk, eldurinn lýsir
+HEARTH_LIGHT_MULT = 2.0                  # eldurinn lýsir mest allt herbergið
+HEARTH_FLAME_OFFSET = (0, -10)           # glóðin stígur úr loganum
 LAMP_EMBER_OFFSET = (4, -3)              # lampinn í hendi Sunnu (eins og í runi)
-DOOR_FRAME_PX = 2                        # dyrnar í efri veggnum: karmur
-DOOR_NIGHT = PALETTE["k"]                # nóttin fyrir utan
-DOOR_FRAME = PALETTE["N"]
-DOOR_STARS = ((5, 4), (10, 8))           # tvær stjörnur í dyragættinni (px í tile)
-DOOR_STAR = PALETTE["s"]
 PARTICLE_SEED = 0xBAD5                   # agnir eldsins og lampans
 NO_PANEL = None
 
+# ── P05: herbergið (heimshnit í px; gólfið er x 16..304, y 16..176) ──
+ROOM_PAD = (8, 26, 8, 8)                 # myndin nær út fyrir herbergið: vinstri, efst, hægri, neðst
+FACE_TOP = -16                           # framhlið norðurveggjar: y -16..16
+CAP_TOP = -24                            # veggbrún ofan á norðurveggnum
+TURF_PX = 6                              # torf utan við veggina
+PLANK_H = 6                              # fjöl: 5 px viður + 1 px samskeyti
+PLANK_SEG = (56, 120)                     # lengd fjalar (min, max)
+PANEL_W = 6                              # þil á norðurvegg
+POSTS = (60, 112, 216, 282)              # stoðir á norðurvegg (x)
+POST_W = 4
+BEAM_H = 4                               # biti efst á framhlið
+BASEBOARD_H = 3
+ROOM_SEED = 0x5B0F                       # fjalir, kvistir og þil (fast)
+SHADOW_NORTH = (110, 85, 60, 40, 22, 10) # skuggi á gólfi undir norðurvegg (alpha per px-röð)
+SHADOW_SIDE = (80, 50, 26, 10)           # skuggi við hliðarveggi
+FURNITURE_SHADOW = (1, 2, 70)            # skuggi húsgagna: dx, dy, alpha
+
+SHELF_POS = (22, -13)
+WINDOW_POS = (82, -14)
+LINE_X = (117, 158)                      # þvottasnúra milli stoðar og dyra
+LINE_Y = -9
+LINE_SLOTS = (119, 125, 131, 137, 143, 149)
+DOOR_POS = (158, -14)
+PEG_SLOTS = (180, 186, 192, 198, 204, 210)
+PEG_Y = -10
+RACK_X = (221, 279)
+RACK_Y = -12
+RACK_CENTERS = (228, 242, 256, 270)      # vopnin fjögur (miðjur), yfir vopnakistunni
+ROKKUR_POS = (19, 17)
+KISTILL_POS = (84, 17)                   # máluð kista undir glugganum (skraut)
+SHOE_SLOTS = (181, 191, 201)
+SHOE_Y = 19
+BASKET_POS = (42, 72)
+BED_W_POS = ((18, 90), (18, 132))        # rekkjur við vesturvegg
+BED_E_POS = (285, 128)                   # rekkja við austurvegg
+SHEEPSKIN_POS = (40, 114)
+TABLE_POS = (279, 84)
+ASKUR_POS = (283, 86)
+CANDLE_POS = (296, 85)                   # kertið á borðinu (stjakinn); loginn fyrir ofan
+STOOL_POS = ((268, 90), (285, 100))
+BUCKET_POS = (290, 22)
+BENCH_POS = (36, 166)
+CHURN_POS = (290, 160)
+HEARTH_SLAB = (168, 106, 27, 13)          # hellur undir hlóðunum: miðja, hálfásar
+FIREWOOD_POS = (186, 104)
+CAT_POS = (134, 105)
+RUG_RECT = (134, 124, 68, 22)
+PEYSA_POS = ((19, 108), (287, 144))      # lv 1 á vesturrekkju, lv 2 á austurrekkju
+AMMA_CHAIR_BOTTOM = 14                   # neðri brún stólsins miðað við pos.y Ömmu
+YARN_POS = (58, 84)                      # hnykillinn á gólfinu hjá Ömmu
+YARN_ROLL_PX = 2
+YARN_ROLL_MS = 2600
+YARN_HAND = (-3, 3)                      # þráðurinn fer í hendur Ömmu (miðað við pos)
+
+# Hreyfing (ms)
+AMMA_KNIT_MS = 130
+AMMA_KNIT_SEQ = (0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 0, 0, 0)
+AMMA_UP_MS = 300
+FLAME_MS = 95
+FLICKER_MS = (110, 70)                   # tvö ljós eldsins skipta um styrk á þessum fresti
+FLICKER_PX = (5, 4)                      # mest ± px í radíus
+HEARTH_CORE_RADIUS = 46
+HEARTH_CORE_COLOR = (255, 120, 50)
+HEARTH_FLAME_BOTTOM = 4                  # neðri brún logans miðað við pos.y eldstæðis
+CAT_BREATH_MS = (1500, 1100)             # út, inn
+CAT_TAIL_EVERY_MS = 5300
+CAT_TAIL_MS = 350
+AURORA_FRAMES = 48
+AURORA_FRAME_MS = 150
+SNOW_FLAKES = 7
+SNOW_DIST = 24                           # snjókorn fjúka svona langt inn frá dyrunum
+SNOW_COLOR = (150, 175, 210)
+DOOR_LEAK_COLOR = (40, 62, 96)
+GLOW_LEVELS = 4                          # birtustig glóðar undir hlutunum þremur
+GLOW_PULSE_MS = 2400
+GLOW_SIZE = (28, 10)
+GLOW_COLORS = {"amma": (46, 32, 14), "chest": (52, 40, 10), "door": (26, 42, 78)}
+GLOW_NEAR_MULT = 1.6                     # bjartara þegar Sunna stendur við hlutinn
+CHEST_GLINT_EVERY_MS = 1900
+CHEST_GLINT_MS = 360
+CHEST_LOCK = (0, 1)                      # lásinn miðað við pos kistunnar
+WEAPON_GLOW = (96, 76, 24)
+CANDLE_LIGHT = (30, (210, 150, 90))
+CHEST_LIGHT = ((248, 70), 30, (120, 96, 52))   # vopnakistan sést í rökkrinu
+AMMA_LIGHT = ((76, 70), 44, (110, 92, 66))   # bjarmi eldsins á Ömmu og prjónunum
+WINDOW_LIGHT = ((95, 20), 54, (60, 88, 135))
+DOOR_LIGHT = ((168, 24), 34, (50, 72, 120))
+WINDOW_PATCH = (88, 17, 26, 14)          # kalt ljós frá glugganum á gólfinu (emissive)
+WINDOW_PATCH_COLOR = (14, 22, 34)
+
+
+AMMA_KNIT_FRAMES = ("hub_amma_k0", "hub_amma_k1", "hub_amma_k2", "hub_amma_k3")
+AMMA_UP_FRAMES = ("hub_amma_u0", "hub_amma_u1")
+FLAME_FRAMES = ("hub_eldur_0", "hub_eldur_1", "hub_eldur_2", "hub_eldur_3")
+CAT_FRAMES = ("hub_kottur_0", "hub_kottur_1", "hub_kottur_2")
+YARN_FRAMES = ("hub_hnykill_0", "hub_hnykill_1")
+# Flíkur: (flík, sprite, staðir fyrir level 1..n)
+LINE_ITEMS = (("sokkar", "hub_sokkur"), ("vettlingar", "hub_vettlingur"))
+PEG_ITEMS = (("hufa", "hub_hufa"), ("trefill", "hub_trefill"))
+PEYSA_SPRITES = ("hub_peysa", "hub_peysa_b")
+
+
+def _rgb(ch):
+    c = pygame.Color(PALETTE[ch])
+    return (c.r, c.g, c.b)
+
+
+def _mix(a, b, f):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * f)) for i in range(3))
+
+
+def _scale(color, f):
+    return tuple(max(0, min(255, int(round(c * f)))) for c in color)
+
+
+def _seq(n, length, salt):
+    """Föst runa af heiltölum 0..n-1 (endurtakanleg; ekki slembiröð leiksins)."""
+    rng = random.Random(ROOM_SEED ^ salt)
+    return tuple(rng.randrange(n) for _ in range(length))
+
+
+FLAME_SEQ = _seq(len(FLAME_FRAMES), 64, 0xF1)
+FLICKER_SEQ = (tuple(v - FLICKER_PX[0] for v in _seq(2 * FLICKER_PX[0] + 1, 64, 0xF2)),
+               tuple(v - FLICKER_PX[1] for v in _seq(2 * FLICKER_PX[1] + 1, 64, 0xF3)))
+
+
+def hearth_flicker(t_ms):
+    """(± px á radíus eldsins, ± px á kjarnanum) eftir uppsöfnuðum tíma."""
+    a = FLICKER_SEQ[0][int(t_ms // FLICKER_MS[0]) % len(FLICKER_SEQ[0])]
+    b = FLICKER_SEQ[1][int(t_ms // FLICKER_MS[1]) % len(FLICKER_SEQ[1])]
+    return a, b
+
 
 class HubLook:
-    """Litir baðstofunnar á sniði Biome (floor_surface og LightMap)."""
+    """Litir baðstofunnar á sniði Biome (LightMap)."""
 
     id = "hub"
     floor = HUB_FLOOR
@@ -111,6 +250,593 @@ class HubProp(Prop):
             self.on_use(self)
 
 
+class HubAmma(Npc):
+    """Amma situr í stólnum sínum og prjónar; lítur upp þegar Sunna er nærri."""
+
+    def __init__(self, pos, on_use=None):
+        super().__init__(pos, kind="amma", on_use=on_use)
+        self.looking = False
+
+    def frame_name(self):
+        t = self.anim_ms
+        if self.looking:
+            return AMMA_UP_FRAMES[int(t // AMMA_UP_MS) % len(AMMA_UP_FRAMES)]
+        k = AMMA_KNIT_SEQ[int(t // AMMA_KNIT_MS) % len(AMMA_KNIT_SEQ)]
+        return AMMA_KNIT_FRAMES[k]
+
+    def draw(self, surf, cam, alpha):
+        assets = Entity.assets
+        if assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        chair = assets.sprite("hub_stoll")
+        surf.blit(chair, (sx - chair.get_width() // 2,
+                          sy + AMMA_CHAIR_BOTTOM + 1 - chair.get_height()))
+        img = assets.sprite(self.frame_name())
+        surf.blit(img, self.sprite_topleft(img, sx, sy))
+
+
+class HubHearth(Brazier):
+    """Hlóðirnar: steinhringur með glóð og logum sem flökta (alltaf logandi)."""
+
+    def __init__(self, pos, floor):
+        super().__init__(pos, floor, lit=True)
+        self._dim = {}
+
+    def flame_name(self):
+        return FLAME_FRAMES[FLAME_SEQ[int(self.anim_ms // FLAME_MS) % len(FLAME_SEQ)]]
+
+    def _grid_topleft(self, name, sx, sy):
+        """Efra vinstra horn gridsins (án útlínu): neðri brún í pos.y + radius."""
+        grid = EXTRA_SPRITES[name]["grid"]
+        return sx - len(grid[0]) // 2, sy + int(round(self.radius)) - len(grid)
+
+    def _flame_topleft(self, img, sx, sy):
+        return sx - img.get_width() // 2, sy + HEARTH_FLAME_BOTTOM - img.get_height()
+
+    def _dimmed(self, name, eyes, level):
+        key = (name, eyes, level)
+        img = self._dim.get(key)
+        if img is None:
+            src = Entity.assets.sprite(name, eyes=eyes, outline=False)
+            img = src.copy()
+            img.fill(_scale((255, 255, 255), level), special_flags=pygame.BLEND_RGB_MULT)
+            self._dim[key] = img
+        return img
+
+    def draw(self, surf, cam, alpha):
+        assets = Entity.assets
+        if assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        stones = assets.sprite("hub_hlodir")
+        gx, gy = self._grid_topleft("hub_hlodir", sx, sy)
+        surf.blit(stones, (gx - 1, gy - 1))
+        flame = assets.sprite(self.flame_name(), outline=False)
+        surf.blit(flame, self._flame_topleft(flame, sx, sy))
+
+    def draw_emissive(self, surf, cam, alpha):
+        if Entity.assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        pulse = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(self.anim_ms / 400.0))
+        coal = self._dimmed("hub_hlodir", True, round(pulse * 4) / 4)
+        surf.blit(coal, self._grid_topleft("hub_hlodir", sx, sy))
+        flame = self._dimmed(self.flame_name(), False, 0.75)
+        surf.blit(flame, self._flame_topleft(flame, sx, sy))
+
+
+class HubRoom:
+    """Útlit baðstofunnar: kyrrstæð mynd í cache og það sem hreyfist (teiknilög
+    Renderer.draw_world: draw_floor, draw_over, draw_emissive)."""
+
+    def __init__(self, hub):
+        self.hub = hub
+        self.t_ms = 0.0
+        self.origin = (-ROOM_PAD[0], -ROOM_PAD[1])
+        w, h = HUB["size_tiles"]
+        self.size = (w * TILE + ROOM_PAD[0] + ROOM_PAD[2], h * TILE + ROOM_PAD[1] + ROOM_PAD[3])
+        self._base = None           # kyrrstætt
+        self._image = None          # kyrrstætt + flíkur og vopn (eftir vistun)
+        self._progress_key = None
+        self._aurora = []
+        self._glows = {}
+        self._weapon_glow = {}
+        self._patch = None
+        self._window_panes = []
+
+    # ── Cache ─────────────────────────────────────
+    def cache_size(self):
+        return (len(self._aurora) + len(self._glows) + len(self._weapon_glow)
+                + (self._base is not None) + (self._image is not None) + (self._patch is not None))
+
+    def build(self):
+        assets = Entity.assets
+        self._base = pygame.Surface(self.size)
+        self._bake(self._base, assets)
+        self._image = self._base.copy()
+        self._progress_key = None
+        self._build_aurora()
+        self._build_glows()
+        self._patch = self._build_patch()
+
+    def _xy(self, x, y):
+        return x - self.origin[0], y - self.origin[1]
+
+    def progress_key(self):
+        game = self.hub.game
+        meta = getattr(game, "meta", None)
+        if meta is None:
+            return ()
+        garments = tuple(meta.garment_level(g) for g in GARMENT_ORDER)
+        weapons = tuple(meta.weapon_unlocked(w) for w in WEAPON_ORDER)
+        return garments, weapons, meta.selected_weapon
+
+    def refresh(self):
+        """Flíkur og vopn: myndin er teiknuð upp á nýtt aðeins þegar vistunin breytist."""
+        if self._base is None:
+            self.build()
+        key = self.progress_key()
+        if key == self._progress_key:
+            return
+        self._progress_key = key
+        img = self._image
+        img.blit(self._base, (0, 0))
+        if key:
+            self._draw_progress(img, Entity.assets, *key)
+
+    # ── Kyrrstætt: gólf, veggir, húsbúnaður ───────
+    def _bake(self, surf, assets):
+        rng = random.Random(ROOM_SEED)
+        w, h = HUB["size_tiles"]
+        x0, y0 = WALL_TILES * TILE, WALL_TILES * TILE
+        x1, y1 = (w - WALL_TILES) * TILE, (h - WALL_TILES) * TILE
+        surf.fill(_rgb("k"))
+        self._bake_caps(surf, rng, x0, y0, x1, y1)
+        self._bake_floor(surf, rng, x0, y0, x1, y1)
+        self._bake_rug(surf)
+        self._bake_slab(surf, rng)
+        self._bake_face(surf, rng, x0, x1)
+        self._bake_shadows(surf, x0, y0, x1, y1)
+        self._bake_wall_items(surf, assets)
+        self._bake_furniture(surf, assets)
+
+    def _fill(self, surf, color, rect):
+        x, y, rw, rh = rect
+        surf.fill(color, (*self._xy(x, y), rw, rh))
+
+    def _bake_caps(self, surf, rng, x0, y0, x1, y1):
+        """Veggbrúnir (séð ofan á þykka veggina) og torf utan við."""
+        ox, oy = self.origin
+        W, H = self.size
+        turf, turf2 = _mix(_rgb("U"), _rgb("N"), 0.55), _mix(_rgb("E"), _rgb("N"), 0.6)
+        surf.fill(turf, (0, 0, W, H))
+        for _ in range(W * H // 18):
+            surf.set_at((rng.randrange(W), rng.randrange(H)), turf2)
+        cap = _mix(_rgb("n"), _rgb("N"), 0.55)
+        cap_hi = _mix(_rgb("T"), _rgb("n"), 0.3)
+        dark = _mix(_rgb("N"), _rgb("k"), 0.35)
+        # Norðurveggur ofan frá: y CAP_TOP..FACE_TOP, og hliðar og suðurveggur.
+        self._fill(surf, cap, (ox + TURF_PX, CAP_TOP, W - 2 * TURF_PX, FACE_TOP - CAP_TOP))
+        self._fill(surf, dark, (ox + TURF_PX, CAP_TOP, W - 2 * TURF_PX, 1))
+        self._fill(surf, cap_hi, (x0 - 1, FACE_TOP - 1, x1 - x0 + 2, 1))
+        for x, wdt in ((ox + TURF_PX, x0 - ox - TURF_PX), (x1, ox + W - TURF_PX - x1)):
+            self._fill(surf, cap, (x, CAP_TOP, wdt, y1 + TILE - CAP_TOP))
+        self._fill(surf, cap, (ox + TURF_PX, y1, W - 2 * TURF_PX, TILE))
+        self._fill(surf, dark, (ox + TURF_PX, CAP_TOP, 1, y1 + TILE - CAP_TOP))
+        self._fill(surf, dark, (ox + W - TURF_PX - 1, CAP_TOP, 1, y1 + TILE - CAP_TOP))
+        self._fill(surf, dark, (ox + TURF_PX, y1 + TILE - 1, W - 2 * TURF_PX, 1))
+        # Bjálkar ofan á veggjunum: samskeyti á 24 px fresti.
+        for x in range(ox + TURF_PX + 20, ox + W - TURF_PX, 24):
+            self._fill(surf, dark, (x, CAP_TOP + 1, 1, FACE_TOP - CAP_TOP - 2))
+            self._fill(surf, dark, (x, y1 + 1, 1, TILE - 2))
+        for y in range(y0 + 8, y1, 24):
+            self._fill(surf, dark, (ox + TURF_PX + 1, y, x0 - ox - TURF_PX - 1, 1))
+            self._fill(surf, dark, (x1, y, ox + W - TURF_PX - 1 - x1, 1))
+        # Innri brún veggjanna (ljós lína við gólfið).
+        self._fill(surf, cap_hi, (x0 - 1, y0, 1, y1 - y0))
+        self._fill(surf, cap_hi, (x1, y0, 1, y1 - y0))
+        self._fill(surf, cap_hi, (x0 - 1, y1, x1 - x0 + 2, 1))
+
+    def _bake_floor(self, surf, rng, x0, y0, x1, y1):
+        """Timburgólf: fjalir langsum með samskeytum, æðum, kvistum og nöglum."""
+        base = _rgb("n")
+        shades = (_mix(base, _rgb("N"), 0.12), base, _mix(base, _rgb("T"), 0.16),
+                  _mix(base, _rgb("N"), 0.26), _mix(base, _rgb("T"), 0.08))
+        seam = _mix(_rgb("N"), _rgb("k"), 0.3)
+        nail = _mix(_rgb("G"), _rgb("N"), 0.3)
+        for y in range(y0, y1, PLANK_H):
+            ph = min(PLANK_H, y1 - y)
+            x = x0 - rng.randrange(PLANK_SEG[1])
+            while x < x1:
+                seg = rng.randrange(PLANK_SEG[0], PLANK_SEG[1])
+                a, b = max(x, x0), min(x + seg, x1)
+                if b > a:
+                    shade = shades[rng.randrange(len(shades))]
+                    self._fill(surf, shade, (a, y, b - a, ph - 1))
+                    self._fill(surf, _mix(shade, _rgb("T"), 0.18), (a, y, b - a, 1))
+                    grain = _mix(shade, _rgb("N"), 0.38)
+                    for _ in range((b - a) // 14):
+                        gx = rng.randrange(a, b)
+                        gl = rng.randrange(3, 9)
+                        gy = y + 1 + rng.randrange(max(1, ph - 2))
+                        self._fill(surf, grain, (gx, gy, min(gl, b - gx), 1))
+                    if rng.random() < 0.22 and b - a > 10 and ph >= 5:
+                        kx = rng.randrange(a + 3, b - 4)
+                        self._fill(surf, grain, (kx - 1, y + 2, 4, 1))
+                        self._fill(surf, _rgb("N"), (kx, y + 2, 2, 1))
+                        self._fill(surf, grain, (kx, y + 1, 2, 1))
+                        self._fill(surf, grain, (kx, y + 3, 2, 1))
+                    if x + seg < x1:
+                        self._fill(surf, seam, (x + seg - 1, y, 1, ph - 1))
+                        for nx in (x + seg - 3, x + seg + 1):
+                            if x0 <= nx < x1 and ph >= 5:
+                                self._fill(surf, nail, (nx, y + 2, 1, 1))
+                x += seg
+            self._fill(surf, seam, (x0, y + ph - 1, x1 - x0, 1))
+
+    def _bake_rug(self, surf):
+        """Ofin motta fyrir framan eldinn: dökkrauð með rendum, tíglum og kögri."""
+        rx, ry, rw, rh = RUG_RECT
+        red, dark, wine = _rgb("R"), _mix(_rgb("R"), _rgb("N"), 0.5), _mix(_rgb("R"), _rgb("r"), 0.3)
+        band = _mix(_rgb("t"), _rgb("n"), 0.35)
+        rows = (dark, red, band, red, wine, wine, red, wine, wine, red, wine, wine, red, wine,
+                wine, red, wine, wine, red, band, red, dark)
+        for i in range(rh):
+            self._fill(surf, rows[min(i, len(rows) - 1)] if i < rh - 1 else dark,
+                       (rx + 2, ry + i, rw - 4, 1))
+        self._fill(surf, _mix(dark, _rgb("k"), 0.4), (rx + 2, ry + rh, rw - 4, 1))
+        for i in range(0, rh, 2):
+            self._fill(surf, _rgb("t"), (rx, ry + i, 2, 1))
+            self._fill(surf, _rgb("t"), (rx + rw - 2, ry + i, 2, 1))
+        mid = ry + rh // 2
+        for x in range(rx + 8, rx + rw - 8, 10):
+            for d in range(4):
+                for px, py in ((x + d, mid - 3 + d), (x + d, mid + 3 - d),
+                               (x + 6 - d, mid - 3 + d), (x + 6 - d, mid + 3 - d)):
+                    self._fill(surf, band, (px, py, 1, 1))
+            self._fill(surf, band, (x + 3, mid, 1, 1))
+
+    def _bake_slab(self, surf, rng):
+        """Hellur undir hlóðunum: óreglulegir steinar með fúgum og sóti í miðju."""
+        cx, cy, ax, ay = HEARTH_SLAB
+        cell = 7
+        seeds = []
+        for gy in range(cy - ay - cell, cy + ay + cell, cell):
+            for gx in range(cx - ax - cell, cx + ax + cell, cell):
+                seeds.append((gx + rng.randrange(cell), gy + rng.randrange(cell),
+                              rng.randrange(3)))
+        shades = (_mix(_rgb("G"), _rgb("x"), 0.3), _mix(_rgb("G"), _rgb("g"), 0.15),
+                  _mix(_rgb("G"), _rgb("N"), 0.3))
+        mortar = _mix(_rgb("x"), _rgb("k"), 0.4)
+        soot = _rgb("k")
+        for y in range(cy - ay, cy + ay + 1):
+            for x in range(cx - ax, cx + ax + 1):
+                e = ((x - cx) / ax) ** 2 + ((y - cy) / ay) ** 2
+                edge = 1.0 - 0.12 * (((x * 7 + y * 13) % 5) / 4)
+                if e > edge:
+                    continue
+                d = sorted(((x - sx) ** 2 + (y - sy) ** 2, k) for sx, sy, k in seeds)[:2]
+                if math.sqrt(d[1][0]) - math.sqrt(d[0][0]) < 1.0:
+                    color = mortar
+                else:
+                    color = shades[d[0][1]]
+                if e < 0.35:
+                    color = _mix(color, soot, 0.45 * (1 - e / 0.35))
+                self._fill(surf, color, (x, y, 1, 1))
+
+    def _bake_face(self, surf, rng, x0, x1):
+        """Framhlið norðurveggjar: þil, stoðir, biti efst og gólflisti."""
+        top, bottom = FACE_TOP, WALL_TILES * TILE
+        hgt = bottom - top
+        boards = (_mix(_rgb("n"), _rgb("T"), 0.45), _mix(_rgb("n"), _rgb("T"), 0.6),
+                  _mix(_rgb("n"), _rgb("T"), 0.35))
+        seam = _mix(_rgb("N"), _rgb("n"), 0.2)
+        for x in range(x0, x1, PANEL_W):
+            bw = min(PANEL_W, x1 - x)
+            color = boards[rng.randrange(len(boards))]
+            self._fill(surf, color, (x, top, bw, hgt))
+            self._fill(surf, _mix(color, _rgb("t"), 0.3), (x, top, 1, hgt))
+            self._fill(surf, seam, (x + bw - 1, top, 1, hgt))
+            for _ in range(2):
+                gy = rng.randrange(top + BEAM_H, bottom - BASEBOARD_H - 3)
+                self._fill(surf, _mix(color, _rgb("N"), 0.3), (x + 2, gy, 1, rng.randrange(2, 5)))
+        beam = _rgb("n")
+        self._fill(surf, beam, (x0, top, x1 - x0, BEAM_H))
+        self._fill(surf, _rgb("T"), (x0, top, x1 - x0, 1))
+        self._fill(surf, _rgb("N"), (x0, top + BEAM_H - 1, x1 - x0, 1))
+        self._fill(surf, _rgb("N"), (x0, bottom - BASEBOARD_H, x1 - x0, BASEBOARD_H))
+        self._fill(surf, _rgb("n"), (x0, bottom - BASEBOARD_H, x1 - x0, 1))
+        for px in POSTS:
+            self._fill(surf, _rgb("n"), (px, top, POST_W, hgt))
+            self._fill(surf, _rgb("T"), (px, top, 1, hgt))
+            self._fill(surf, _rgb("N"), (px + POST_W - 1, top, 1, hgt))
+        # Hornstoðir.
+        for px in (x0, x1 - POST_W):
+            self._fill(surf, _mix(_rgb("n"), _rgb("N"), 0.4), (px, top, POST_W, hgt))
+            self._fill(surf, _rgb("N"), (px + (POST_W - 1 if px == x0 else 0), top, 1, hgt))
+
+    def _bake_shadows(self, surf, x0, y0, x1, y1):
+        shade = pygame.Surface((x1 - x0, y1 - y0), pygame.SRCALPHA)
+        shade.fill((0, 0, 0, 0))
+        for i, a in enumerate(SHADOW_NORTH):
+            shade.fill((0, 0, 0, a), (0, i, x1 - x0, 1))
+        for i, a in enumerate(SHADOW_SIDE):
+            shade.fill((0, 0, 0, a), (i, 0, 1, y1 - y0), special_flags=pygame.BLEND_RGBA_MAX)
+            shade.fill((0, 0, 0, a), (x1 - x0 - 1 - i, 0, 1, y1 - y0),
+                       special_flags=pygame.BLEND_RGBA_MAX)
+        surf.blit(shade, self._xy(x0, y0))
+
+    def _sprite(self, surf, assets, name, pos, outline=True, shadow=True):
+        img = assets.sprite(name, outline=outline)
+        x, y = self._xy(*pos)
+        if outline:
+            x, y = x - 1, y - 1
+        if shadow:
+            dx, dy, a = FURNITURE_SHADOW
+            sil = img.copy()
+            sil.fill((0, 0, 0, a), special_flags=pygame.BLEND_RGBA_MIN)
+            surf.blit(sil, (x + dx, y + dy))
+        surf.blit(img, (x, y))
+
+    def _bake_wall_items(self, surf, assets):
+        self._sprite(surf, assets, "hub_hilla", SHELF_POS, shadow=False)
+        self._sprite(surf, assets, "hub_gluggi", WINDOW_POS, outline=False, shadow=False)
+        self._sprite(surf, assets, "hub_hurd", DOOR_POS, outline=False, shadow=False)
+        # Þvottasnúra með tveimur nöglum.
+        line = _mix(_rgb("g"), _rgb("T"), 0.3)
+        xa, xb = LINE_X
+        for x in range(xa, xb + 1):
+            self._fill(surf, line, (x, self.line_y(x), 1, 1))
+        for x in (xa, xb):
+            self._fill(surf, _rgb("N"), (x - 1, LINE_Y - 1, 2, 2))
+        # Snagar fyrir húfur og trefla.
+        for x in PEG_SLOTS:
+            self._fill(surf, _rgb("N"), (x + 2, PEG_Y - 1, 2, 2))
+            self._fill(surf, _rgb("T"), (x + 2, PEG_Y - 1, 1, 1))
+        # Vopnarekki: fjöl með fjórum hnöllum.
+        ra, rb = RACK_X
+        self._fill(surf, _rgb("N"), (ra - 1, RACK_Y - 1, rb - ra + 2, 5))
+        self._fill(surf, _rgb("n"), (ra, RACK_Y, rb - ra, 3))
+        self._fill(surf, _rgb("T"), (ra, RACK_Y, rb - ra, 1))
+        for c in RACK_CENTERS:
+            self._fill(surf, _rgb("N"), (c - 1, RACK_Y + 3, 3, 2))
+            self._fill(surf, _rgb("t"), (c - 1, RACK_Y + 3, 1, 1))
+
+    def line_y(self, x):
+        xa, xb = LINE_X
+        return LINE_Y + int(round(2 * math.sin(math.pi * (x - xa) / (xb - xa))))
+
+    def _bake_furniture(self, surf, assets):
+        self._sprite(surf, assets, "hub_rokkur", ROKKUR_POS)
+        self._sprite(surf, assets, "hub_kistill", KISTILL_POS)
+        self._sprite(surf, assets, "hub_fata", BUCKET_POS)
+        self._sprite(surf, assets, "hub_rekkja", BED_W_POS[0])
+        self._sprite(surf, assets, "hub_rekkja", BED_W_POS[1])
+        self._sprite(surf, assets, "hub_rekkja_b", BED_E_POS)
+        self._sprite(surf, assets, "hub_gaera", SHEEPSKIN_POS)
+        self._sprite(surf, assets, "hub_karfa", BASKET_POS)
+        self._sprite(surf, assets, "hub_bord", TABLE_POS)
+        self._sprite(surf, assets, "hub_askur", ASKUR_POS, shadow=False)
+        self._sprite(surf, assets, "hub_kerti", CANDLE_POS, shadow=False)
+        for pos in STOOL_POS:
+            self._sprite(surf, assets, "hub_kollur", pos)
+        self._sprite(surf, assets, "hub_bekkur", BENCH_POS)
+        self._sprite(surf, assets, "hub_eldivid", FIREWOOD_POS)
+        self._sprite(surf, assets, "hub_strokkur", CHURN_POS)
+
+    # ── Flíkur og vopn (eftir vistun) ─────────────
+    def _draw_progress(self, surf, assets, garments, weapons, selected):
+        levels = dict(zip(GARMENT_ORDER, garments))
+        self._hang(surf, assets, LINE_ITEMS, LINE_SLOTS, levels, line=True)
+        self._hang(surf, assets, PEG_ITEMS, PEG_SLOTS, levels, line=False)
+        for i in range(levels.get("skor", 0)):
+            self._sprite(surf, assets, "hub_skor", (SHOE_SLOTS[i], SHOE_Y))
+        for i in range(levels.get("peysa", 0)):
+            self._sprite(surf, assets, PEYSA_SPRITES[i % len(PEYSA_SPRITES)], PEYSA_POS[i])
+        for i, wid in enumerate(WEAPON_ORDER):
+            if weapons[i]:
+                img = assets.sprite("w_" + wid)
+                c = RACK_CENTERS[i]
+                surf.blit(img, self._xy(c - img.get_width() // 2, RACK_Y + 1))
+
+    def _hang(self, surf, assets, items, slots, levels, line):
+        """Flíkurnar til skiptis (level 1 af báðum, svo level 2 ...)."""
+        k = 0
+        top = max(len(GARMENTS[g]["costs"]) for g, _ in items)
+        for lv in range(top):
+            for gid, sprite in items:
+                if k >= len(slots):
+                    return
+                x = slots[k]
+                k += 1
+                if levels.get(gid, 0) <= lv:
+                    continue
+                y = self.line_y(x + 2) if line else PEG_Y
+                self._sprite(surf, assets, sprite, (x, y), shadow=False)
+                if line:
+                    self._fill(surf, _rgb("T"), (x + 1, y - 1, 1, 2))
+
+    # ── Norðurljós, glóð og ljósblettur ───────────
+    def _build_aurora(self):
+        grid = EXTRA_SPRITES["hub_gluggi"]["grid"]
+        panes = [(x, y) for y, row in enumerate(grid) for x, ch in enumerate(row) if ch == "k"]
+        self._window_panes = panes
+        w, h = len(grid[0]), len(grid)
+        stars = ((5, 4), (17, 3), (22, 10), (9, 9), (20, 6), (4, 11))
+        green, teal, violet = (40, 190, 105), (40, 150, 170), (110, 55, 150)
+        frames = []
+        for f in range(AURORA_FRAMES):
+            ph = 2 * math.pi * f / AURORA_FRAMES
+            img = pygame.Surface((w, h))
+            img.fill((0, 0, 0))
+            for x, y in panes:
+                yc = 6.5 + 2.6 * math.sin(x * 0.33 + ph) + 1.1 * math.sin(x * 0.11 - 2 * ph)
+                d = y - yc
+                if -0.5 <= d <= 2.5:
+                    lv = 1.0 if d < 1.0 else (0.55 if d < 2.0 else 0.25)
+                    col = _scale(green if (x + f // 6) % 9 else teal, lv)
+                elif -2.5 <= d < -0.5:
+                    col = _scale(violet, 0.45 if d > -1.5 else 0.2)
+                else:
+                    continue
+                img.set_at((x, y), col)
+            for i, (sx, sy) in enumerate(stars):
+                if (sx, sy) in panes and img.get_at((sx, sy))[:3] == (0, 0, 0):
+                    tw = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(ph * 3 + i * 1.7))
+                    img.set_at((sx, sy), _scale((200, 210, 240), tw))
+            frames.append(img)
+        self._aurora = frames
+
+    def _build_glows(self):
+        gw, gh = GLOW_SIZE
+        for kind, color in GLOW_COLORS.items():
+            for lv in range(GLOW_LEVELS + 1):
+                f = (0.55 + 0.45 * lv / GLOW_LEVELS)
+                for near in (False, True):
+                    img = pygame.Surface((gw, gh))
+                    img.fill((0, 0, 0))
+                    base = _scale(color, f * (GLOW_NEAR_MULT if near else 1.0))
+                    for ring in range(4):
+                        k = (ring + 1) / 4
+                        rect = pygame.Rect(0, 0, int(gw * (1 - ring * 0.22)),
+                                           int(gh * (1 - ring * 0.22)))
+                        rect.center = (gw // 2, gh // 2)
+                        pygame.draw.ellipse(img, _scale(base, k), rect)
+                    self._glows[(kind, lv, near)] = img
+        for wid in WEAPON_ORDER:
+            src = Entity.assets.sprite("w_" + wid, outline=True)
+            for lv in range(GLOW_LEVELS + 1):
+                img = pygame.Surface(src.get_size())
+                img.fill((0, 0, 0))
+                col = _scale(WEAPON_GLOW, 0.4 + 0.6 * lv / GLOW_LEVELS)
+                for y in range(src.get_height()):
+                    for x in range(src.get_width()):
+                        if src.get_at((x, y)).a:
+                            img.set_at((x, y), col)
+                self._weapon_glow[(wid, lv)] = img
+
+    def _build_patch(self):
+        """Kaldur ljósblettur á gólfinu undir glugganum (trapisa, þrjú stig)."""
+        px, py, pw, ph = WINDOW_PATCH
+        img = pygame.Surface((pw + ph, ph))
+        img.fill((0, 0, 0))
+        for i in range(ph):
+            f = 1.0 - i / ph
+            lv = 1.0 if f > 0.66 else (0.6 if f > 0.33 else 0.3)
+            img.fill(_scale(WINDOW_PATCH_COLOR, lv), (ph // 2 - i // 2, i, pw + i, 1))
+        for x in (pw // 2 + ph // 2 - 1, pw // 2 + ph // 2):
+            img.fill((0, 0, 0), (x, 0, 1, ph))
+        return img
+
+    # ── Per ramma ─────────────────────────────────
+    def update(self, dt):
+        self.t_ms += dt * 1000.0
+
+    def _pulse_level(self, period, phase=0.0):
+        s = 0.5 + 0.5 * math.sin(2 * math.pi * self.t_ms / period + phase)
+        return int(round(s * GLOW_LEVELS))
+
+    def add_lights(self, lm):
+        lm.add_light(WINDOW_LIGHT[0], WINDOW_LIGHT[1], WINDOW_LIGHT[2], kind="window")
+        lm.add_light(DOOR_LIGHT[0], DOOR_LIGHT[1], DOOR_LIGHT[2], kind="door")
+        lm.add_light(AMMA_LIGHT[0], AMMA_LIGHT[1], AMMA_LIGHT[2], kind="amma")
+        lm.add_light(CHEST_LIGHT[0], CHEST_LIGHT[1], CHEST_LIGHT[2], kind="chest")
+        cx, cy = CANDLE_POS
+        lm.add_light((cx + 1, cy - 3), CANDLE_LIGHT[0], CANDLE_LIGHT[1], kind="candle")
+
+    def draw_floor(self, surf, cam, alpha):
+        if self._image is None:
+            return
+        ox, oy = cam
+        surf.blit(self._image, (self.origin[0] - ox, self.origin[1] - oy))
+        assets = Entity.assets
+        t = self.t_ms
+        # Kötturinn sefur: andar út og inn; rófan kippist stöku sinnum.
+        if t % CAT_TAIL_EVERY_MS < CAT_TAIL_MS:
+            cat = CAT_FRAMES[2]
+        else:
+            cat = CAT_FRAMES[0 if t % sum(CAT_BREATH_MS) < CAT_BREATH_MS[0] else 1]
+        img = assets.sprite(cat)
+        surf.blit(img, (CAT_POS[0] - 1 - ox, CAT_POS[1] - 1 - oy))
+        # Hnykillinn rúllar ögn fram og til baka; þráðurinn liggur í hendur Ömmu.
+        s = math.sin(2 * math.pi * t / YARN_ROLL_MS)
+        dx = int(round(YARN_ROLL_PX * s))
+        yarn = assets.sprite(YARN_FRAMES[int(t // (YARN_ROLL_MS / 8)) % 2 if abs(s) < 0.9
+                                         else 0])
+        bx, by = YARN_POS[0] + dx, YARN_POS[1]
+        amma = self.hub.amma
+        hx, hy = int(amma.pos.x) + YARN_HAND[0], int(amma.pos.y) + YARN_HAND[1]
+        col = _rgb("r")
+        steps = max(1, abs(hx - (bx + 3)))
+        for i in range(steps + 1):
+            x = bx + 3 + (hx - (bx + 3)) * i // steps
+            y = by + 1 + (hy - (by + 1)) * i // steps + (1 if 0 < i < steps // 2 else 0)
+            surf.set_at((x - ox, y - oy), col)
+        surf.blit(yarn, (bx - 1 - ox, by - 1 - oy))
+
+    def draw_over(self, surf, cam, alpha):
+        pass
+
+    def draw_emissive(self, surf, cam, alpha):
+        if self._image is None:
+            return
+        ox, oy = cam
+        t = self.t_ms
+        hub = self.hub
+        # Norðurljósin í glugganum og kalt ljós á gólfinu.
+        frame = self._aurora[int(t // AURORA_FRAME_MS) % len(self._aurora)]
+        wx, wy = WINDOW_POS
+        surf.blit(frame, (wx - ox, wy - oy))
+        surf.blit(self._patch, (WINDOW_PATCH[0] - WINDOW_PATCH[3] // 2 - ox,
+                                WINDOW_PATCH[1] - oy))
+        # Kalt ljós undan hurðinni og snjókorn sem fjúka inn.
+        lv = 0.6 + 0.4 * (0.5 + 0.5 * math.sin(t / 700.0))
+        dx0 = DOOR_POS[0] + 3
+        surf.fill(_scale(DOOR_LEAK_COLOR, lv), (dx0 - ox, 15 - oy, 14, 1))
+        surf.fill(_scale(DOOR_LEAK_COLOR, lv * 0.5), (dx0 + 1 - ox, 16 - oy, 12, 1))
+        for i in range(SNOW_FLAKES):
+            period = 2300 + 410 * i
+            p = ((t + 977 * i) % period) / period
+            if p > 0.55:
+                continue
+            q = p / 0.55
+            x = dx0 + 2 + (i * 5) % 11 + int(round(3 * math.sin(q * 5 + i)))
+            y = 15 + int(q * SNOW_DIST)
+            surf.fill(_scale(SNOW_COLOR, 1.0 - q), (x - ox, y - oy, 1, 1))
+        # Hlutirnir þrír sem má nota glóa daufilega (bjartara þegar Sunna er við þá).
+        target = hub.player.target_prop if hub.player is not None else None
+        for kind, prop, dy, phase in (("amma", hub.amma, 11, 0.0), ("chest", hub.chest, 9, 2.1),
+                                      ("door", hub.door, -5, 4.2)):
+            img = self._glows[(kind, self._pulse_level(GLOW_PULSE_MS, phase), target is prop)]
+            surf.blit(img, (int(prop.pos.x) - img.get_width() // 2 - ox,
+                            int(prop.pos.y) + dy - img.get_height() // 2 - oy))
+        # Glit á lás vopnakistunnar.
+        g = t % CHEST_GLINT_EVERY_MS
+        if g < CHEST_GLINT_MS:
+            k = 1.0 - abs(g / CHEST_GLINT_MS * 2 - 1)
+            cx = int(hub.chest.pos.x) + CHEST_LOCK[0]
+            cy = int(hub.chest.pos.y) + CHEST_LOCK[1]
+            surf.fill(_scale((255, 236, 170), k), (cx - ox, cy - oy, 1, 1))
+            arm = _scale((170, 140, 70), k)
+            for ax, ay in ((-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0)):
+                surf.fill(arm, (cx + ax - ox, cy + ay - oy, 1, 1))
+        # Valda vopnið á rekkanum.
+        key = self._progress_key
+        if key:
+            _, weapons, selected = key
+            if selected in WEAPON_ORDER and weapons[WEAPON_ORDER.index(selected)]:
+                i = WEAPON_ORDER.index(selected)
+                img = self._weapon_glow[(selected, self._pulse_level(1800))]
+                c = RACK_CENTERS[i]
+                surf.blit(img, (c - img.get_width() // 2 - ox, RACK_Y + 1 - oy))
+        # Kertaloginn á borðinu.
+        cx, cy = CANDLE_POS
+        tall = FLAME_SEQ[int(t // 120) % len(FLAME_SEQ)] % 2
+        surf.fill((255, 200, 110), (cx + 1 - ox, cy - 2 - oy, 1, 2))
+        surf.fill((200, 120, 50), (cx + 1 - ox, cy - 3 - tall - oy, 1, 1 + tall))
+
+
 class HubState(GameState):
     is_overlay = False
 
@@ -127,6 +853,7 @@ class HubState(GameState):
         self.entities = []
         self.lightmap = None
         self.particles = None
+        self.room = None
         self.panel = NO_PANEL            # None, "amma" eða "weapons"
         self.focus = 0
         self._mouse = None
@@ -137,16 +864,13 @@ class HubState(GameState):
     def enter(self, **kwargs):
         floor = build_hub_floor()
         self.floor = floor
-        if self.game is not None:
-            self.game.assets.floor_surface(floor, HubLook)
-            self._draw_door(floor)
         self.player = Player(tile_center(HUB["player_spawn"]), floor)
         self.player.lantern.drain_mult = 0.0     # lýsið brennur ekki í baðstofunni
-        self.amma = Npc(tile_center(HUB["amma"]), kind="amma", on_use=self._open_amma)
+        self.amma = HubAmma(tile_center(HUB["amma"]), on_use=self._open_amma)
         self.chest = HubProp(tile_center(HUB["weapon_chest"]), "weapon_chest",
                              on_use=self._open_weapons, sprite="kista")
         self.door = HubProp(tile_center(HUB["door"]), "door", on_use=self._go_out)
-        self.hearth = Brazier(tile_center(HUB["hearth"]), floor, lit=True)
+        self.hearth = HubHearth(tile_center(HUB["hearth"]), floor)
         self.props = [self.amma, self.chest, self.door, self.hearth]
         self.entities = [self.player] + self.props
         self.camera = Camera()
@@ -162,6 +886,10 @@ class HubState(GameState):
         self.camera.snap()
         self.lightmap = LightMap()
         self.particles = ParticleSystem(seed=PARTICLE_SEED)
+        self.room = HubRoom(self)
+        if self.game is not None and Entity.assets is not None:
+            self.room.refresh()
+            self._warm_lights()
         self.panel = NO_PANEL
         self.focus = 0
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
@@ -169,6 +897,15 @@ class HubState(GameState):
         audio = getattr(self.game, "audio", None)
         if audio is not None:
             audio.set_music(None)       # baðstofan er án tónlistar
+
+    def _warm_lights(self):
+        """Allir radíusar sem eldurinn flöktir á fara í cache strax (ekkert nýtt per ramma)."""
+        lm = self.lightmap
+        base = LAMP["brazier_radius"] * HEARTH_LIGHT_MULT
+        for d in range(-FLICKER_PX[0], FLICKER_PX[0] + 1):
+            lm.radial(base + d, LAMP["brazier_color"])
+        for d in range(-FLICKER_PX[1], FLICKER_PX[1] + 1):
+            lm.radial(HEARTH_CORE_RADIUS + d, HEARTH_CORE_COLOR)
 
     def exit(self):
         self._clear_buffer()
@@ -183,20 +920,6 @@ class HubState(GameState):
         if self.game is not None:
             for action in BUFFERED_ACTIONS:
                 self.game.input.consume(action)
-
-    @staticmethod
-    def _draw_door(floor):
-        """Dyrnar út í nóttina: gætt í efri veggnum fyrir ofan dyra-tile-ið."""
-        surf = floor.surface
-        if surf is None:
-            return
-        dx, dy = HUB["door"]
-        px, py = dx * TILE, (dy - 1) * TILE
-        surf.fill(pygame.Color(DOOR_FRAME), (px, py, TILE, TILE))
-        f = DOOR_FRAME_PX
-        surf.fill(pygame.Color(DOOR_NIGHT), (px + f, py + f, TILE - 2 * f, TILE - f))
-        for sx, sy in DOOR_STARS:
-            surf.fill(pygame.Color(DOOR_STAR), (px + sx, py + sy, 1, 1))
 
     # ── Aðgerðir ──────────────────────────────────
     @property
@@ -360,8 +1083,12 @@ class HubState(GameState):
                 player.update(dt)
         else:
             player.prev_pos = Vector2(player.pos)
+        r = HUB["interact_radius"]
+        self.amma.looking = (player.pos - self.amma.pos).length_squared() <= r * r
         for prop in self.props:
             prop.update(dt)
+        if self.room is not None:
+            self.room.update(dt)
         self._update_particles(dt)
         game.events.flush()
 
@@ -381,14 +1108,22 @@ class HubState(GameState):
         lm.begin(HubLook.ambient)
         p = self.player
         lm.add_light(p.render_pos(alpha), p.lantern.visual_radius(), LAMP["color"], kind="lamp")
-        lm.add_light(self.hearth.pos, LAMP["brazier_radius"] * HEARTH_LIGHT_MULT,
+        t = self.room.t_ms if self.room is not None else 0.0
+        fa, fb = hearth_flicker(t)
+        lm.add_light(self.hearth.pos, LAMP["brazier_radius"] * HEARTH_LIGHT_MULT + fa,
                      LAMP["brazier_color"], kind="brazier")
+        lm.add_light(self.hearth.pos + Vector2(HEARTH_FLAME_OFFSET), HEARTH_CORE_RADIUS + fb,
+                     HEARTH_CORE_COLOR, kind="hearth")
+        if self.room is not None:
+            self.room.add_lights(lm)
 
     def draw(self, surf, alpha):
         game = self.game
+        room = self.room
+        room.refresh()
         self._collect_lights(alpha)
-        game.renderer.draw_world(surf, self.floor, self.entities, self.camera, alpha,
-                                 lightmap=self.lightmap, particles=self.particles)
+        game.renderer.draw_world(surf, None, self.entities, self.camera, alpha,
+                                 lightmap=self.lightmap, particles=self.particles, layers=room)
         self._draw_silver(surf)
         prompt = self.prompt_text()
         if prompt:
