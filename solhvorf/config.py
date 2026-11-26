@@ -841,3 +841,15 @@ OUTLINE = "#0B0C12"
 # ── Áfangi 2 · P10 ──
 
 # ── Áfangi 2 · lok bylgju 2 ──
+
+# ── Áfangi 2 · P11 ──
+
+# ── Áfangi 2 · P12 ──
+
+# ── Áfangi 2 · P13 ──
+
+# ── Áfangi 2 · P14 ──
+
+# ── Áfangi 2 · P15 ──
+
+# ── Áfangi 2 · lok bylgju 3 ──
