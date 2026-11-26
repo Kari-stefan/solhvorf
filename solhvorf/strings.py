@@ -505,3 +505,13 @@ BOOT = {
 # ── Áfangi 2 · P15 ──
 
 # ── Áfangi 2 · lok bylgju 3 ──
+
+# ── Áfangi 2 · P16 ──
+
+# ── Áfangi 2 · P17 ──
+
+# ── Áfangi 2 · P18 ──
+
+# ── Áfangi 2 · P19 ──
+
+# ── Áfangi 2 · lok bylgju 4 ──

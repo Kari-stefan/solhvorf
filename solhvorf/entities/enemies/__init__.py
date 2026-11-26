@@ -9,8 +9,10 @@ from .nykur import Nykur
 from .skoffin import Skoffin
 from .skotta import Skotta
 from .skuggabaldur import Skuggabaldur
+from .sending import Sending
 from .stufur import Stufur
 from .tilberi import Tilberi
+from .utburdur import Utburdur
 from .utilegumadur import Utilegumadur
 
 ENEMY_CLASSES = {
@@ -25,8 +27,10 @@ ENEMY_CLASSES = {
     "ketkrokur": Ketkrokur,
     "skuggabaldur": Skuggabaldur,
     "kertasnikir": Kertasnikir,
+    "utburdur": Utburdur,          # áfangi 2, P17
+    "sending": Sending,            # áfangi 2, P17
 }
 
 __all__ = ["Enemy", "Draugur", "Tilberi", "Utilegumadur", "Nykur", "Skoffin", "Skotta",
            "Stufur", "Hurdaskellir", "Ketkrokur", "Kertasnikir", "Skuggabaldur",
-           "ENEMY_CLASSES"]
+           "Utburdur", "Sending", "ENEMY_CLASSES"]
