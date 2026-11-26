@@ -1475,6 +1475,32 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P11 ──
 
+EXTRA_SPRITES.update({
+    # P11 · Nátttröllið (addons/show_natttroll.py les gridin; litir þar)
+    "n_skull": dict(eye="#FFFFFF", grid=[
+        "T.........T",
+        "tT.......Tt",
+        ".twwwwwwwt.",
+        "..wwwwwww..",
+        "..wNwwwNw..",
+        "...wwwww...",
+        "...twNwt...",
+        "....ttt....",
+    ]),
+    "n_face": dict(eye="#FFFFFF", grid=[
+        "...xGGGGGx...",
+        "..GgggggsggG.",
+        ".GgsssssssggG",
+        ".GGGGgsgGGGGx",
+        "xgKKgGsGgKKgx",
+        "xggggGsGggggx",
+        "xgggGGGGGgggx",
+        ".xgggKKKgggx.",
+        "..xGgggggGx..",
+        "...xxxxxxx...",
+    ]),
+})
+
 # ── Áfangi 2 · P12 ──
 
 # ── Áfangi 2 · P13 ──
