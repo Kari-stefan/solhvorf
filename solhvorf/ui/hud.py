@@ -5,6 +5,13 @@ cooldowns: hann geymir eigin afrit sem hlustendurnir uppfæra. Staða Sunnu,
 hæðin og run-tíminn koma inn sem færibreytur í `draw` (kortið og klukkan
 þurfa þau í hverjum ramma). HUD notar ekki myndavélina og hristist því ekki.
 
+Viðbrögð (áfangi 2 · P10): skammlífar hreyfingar sem atburðir ræsa og `update(dt)`
+telur niður; þegar hver klárast er einingin bæti fyrir bæti í kyrrstöðuútliti sínu.
+Engin hreyfing er í gangi án atburðar (nema hægur púls núverandi herbergis INNAN
+ramma kortsins). Tölurnar segja alltaf satt: silfur sem telur upp sýnir aldrei meira
+en raunverulegt silfur, og „draugar“ (lýsi, Boss) eru í ljósum lit, aðgreindir frá
+fyllingunni sjálfri.
+
 Má flytja inn úr config, strings og world/, ekki úr states/ né entities/.
 """
 
@@ -14,6 +21,7 @@ import pygame
 
 from .. import strings
 from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WEAPONS, WINDOW
+from ..core.easing import ease_in_out_cubic, ease_out_cubic
 from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
                      HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
@@ -37,6 +45,78 @@ HINT_EPS_MS = 1e-6              # tímamælir ábendingar undir þessu (ms) tels
 TOAST_SLIDE_MS = 200            # toast rennur inn að ofan fyrstu 200 ms
 TOAST_FADE_MS = 300             # … og dofnar út síðustu 300 ms
 
+# ── Viðbrögð (P10): sjónrænir fastar, ekki spilunartölur ──
+WHITE = (255, 255, 255)
+# Hjarta tapast: hvítt blikk, brotið (helmingur á hvert líf) fellur og dofnar.
+HEART_FLASH_MS = 90
+HEART_FLASH_ALPHA = 220
+HEART_BREAK_MS = 380
+HEART_SHARD_DX = 18             # px sem hvor helmingur rekur út til hliðar á öllum tímanum
+HEART_SHARD_V0 = -60.0          # px/s upp í byrjun
+HEART_SHARD_G = 650.0           # px/s² niður
+HEART_SHARD_FADE_FROM = 0.35    # brotið dofnar frá þessum hluta tímans
+HEART_SHAKE_MS = 220            # hjörtun sem eftir eru hristast
+HEART_SHAKE_PX = 2.0
+HEART_SHAKE_PERIOD_MS = 55
+# Hjarta bætist við: sprettur inn með yfirskoti.
+HEART_POP_MS = 260
+HEART_POP_FROM = 0.45           # byrjunarstærð (hlutfall)
+HEART_POP_BACK = 2.2            # yfirskot (ease_out_back)
+POP_CACHE_MAX = 64
+# Lýsisstika.
+OIL_GHOST_MIN = 3.0             # lækkun um ≥ 3 lýsi í einum atburði skilur eftir draug
+OIL_GHOST_HOLD_MS = 220
+OIL_GHOST_FALL_MS = 380
+OIL_GHOST_MIX = 0.45            # draugur: UI["text"] blandað við spjaldið (ljós, ekki gulur)
+OIL_GLINT_MIN = 3.0             # hækkun um ≥ 3 lýsi gefur glampa
+OIL_GLINT_MS = 420
+OIL_GLINT_W = 28
+OIL_GLINT_ALPHA = 170
+NUMBER_BUMP_MS = 220            # talan hoppar
+NUMBER_BUMP_PX = 4
+# Silfur.
+SILVER_STEP_MS = 45             # ms á hvert silfur sem talið er upp …
+SILVER_COUNT_MIN_MS = 180       # … en ekki styttra en þetta
+SILVER_COUNT_MAX_MS = 700       # … né lengra (endar alltaf innan 1 s)
+SILVER_ICON_BUMP_PX = 6
+SILVER_POPUP_MS = 700           # „+n“ svífur upp og dofnar
+SILVER_POPUP_RISE_PX = 14
+SILVER_POPUP_SIZE = 22
+SILVER_POPUP_GAP = 8
+SILVER_POPUP_FADE_FROM = 0.45
+# Slots: blikk síðustu ms cooldowns, svo nákvæmlega „tilbúið“.
+SLOT_READY_FLASH_MS = 150
+SLOT_READY_FLASH_ALPHA = 150
+SLOT_READY_SLOTS = ("rmb", "flare", "dash")      # LMB (stutt og tíð) blikkar ekki
+# Rún tekin.
+RUNE_POP_MS = 420
+RUNE_POP_FROM = 0.3
+RUNE_GLOW_PX = 4                # bjarmi utan um reitinn
+RUNE_GLOW_ALPHA = 200
+# Innsigli brotið.
+SEAL_ANIM_MS = 450
+SEAL_BUMP_PX = 5
+SEAL_ICON_SIZE = 10             # lítill tígull vinstra megin við teljarann
+SEAL_ICON_GAP = 12
+SEAL_SPLIT_PX = 10              # helmingarnir fara hvor frá öðrum
+SEAL_FALLBACK_W = 110           # breidd textans þegar hann er horfinn (hliðið opið)
+# Boss-stika.
+BOSS_FILL_MS = 900              # fyllist frá vinstri í innkomu
+BOSS_GHOST_HOLD_MS = 350
+BOSS_GHOST_FALL_MS = 500
+BOSS_GHOST_MIX = 0.55           # draugur: COLORS["heart"] blandað við UI["text"] (ljósbleikur)
+BOSS_PHASE_MS = 450
+BOSS_PHASE_FLASH_ALPHA = 120
+BOSS_PHASE_MARK_W = 6
+# Borðar og ábendingar.
+BANNER_IN_MS = 180
+BANNER_IN_ALPHA0 = 90           # byrjar sýnilegur (en daufur) og rennur niður á sinn stað
+BANNER_SLIDE_PX = 8
+BANNER_OUT_RISE_PX = 6
+HINT_IN_MS = 200
+HINT_OUT_MS = 300
+SILVER_POPUP_FMT = "+{n}"         # tala, ekki texti
+
 
 def format_time(seconds):
     total = int(seconds)
@@ -56,6 +136,33 @@ def heart_count(max_hp):
 
 def _rgb(color):
     return tuple(pygame.Color(color))[:3]
+
+
+def _mix(a, b, k):
+    """Litur a blandaður við b um k (0 → a, 1 → b), sem (r, g, b)."""
+    return tuple(pygame.Color(a).lerp(pygame.Color(b), max(0.0, min(1.0, k))))[:3]
+
+
+def ease_out_back(t, back=HEART_POP_BACK):
+    """0 → 1 með yfirskoti (fer yfir 1 og sest í 1 við t = 1)."""
+    t = max(0.0, min(1.0, t)) - 1.0
+    return 1.0 + (back + 1.0) * t * t * t + back * t * t
+
+
+def bump(age_ms, dur_ms, px):
+    """Lóðrétt hopp (≤ 0 px): upp og aftur niður á dur_ms; 0 utan tímans."""
+    if age_ms is None or age_ms >= dur_ms:
+        return 0
+    return -int(round(px * math.sin(math.pi * max(0.0, age_ms) / dur_ms)))
+
+
+def ghost_value(start, real, age_ms, hold_ms, fall_ms):
+    """Draugur sem situr á `start` í hold_ms og fellur svo að `real` á fall_ms.
+    Aldrei undir raunverulegu gildi."""
+    k = (age_ms - hold_ms) / fall_ms if fall_ms > 0 else 1.0
+    if k <= 0:
+        return max(real, start)
+    return max(real, start - (start - real) * ease_in_out_cubic(k))
 
 
 class HUD:
@@ -94,6 +201,12 @@ class HUD:
         self._dim = None
         self._cool = None
         self._slot_dim = None
+        # P10: viðbrögð (aldur í ms; None/tómt = ekkert í gangi) og cache þeirra
+        self._live = False                  # klukkan hefur gengið (update með dt > 0)
+        self._clock = 0.0                   # eigin klukka hreyfinga (s): púls kortsins
+        self._fx_cache = {}
+        self._pop_cache = {}
+        self._clear_anims()
         if bus is not None:
             bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
             bus.subscribe("oil_low", self._on_oil_low, owner=self)
@@ -133,6 +246,39 @@ class HUD:
         self.boss_id = None
         for cd in self.cooldowns.values():
             cd[0] = cd[1] = 0.0
+        self._clear_anims()
+
+    def _clear_anims(self):
+        self._heart_breaks = []             # [aldur, hólf, hlið (-1 vinstri / 1 hægri)]
+        self._heart_flash = {}              # hólf → aldur
+        self._heart_pops = {}               # hólf → aldur
+        self._heart_shake = None            # aldur
+        self._oil_ghost = None              # [upphafsgildi, aldur]
+        self._oil_glint = None              # aldur
+        self._oil_bump = None               # aldur
+        self._silver_count = None           # [frá, aldur, lengd]
+        self._silver_bump = None            # aldur
+        self._silver_popup = None           # [n, aldur]
+        self._rune_pops = {}                # rune_id → aldur
+        self._seal_anim = None              # aldur
+        self._clear_boss_anims()
+        self._banner_in = None              # aldur
+
+    def _clear_boss_anims(self):
+        self._boss_fill = None              # aldur fyllingar í innkomu
+        self._boss_ghost = None             # [upphafsgildi, aldur]
+        self._boss_phase_fx = None          # [aldur, x striks sem farið var yfir eða None]
+
+    @property
+    def animating(self):
+        """True meðan einhver hreyfing (viðbragð við atburði) er í gangi."""
+        return bool(self._heart_breaks or self._heart_flash or self._heart_pops
+                    or self._rune_pops or any(v is not None for v in (
+                        self._heart_shake, self._oil_ghost, self._oil_glint, self._oil_bump,
+                        self._silver_count, self._silver_bump, self._silver_popup,
+                        self._seal_anim, self._boss_fill, self._boss_ghost,
+                        self._boss_phase_fx, self._banner_in))
+                    or self._hint_animating())
 
     def close(self):
         if self.bus is not None:
@@ -140,6 +286,10 @@ class HUD:
 
     def update(self, dt):
         ms = dt * MS_PER_S
+        if dt > 0:
+            self._live = True
+            self._clock += dt
+            self._update_anims(ms)
         self.time += dt
         if self.banner_text is not None:
             self.banner_ms -= ms
@@ -156,6 +306,88 @@ class HUD:
                 self.hint_ms = 0.0
                 self._next_hint()
 
+    def _update_anims(self, ms):
+        """Telur hreyfingarnar fram um ms og hendir þeim sem eru búnar."""
+        if self._heart_breaks:
+            for b in self._heart_breaks:
+                b[0] += ms
+            self._heart_breaks = [b for b in self._heart_breaks if b[0] < HEART_BREAK_MS]
+        for table, dur in ((self._heart_flash, HEART_FLASH_MS), (self._heart_pops, HEART_POP_MS),
+                           (self._rune_pops, RUNE_POP_MS)):
+            if table:
+                for key in list(table):
+                    table[key] += ms
+                    if table[key] >= dur:
+                        del table[key]
+
+        def tick(age, dur):
+            if age is None:
+                return None
+            age += ms
+            return age if age < dur else None
+
+        self._heart_shake = tick(self._heart_shake, HEART_SHAKE_MS)
+        self._oil_glint = tick(self._oil_glint, OIL_GLINT_MS)
+        self._oil_bump = tick(self._oil_bump, NUMBER_BUMP_MS)
+        self._silver_bump = tick(self._silver_bump, NUMBER_BUMP_MS)
+        self._seal_anim = tick(self._seal_anim, SEAL_ANIM_MS)
+        self._banner_in = tick(self._banner_in, BANNER_IN_MS)
+        self._boss_fill = tick(self._boss_fill, BOSS_FILL_MS)
+        if self._oil_ghost is not None:
+            self._oil_ghost[1] += ms
+            if self._oil_ghost[1] >= OIL_GHOST_HOLD_MS + OIL_GHOST_FALL_MS:
+                self._oil_ghost = None
+        if self._boss_ghost is not None:
+            self._boss_ghost[1] += ms
+            if self._boss_ghost[1] >= BOSS_GHOST_HOLD_MS + BOSS_GHOST_FALL_MS:
+                self._boss_ghost = None
+        if self._boss_phase_fx is not None:
+            self._boss_phase_fx[0] += ms
+            if self._boss_phase_fx[0] >= BOSS_PHASE_MS:
+                self._boss_phase_fx = None
+        if self._silver_count is not None:
+            self._silver_count[1] += ms
+            if self._silver_count[1] >= self._silver_count[2]:
+                self._silver_count = None
+        if self._silver_popup is not None:
+            self._silver_popup[1] += ms
+            if self._silver_popup[1] >= SILVER_POPUP_MS:
+                self._silver_popup = None
+
+    def _hint_animating(self):
+        if self.hint_text is None:
+            return False
+        return (float(TIMING["hint_ms"]) - self.hint_ms < HINT_IN_MS
+                or self.hint_ms < HINT_OUT_MS)
+
+    def hint_alpha(self):
+        """255 meðan ábendingin sést; dofnar inn fyrstu HINT_IN_MS og út síðustu HINT_OUT_MS."""
+        if self.hint_text is None:
+            return 0
+        shown = float(TIMING["hint_ms"]) - self.hint_ms
+        k = min(1.0, max(0.0, shown / HINT_IN_MS), max(0.0, self.hint_ms / HINT_OUT_MS))
+        return max(0, min(255, int(round(255 * k))))
+
+    def oil_ghost_value(self):
+        """Lýsisgildið sem draugurinn nær að (≥ raunverulegt lýsi), eða raunverulegt lýsi."""
+        g = self._oil_ghost
+        if g is None:
+            return self.oil
+        return ghost_value(g[0], self.oil, g[1], OIL_GHOST_HOLD_MS, OIL_GHOST_FALL_MS)
+
+    def boss_ghost_value(self):
+        """HP sem draugur Boss-stikunnar nær að (≥ boss_hp), eða boss_hp."""
+        g = self._boss_ghost
+        if g is None:
+            return self.boss_hp
+        return ghost_value(g[0], self.boss_hp, g[1], BOSS_GHOST_HOLD_MS, BOSS_GHOST_FALL_MS)
+
+    def _crossed_mark_x(self, phase):
+        """x striksins sem farið var yfir þegar phase hófst (þröskuldar í lækkandi röð)."""
+        xs = sorted(zip(self.boss_thresholds, self.boss_mark_xs()), reverse=True)
+        i = phase - 2
+        return xs[i][1] if 0 <= i < len(xs) else None
+
     def hint(self, text):
         """Ábending (kafli 14): sýnd í TIMING["hint_ms"]; bíður ef önnur er sýnd."""
         self.hint_queue.append(text)
@@ -170,10 +402,24 @@ class HUD:
     def banner(self, text):
         self.banner_text = text
         self.banner_ms = float(TIMING["room_banner_ms"])
+        self._banner_in = 0.0
 
     # ── Hlustendur ────────────────────────────────
     def _on_oil_changed(self, oil, **_):
-        self.oil = float(oil)
+        old, new = self.oil, float(oil)
+        self.oil = new
+        delta = new - old
+        if delta <= -OIL_GHOST_MIN:
+            start = old
+            if self._oil_ghost is not None:
+                start = max(start, self.oil_ghost_value())
+            self._oil_ghost = [start, 0.0]
+            self._oil_bump = 0.0
+        elif delta >= OIL_GLINT_MIN:
+            self._oil_glint = 0.0
+            self._oil_bump = 0.0
+            if self._oil_ghost is not None and self._oil_ghost[0] <= new:
+                self._oil_ghost = None
 
     def _on_oil_low(self, **_):
         self.banner(strings.BANNERS["low_oil"])
@@ -182,15 +428,66 @@ class HUD:
         self.banner(strings.BANNERS["no_oil"])
 
     def _on_hp_changed(self, hp, max_hp, **_):
+        old_hp, old_max = self.hp, self.max_hp
         self.hp = hp
         self.max_hp = max_hp
+        cells = heart_count(max_hp)
+        if hp < old_hp:
+            # Hvert líf sem tapast er helmingur hjarta: líf p er í hólfi p // 2,
+            # vinstri helmingur ef p er slétt, annars hægri.
+            for p in range(max(0, int(hp)), int(old_hp)):
+                cell = p // HP_PER_HEART
+                if cell >= cells:
+                    continue
+                side = -1 if p % HP_PER_HEART == 0 else 1
+                self._heart_breaks.append([0.0, cell, side])
+                self._heart_flash[cell] = 0.0
+                self._heart_pops.pop(cell, None)
+            if hp > 0:
+                self._heart_shake = 0.0
+        else:
+            old_cells = heart_count(old_max)
+            for cell in range(cells):
+                before = max(0, min(HP_PER_HEART, old_hp - cell * HP_PER_HEART))
+                after = max(0, min(HP_PER_HEART, hp - cell * HP_PER_HEART))
+                if after > before or cell >= old_cells:
+                    self._heart_pops[cell] = 0.0
 
     def _on_silver_changed(self, silver, **_):
+        shown = self.silver_shown()
+        diff = silver - self.silver
         self.silver = silver
+        if diff > 0:
+            dur = max(SILVER_COUNT_MIN_MS, min(SILVER_COUNT_MAX_MS,
+                                               SILVER_STEP_MS * (silver - shown)))
+            self._silver_count = [shown, 0.0, float(dur)]
+            self._silver_bump = 0.0
+            pop = self._silver_popup
+            if pop is not None and pop[1] < SILVER_POPUP_MS * SILVER_POPUP_FADE_FROM:
+                diff += pop[0]              # „+n“ safnast meðan það fyrra er enn skýrt
+            self._silver_popup = [diff, 0.0]
+        else:
+            self._silver_count = None       # eyðsla: talan fer strax í rétt gildi
+            self._silver_popup = None
+
+    def silver_shown(self):
+        """Talan sem er sýnd: telur upp í heilum þrepum að raunverulegu silfri og fer
+        aldrei yfir það (meginregla 4 í kafla 14)."""
+        c = self._silver_count
+        if c is None:
+            return self.silver
+        start, age, dur = c
+        if age >= dur or start >= self.silver:
+            return self.silver
+        k = age / dur
+        return min(self.silver, int(start + math.floor((self.silver - start) * k)))
 
     def _on_room_cleared(self, seals=None, **_):
         if seals is not None:
-            self.seals = int(seals)
+            seals = int(seals)
+            if seals > self.seals:
+                self._seal_anim = 0.0
+            self.seals = seals
 
     def _on_special_cost_changed(self, cost, **_):
         self.special_cost = cost
@@ -198,6 +495,7 @@ class HUD:
     def _on_rune_taken(self, rune_id, **_):
         if rune_id not in self.runes:
             self.runes.append(rune_id)
+            self._rune_pops[rune_id] = 0.0
 
     def _on_floor_entered(self, **_):
         self.seals = 0
@@ -208,18 +506,33 @@ class HUD:
         self.boss_hp = max_hp
         self.boss_thresholds = tuple(thresholds)
         self.boss_phase = 1
+        self._clear_boss_anims()
+        if self._live:                      # fersk HUD án klukku sýnir kyrrstöðu
+            self._boss_fill = 0.0
 
     def _on_boss_phase(self, phase, boss_id=None, **_):
         if boss_id is None or boss_id == self.boss_id:
+            old = self.boss_phase
             self.boss_phase = int(phase)
+            if self.boss_phase > old and self.boss_id is not None:
+                self._boss_phase_fx = [0.0, self._crossed_mark_x(self.boss_phase)]
 
     def _on_boss_hp(self, hp, max_hp=None, **_):
+        old = self.boss_hp
         self.boss_hp = hp
         if max_hp is not None:
             self.boss_max_hp = max_hp
+        if self.boss_id is not None and hp < old:
+            start = old
+            if self._boss_ghost is not None:
+                start = max(start, self.boss_ghost_value())
+            self._boss_ghost = [start, 0.0]
 
     def _on_boss_defeated(self, **_):
         self.boss_id = None
+        self._clear_boss_anims()
+        if self.minimap is not None and hasattr(self.minimap, "mark_stairs"):
+            self.minimap.mark_stairs()
 
     def _on_darkness_changed(self, active, lit=0, total=0, **_):
         self.darkness = (int(lit), int(total)) if active else None
@@ -366,14 +679,132 @@ class HUD:
         else:
             rect.center = pos
         if alpha < 255:
-            img = img.copy()
+            if alpha <= 0:
+                return rect
+            # Alpha á myndinni í cache (ekkert nýtt Surface), svo fyrra gildi aftur.
+            before = img.get_alpha()
             img.set_alpha(alpha)
+            surf.blit(img, rect)
+            img.set_alpha(before)
+            return rect
         surf.blit(img, rect)
         return rect
+
+    @staticmethod
+    def _blit_alpha(surf, img, pos, alpha, area=None):
+        """Blittar img (úr cache) með alpha og skilar honum í fyrra horf."""
+        if alpha <= 0:
+            return
+        if alpha >= 255:
+            surf.blit(img, pos, area)
+            return
+        before = img.get_alpha()
+        img.set_alpha(int(alpha))
+        surf.blit(img, pos, area)
+        img.set_alpha(before)
 
     def _blit_icon(self, surf, img, box):
         """Sprite ×3 þar sem 16 × 16 gridið fyllir 48 × 48 box (útlínan utan við)."""
         surf.blit(img, (box[0] - HUD_SPRITE_SCALE, box[1] - HUD_SPRITE_SCALE))
+
+    # ── Cache hreyfinga (búið til einu sinni) ─────
+    def _fx(self, key, build):
+        img = self._fx_cache.get(key)
+        if img is None:
+            img = build()
+            self._fx_cache[key] = img
+        return img
+
+    def _white(self, name):
+        """Hvít skuggamynd sprites (×3) með sömu alpha-pixlum: blikk."""
+        def build():
+            img = self._sprite(name).copy()
+            img.fill((*WHITE, 0), special_flags=pygame.BLEND_RGBA_MAX)
+            return img
+        return self._fx(("white", name), build)
+
+    def _heart_half(self, side):
+        """Vinstri (-1) eða hægri (1) helmingur fulls hjarta (×3)."""
+        def build():
+            full = self._sprite("hjarta")
+            hw = full.get_width() // 2
+            if side < 0:
+                area = (0, 0, hw, full.get_height())
+            else:
+                area = (hw, 0, full.get_width() - hw, full.get_height())
+            return full.subsurface(area).copy()
+        return self._fx(("half", side), build)
+
+    def _heart_cell(self, state):
+        """Heil mynd hólfs („full“, „half“, „gray“) eins og kyrrstaðan teiknar það."""
+        def build():
+            full = self._sprite("hjarta")
+            gray = self._sprite("hjarta", gray=True)
+            if state == "full":
+                return full.copy()
+            if state == "gray":
+                return gray.copy()
+            img = gray.copy()
+            hw = full.get_width() // 2
+            img.fill((0, 0, 0, 0), (0, 0, hw, img.get_height()))
+            img.blit(full, (0, 0), (0, 0, hw, full.get_height()))
+            return img
+        return self._fx(("cell", state), build)
+
+    def _scaled(self, key, img, size):
+        k = (key, size)
+        out = self._pop_cache.get(k)
+        if out is None:
+            if len(self._pop_cache) >= POP_CACHE_MAX:
+                self._pop_cache.clear()
+            out = pygame.transform.scale(img, (size, size))
+            self._pop_cache[k] = out
+        return out
+
+    def _overlay(self, size, color):
+        """Einlitur ferhyrningur (cache) sem er blittaður með alpha."""
+        def build():
+            s = pygame.Surface(size)
+            s.fill(color)
+            return s
+        return self._fx(("overlay", tuple(size), tuple(color)), build)
+
+    def _glint(self, h):
+        def build():
+            s = pygame.Surface((OIL_GLINT_W, h), pygame.SRCALPHA)
+            for x in range(OIL_GLINT_W):
+                k = 1.0 - abs((x + 0.5) / OIL_GLINT_W * 2.0 - 1.0)
+                s.fill((*WHITE, int(round(OIL_GLINT_ALPHA * k))), (x, 0, 1, h))
+            return s
+        return self._fx(("glint", h), build)
+
+    def _glow(self, size, color):
+        """Rammi (bjarmi) utan um reit: RUNE_GLOW_PX breiður, sterkastur næst reitnum."""
+        rgb = _rgb(color)
+
+        def build():
+            w, h = size
+            g = RUNE_GLOW_PX
+            s = pygame.Surface((w + 2 * g, h + 2 * g), pygame.SRCALPHA)
+            for i in range(g):
+                a = int(round(255 * (i + 1) / g))
+                pygame.draw.rect(s, (*rgb, a), (i, i, w + 2 * (g - i), h + 2 * (g - i)), 1)
+            return s
+        return self._fx(("glow", tuple(size), rgb), build)
+
+    def _seal_half(self, side):
+        """Vinstri eða hægri helmingur lítils tíguls í COLORS["focus"]."""
+        def build():
+            n = SEAL_ICON_SIZE
+            s = pygame.Surface((n, n), pygame.SRCALPHA)
+            half = n // 2
+            if side < 0:
+                pts = [(half, 0), (0, half), (half, n)]
+            else:
+                pts = [(half, 0), (n, half), (half, n)]
+            pygame.draw.polygon(s, pygame.Color(COLORS["focus"]), pts)
+            return s
+        return self._fx(("seal", side), build)
 
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, floor, player_pos, time_s, prompt=None, reveal_all=False,
@@ -382,7 +813,10 @@ class HUD:
         self._draw_oil(surf)
         self._draw_silver(surf)
         if floor is not None and floor.rooms and self.minimap is not None:
-            self.minimap.draw_small(surf, floor, player_pos, reveal_all)
+            if self._live:
+                self.minimap.draw_small(surf, floor, player_pos, reveal_all, t=self._clock)
+            else:
+                self.minimap.draw_small(surf, floor, player_pos, reveal_all)
         self._draw_floor_label(surf, time_s)
         if floor is not None and floor.rooms:
             self._draw_seals(surf)
@@ -393,10 +827,12 @@ class HUD:
         if self.hint_text is not None:
             spec = L["hint"]
             self._blit_text(surf, self.hint_text, spec["pos"], spec["size"], COLORS["focus"],
-                            spec["align"])
+                            spec["align"], alpha=self.hint_alpha())
         if prompt:
             spec = L["prompt"]
             self._blit_text(surf, prompt, spec["pos"], spec["size"], UI["text"], spec["align"])
+        if self._heart_flash or self._heart_breaks:
+            self._draw_heart_breaks(surf)   # brotin falla yfir lýsisstikuna (augnablik)
         if map_held and floor is not None and floor.rooms and self.minimap is not None:
             if self._dim is None:
                 self._dim = pygame.Surface(WINDOW, pygame.SRCALPHA)
@@ -405,13 +841,28 @@ class HUD:
             self.minimap.draw_large(surf, pygame.Rect((0, 0), WINDOW), floor,
                                     player_pos, TAB_MAP_SCALE, reveal_all)
 
+    def _heart_shake_offset(self):
+        age = self._heart_shake
+        if age is None:
+            return 0, 0
+        amp = HEART_SHAKE_PX * (1.0 - age / HEART_SHAKE_MS)
+        a = 2 * math.pi * age / HEART_SHAKE_PERIOD_MS
+        return int(round(amp * math.sin(a))), int(round(0.5 * amp * math.cos(a)))
+
     def _draw_hearts(self, surf):
         full = self._sprite("hjarta")
         gray = self._sprite("hjarta", gray=True)
         half_w = full.get_width() // 2
+        sx, sy = self._heart_shake_offset()
         for i in range(heart_count(self.max_hp)):
             rect = heart_rect(i)
             hp_here = self.hp - i * HP_PER_HEART
+            pop = self._heart_pops.get(i)
+            if pop is not None:
+                self._draw_heart_pop(surf, rect, hp_here, pop)
+                continue
+            if hp_here > 0 and (sx or sy):
+                rect = rect.move(sx, sy)
             if hp_here >= HP_PER_HEART:
                 self._blit_icon(surf, full, rect)
             elif hp_here <= 0:
@@ -422,6 +873,42 @@ class HUD:
                 surf.blit(gray, (x + half_w, y), (half_w, 0, gray.get_width() - half_w,
                                                   gray.get_height()))
 
+    def _draw_heart_pop(self, surf, rect, hp_here, age):
+        state = "full" if hp_here >= HP_PER_HEART else ("gray" if hp_here <= 0 else "half")
+        img = self._heart_cell(state)
+        w = img.get_width()
+        k = ease_out_back(age / HEART_POP_MS)
+        size = max(1, int(round(w * (HEART_POP_FROM + (1.0 - HEART_POP_FROM) * k))))
+        scaled = self._scaled(state, img, size)
+        cx = rect.x - HUD_SPRITE_SCALE + w / 2
+        cy = rect.y - HUD_SPRITE_SCALE + w / 2
+        surf.blit(scaled, (int(round(cx - size / 2)), int(round(cy - size / 2))))
+
+    def _draw_heart_breaks(self, surf):
+        half_w = self._sprite("hjarta").get_width() // 2
+        for age, cell, side in self._heart_breaks:
+            if age < HEART_FLASH_MS:
+                continue                    # brotið sést þegar blikkið er búið
+            rect = heart_rect(cell)
+            t = age / MS_PER_S
+            k = age / HEART_BREAK_MS
+            x = rect.x - HUD_SPRITE_SCALE + (0 if side < 0 else half_w)
+            dx = side * HEART_SHARD_DX * ease_out_cubic(k)
+            dy = HEART_SHARD_V0 * t + 0.5 * HEART_SHARD_G * t * t
+            if k < HEART_SHARD_FADE_FROM:
+                fade = 1.0
+            else:
+                fade = max(0.0, 1.0 - (k - HEART_SHARD_FADE_FROM) / (1.0 - HEART_SHARD_FADE_FROM))
+            self._blit_alpha(surf, self._heart_half(side),
+                             (int(round(x + dx)), int(round(rect.y - HUD_SPRITE_SCALE + dy))),
+                             int(round(255 * fade)))
+        for cell, age in self._heart_flash.items():
+            rect = heart_rect(cell)
+            a = HEART_FLASH_ALPHA * (1.0 - age / HEART_FLASH_MS)
+            self._blit_alpha(surf, self._white("hjarta"),
+                             (rect.x - HUD_SPRITE_SCALE, rect.y - HUD_SPRITE_SCALE),
+                             int(round(a)))
+
     def oil_fill_rect(self):
         """Fyllingin innan rammans í hlutfalli við lýsi."""
         rect = pygame.Rect(L["oil_bar"]["rect"])
@@ -430,24 +917,69 @@ class HUD:
         inner.w = int(round(inner.w * frac))
         return inner
 
+    def oil_ghost_rect(self):
+        """Draugur lýsisstikunnar: frá enda fyllingar að draugsgildinu (eða None)."""
+        if self._oil_ghost is None:
+            return None
+        rect = pygame.Rect(L["oil_bar"]["rect"])
+        inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+        fill = self.oil_fill_rect()
+        frac = max(0.0, min(1.0, self.oil_ghost_value() / LAMP["max_oil"]))
+        right = inner.x + int(round(inner.w * frac))
+        if right <= fill.right:
+            return None
+        return pygame.Rect(fill.right, inner.y, right - fill.right, inner.h)
+
     def _draw_oil(self, surf):
         spec = L["oil_bar"]
         rect = pygame.Rect(spec["rect"])
         draw_panel(surf, rect)
         color = self.oil_color()
         fill = self.oil_fill_rect()
+        ghost = self.oil_ghost_rect()
+        if ghost is not None:
+            surf.fill(_mix(UI["text"], UI["panel"], OIL_GHOST_MIX), ghost)
         if fill.w > 0 and self.oil_fill_visible():
             surf.fill(pygame.Color(color), fill)
+            if self._oil_glint is not None:
+                self._draw_glint(surf, fill)
+        dy = bump(self._oil_bump, NUMBER_BUMP_MS, NUMBER_BUMP_PX)
         self._blit_text(surf, str(int(math.floor(self.oil))),
-                        (rect.right + HUD_TEXT_GAP, rect.centery),
+                        (rect.right + HUD_TEXT_GAP, rect.centery + dy),
                         spec["text_size"], color, "left")
+
+    def _draw_glint(self, surf, fill):
+        img = self._glint(fill.h)
+        k = ease_out_cubic(self._oil_glint / OIL_GLINT_MS)
+        x = fill.x - OIL_GLINT_W + int(round((fill.w + OIL_GLINT_W) * k))
+        old_clip = surf.get_clip()
+        surf.set_clip(fill.clip(old_clip) if old_clip else fill)
+        try:
+            surf.blit(img, (x, fill.y))
+        finally:
+            surf.set_clip(old_clip)
 
     def _draw_silver(self, surf):
         spec = L["silver"]
         rect = pygame.Rect(spec["rect"])
-        self._blit_icon(surf, self._sprite("silfur"), rect)
-        self._blit_text(surf, str(self.silver), (rect.right + HUD_TEXT_GAP, rect.centery),
-                        spec["text_size"], UI["text"], "left")
+        icon_dy = bump(self._silver_bump, NUMBER_BUMP_MS, SILVER_ICON_BUMP_PX)
+        self._blit_icon(surf, self._sprite("silfur"), rect.move(0, icon_dy))
+        num = self._blit_text(surf, str(self.silver_shown()),
+                              (rect.right + HUD_TEXT_GAP, rect.centery),
+                              spec["text_size"], UI["text"], "left")
+        pop = self._silver_popup
+        if pop is not None:
+            n, age = pop
+            k = age / SILVER_POPUP_MS
+            rise = SILVER_POPUP_RISE_PX * ease_out_cubic(k)
+            if k < SILVER_POPUP_FADE_FROM:
+                fade = 1.0
+            else:
+                fade = max(0.0, 1.0 - (k - SILVER_POPUP_FADE_FROM) / (1.0 - SILVER_POPUP_FADE_FROM))
+            self._blit_text(surf, SILVER_POPUP_FMT.format(n=n),
+                            (num.right + SILVER_POPUP_GAP, int(round(rect.centery - rise))),
+                            SILVER_POPUP_SIZE, COLORS["silver"], "left",
+                            alpha=int(round(255 * fade)))
 
     def _draw_floor_label(self, surf, time_s):
         spec = L["floor_label"]
@@ -459,10 +991,29 @@ class HUD:
 
     def _draw_seals(self, surf):
         text = self.seals_text()
-        if text is None:
-            return
         spec = L["seals"]
-        self._blit_text(surf, text, spec["pos"], spec["size"], COLORS["focus"], spec["align"])
+        x, y = spec["pos"]
+        age = self._seal_anim
+        left = None
+        if text is not None:
+            dy = bump(age, SEAL_ANIM_MS, SEAL_BUMP_PX)
+            r = self._blit_text(surf, text, (x, y + dy), spec["size"], COLORS["focus"],
+                                spec["align"])
+            left = r.left
+        if age is None:
+            return
+        # Lítill tígull vinstra megin við teljarann brotnar í tvennt og dofnar.
+        if left is None:
+            left = x - SEAL_FALLBACK_W
+        k = age / SEAL_ANIM_MS
+        n = SEAL_ICON_SIZE
+        cx = left - SEAL_ICON_GAP - n / 2
+        split = SEAL_SPLIT_PX * ease_out_cubic(k)
+        a = int(round(255 * (1.0 - k)))
+        for side in (-1, 1):
+            px = cx - n / 2 + side * split
+            py = y - n / 2 + split * 0.6
+            self._blit_alpha(surf, self._seal_half(side), (int(round(px)), int(round(py))), a)
 
     def rune_rects(self):
         """[(rune_id, Rect)] reita einingar 10: mest 8 nýjustu, hægrijafnað í (1248, 648)
@@ -480,7 +1031,29 @@ class HUD:
         for rid, rect in self.rune_rects():
             draw_panel(surf, rect)
             color = RARITY_COLORS[RUNES[rid]["rarity"]]
-            draw_glyph(surf, rid, rect.inflate(-2 * pad, -2 * pad), color, spec["glyph_width"])
+            glyph = rect.inflate(-2 * pad, -2 * pad)
+            age = self._rune_pops.get(rid)
+            if age is not None:
+                k = ease_out_back(age / RUNE_POP_MS)
+                s = RUNE_POP_FROM + (1.0 - RUNE_POP_FROM) * k
+                g = pygame.Rect(0, 0, max(1, int(round(glyph.w * s))),
+                                max(1, int(round(glyph.h * s))))
+                g.center = glyph.center
+                glyph = g.clip(rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX))
+                self._blit_alpha(surf, self._glow(rect.size, color),
+                                 (rect.x - RUNE_GLOW_PX, rect.y - RUNE_GLOW_PX),
+                                 int(round(RUNE_GLOW_ALPHA * (1.0 - age / RUNE_POP_MS))))
+            draw_glyph(surf, rid, glyph, color, spec["glyph_width"])
+
+    def ready_flash_alpha(self, slot):
+        """Blikk síðustu SLOT_READY_FLASH_MS cooldowns (0 → hámark → 0 um leið og
+        slotið verður tilbúið), svo nákvæmlega „tilbúið“ útlit. 0 utan þess."""
+        if slot not in SLOT_READY_SLOTS:
+            return 0
+        left, total = self.cooldowns[slot]
+        if left <= 0 or total < 2 * SLOT_READY_FLASH_MS or left >= SLOT_READY_FLASH_MS:
+            return 0
+        return int(round(SLOT_READY_FLASH_ALPHA * math.sin(math.pi * left / SLOT_READY_FLASH_MS)))
 
     def _draw_slots(self, surf):
         weapon_icon = self._sprite("w_" + self.weapon)
@@ -500,6 +1073,11 @@ class HUD:
             else:
                 self._draw_dash_icon(surf, rect)
                 self._draw_cooldown(surf, rect, self.cooldown_fraction("dash"))
+            flash = self.ready_flash_alpha(key[len("slot_"):])
+            if flash > 0:
+                inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+                self._blit_alpha(surf, self._overlay(inner.size, _rgb(UI["text"])),
+                                 inner.topleft, flash)
             if key == "slot_rmb":
                 ix, iy = SLOT_COST_INSET
                 self._blit_text(surf, self.rmb_cost_text(),
@@ -550,6 +1128,17 @@ class HUD:
         pygame.draw.polygon(layer, (0, 0, 0, COOLDOWN_ALPHA), pts)
         surf.blit(layer, inner.topleft)
 
+    def banner_offset(self):
+        """Lóðrétt hliðrun borðans (px): rennur niður á sinn stað í byrjun og lyftist
+        örlítið meðan hann dofnar út; 0 þess á milli."""
+        dy = 0
+        if self._banner_in is not None:
+            k = ease_out_cubic(self._banner_in / BANNER_IN_MS)
+            dy -= int(round(BANNER_SLIDE_PX * (1.0 - k)))
+        if self.banner_text is not None and self.banner_ms < BANNER_FADE_MS:
+            dy -= int(round(BANNER_OUT_RISE_PX * (1.0 - max(0.0, self.banner_ms) / BANNER_FADE_MS)))
+        return dy
+
     def _draw_banner(self, surf):
         spec = L["banner"]
         fixed = self.darkness_text()
@@ -561,8 +1150,42 @@ class HUD:
         alpha = self.banner_alpha()
         if alpha <= 0:
             return
-        self._blit_text(surf, self.banner_text, spec["pos"], spec["size"], UI["text"],
-                        spec["align"], alpha=alpha)
+        if self._banner_in is not None:
+            k = ease_out_cubic(self._banner_in / BANNER_IN_MS)
+            alpha = min(alpha, int(round(BANNER_IN_ALPHA0 + (255 - BANNER_IN_ALPHA0) * k)))
+        x, y = spec["pos"]
+        self._blit_text(surf, self.banner_text, (x, y + self.banner_offset()), spec["size"],
+                        UI["text"], spec["align"], alpha=alpha)
+
+    def _boss_grow_w(self):
+        """Breidd sem fyllingin hefur náð í innkomu (None utan hennar)."""
+        if self._boss_fill is None:
+            return None
+        inner = self.boss_bar_inner()
+        return int(round(inner.w * ease_out_cubic(self._boss_fill / BOSS_FILL_MS)))
+
+    def boss_display_fill_rect(self):
+        """Fyllingin sem er teiknuð: eins og boss_fill_rect, en vex frá vinstri í innkomu."""
+        fill = self.boss_fill_rect()
+        grow = self._boss_grow_w()
+        if grow is not None:
+            fill.w = min(fill.w, grow)
+        return fill
+
+    def boss_ghost_rect(self):
+        """Draugur Boss-stikunnar: frá enda fyllingar að draugsgildinu (eða None)."""
+        if self._boss_ghost is None or self.boss_max_hp <= 0:
+            return None
+        inner = self.boss_bar_inner()
+        fill = self.boss_display_fill_rect()
+        frac = max(0.0, min(1.0, self.boss_ghost_value() / self.boss_max_hp))
+        right = inner.x + int(round(inner.w * frac))
+        grow = self._boss_grow_w()
+        if grow is not None:
+            right = min(right, inner.x + grow)
+        if right <= fill.right:
+            return None
+        return pygame.Rect(fill.right, inner.y, right - fill.right, inner.h)
 
     def _draw_boss_bar(self, surf):
         if not self.boss_bar_visible:
@@ -570,12 +1193,26 @@ class HUD:
         spec = L["boss_bar"]
         rect = pygame.Rect(spec["rect"])
         draw_panel(surf, rect)
-        fill = self.boss_fill_rect()
+        ghost = self.boss_ghost_rect()
+        if ghost is not None:
+            surf.fill(_mix(COLORS["heart"], UI["text"], BOSS_GHOST_MIX), ghost)
+        fill = self.boss_display_fill_rect()
         if fill.w > 0:
             surf.fill(pygame.Color(COLORS["heart"]), fill)
+        phase = self._boss_phase_fx
+        if phase is not None:
+            inner = self.boss_bar_inner()
+            a = BOSS_PHASE_FLASH_ALPHA * (1.0 - phase[0] / BOSS_PHASE_MS)
+            self._blit_alpha(surf, self._overlay(inner.size, _rgb(UI["text"])),
+                             inner.topleft, int(round(a)))
         mark = pygame.Color(UI["text"])
         for x in self.boss_mark_xs():
             surf.fill(mark, (x - BOSS_BAR_MARK_W // 2, rect.y, BOSS_BAR_MARK_W, rect.h))
+        if phase is not None and phase[1] is not None:
+            k = phase[0] / BOSS_PHASE_MS
+            w = BOSS_BAR_MARK_W + int(round((BOSS_PHASE_MARK_W - BOSS_BAR_MARK_W) * (1.0 - k)))
+            surf.fill(_mix(COLORS["focus"], UI["text"], k),
+                      (phase[1] - w // 2, rect.y - 2, w, rect.h + 4))
         self._blit_text(surf, self.boss_title(), BOSS_BAR_NAME_POS, spec["name_size"],
                         UI["text"])
 

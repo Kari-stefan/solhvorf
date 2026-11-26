@@ -4,7 +4,14 @@
 Lítið kort í HUD (3 px á tile) sem fylgir Sunnu, og stórt kort í pásu
 (4 px á tile) og meðan Tab er haldið (8 px á tile). Má flytja inn úr
 world/ og config, ekki úr states/.
+
+Áfangi 2 · P10: sérherbergi sem hafa sést fá lítið tákn í miðju (kista, rún, búð,
+Elite, Boss; stigi í Boss-sal eftir sigur) á báðum kortum. Fái `draw_small`
+klukku (`t`, s) púlsar núverandi herbergi hægt og nýséð herbergi dofna inn; án
+`t` er kortið kyrrt. Ekkert er teiknað utan ramma litla kortsins.
 """
+
+import math
 
 import pygame
 
@@ -16,6 +23,45 @@ ROOM_OUTLINE_PX = 1
 CURRENT_FILL_DIM = 0.5          # fylling núverandi herbergis: litur tegundar blandaður til hálfs við spjaldið
 DOT_MIN_PX = 3                  # punktur Sunnu er minnst 3 × 3 px
 DOT_BORDER_PX = 1               # dökk brún um punktinn svo hann sjáist á fylltu herbergi
+# P10: púls, innkoma herbergja og tákn (sjónrænir fastar)
+PULSE_PERIOD_S = 2.4            # hægur púls núverandi herbergis
+PULSE_AMP = 0.14                # ± frávik frá CURRENT_FILL_DIM
+REVEAL_MS = 400                 # nýséð herbergi dofnar inn úr spjaldlit
+ICON_PX_DIV = 2                 # pixill tákns = max(1, scale // 2): 1, 2 og 4 px
+ICON_MARGIN = 2                 # táknið teiknast aðeins ef herbergið rúmar það + spássíu
+ICON_CACHE_MAX = 128            # tákn í cache (litir breytast meðan herbergi dofnar inn)
+ICONS = {                       # 5 × 5 tákn sérherbergja („#“ = pixill í lit tegundar)
+    "chest": ("     ",
+              "#####",
+              "##.##",
+              "#####",
+              "     "),
+    "rune": ("  #  ",
+             " # # ",
+             "#   #",
+             " # # ",
+             "  #  "),
+    "merchant": ("  #  ",
+                 " ### ",
+                 "#####",
+                 "#####",
+                 " ### "),
+    "elite": ("# # #",
+              "#####",
+              "#####",
+              "     ",
+              "     "),
+    "boss": (" ### ",
+             "# # #",
+             "#####",
+             " # # ",
+             "     "),
+    "stairs": ("    #",
+               "   ##",
+               "  ###",
+               " ####",
+               "#####"),
+}
 
 
 def _room_color(room):
@@ -31,6 +77,11 @@ class Minimap:
         self.assets = assets
         self._tiles_cache_key = None
         self._tiles_cache = None
+        self._icons = {}
+        self._seen_floor = None         # id hæðarinnar sem _seen_at á við
+        self._seen_at = {}              # herbergi (index) → t (s) þegar það sást, eða None
+        self._stairs_floor = None       # id hæðar þar sem stigi er í Boss-sal
+        self._stairs_pending = False
 
     # ── Hjálparföll ───────────────────────────────
     @staticmethod
@@ -56,18 +107,90 @@ class Minimap:
         py = player_pos[1] / TILE * scale
         return int(round(axis(px, map_w, rect.w))), int(round(axis(py, map_h, rect.h)))
 
-    @staticmethod
-    def _draw_rooms(surf, floor, player_pos, ox, oy, scale, reveal_all):
+    # ── Tákn sérherbergja (P10) ───────────────────
+    def mark_stairs(self, floor=None):
+        """Stigi birtist í Boss-sal (Boss sigraður): tákn salarins verður stigi.
+        Án floor gildir það um hæðina sem er teiknuð næst."""
+        if floor is None:
+            self._stairs_pending = True
+        else:
+            self._stairs_floor = id(floor)
+            self._stairs_pending = False
+
+    def _bind_stairs(self, floor):
+        if self._stairs_pending:
+            self.mark_stairs(floor)
+
+    def icon_kind(self, floor, room):
+        """Tegund tákns herbergis (eða None): aðeins sérherbergi sem hafa sést."""
+        if room.state == "unseen":
+            return None
+        if room.type == "boss" and self._stairs_floor == id(floor):
+            return "stairs"
+        return room.type if room.type in ICONS else None
+
+    def _icon(self, kind, color, px):
+        key = (kind, tuple(color), px)
+        img = self._icons.get(key)
+        if img is None:
+            if len(self._icons) >= ICON_CACHE_MAX:
+                self._icons.clear()
+            rows = ICONS[kind]
+            img = pygame.Surface((len(rows[0]) * px, len(rows) * px), pygame.SRCALPHA)
+            img.fill((0, 0, 0, 0))
+            for y, row in enumerate(rows):
+                for x, ch in enumerate(row):
+                    if ch == "#":
+                        img.fill(color, (x * px, y * px, px, px))
+            self._icons[key] = img
+        return img
+
+    def _reveal_k(self, floor, room, t):
+        """0 → 1 meðan nýséð herbergi dofnar inn; 1 annars (líka án klukku)."""
+        if t is None:
+            return 1.0
+        if self._seen_floor != id(floor):
+            # Fyrsta teikning hæðar: það sem hefur sést er grunnurinn (ekkert dofnar).
+            self._seen_floor = id(floor)
+            self._seen_at = {r.index: None for r in floor.rooms if r.state != "unseen"}
+        if room.state == "unseen":
+            return 1.0
+        if room.index not in self._seen_at:
+            self._seen_at[room.index] = t
+        start = self._seen_at[room.index]
+        if start is None:
+            return 1.0
+        k = (t - start) * 1000.0 / REVEAL_MS
+        if k >= 1.0:
+            self._seen_at[room.index] = None
+            return 1.0
+        return max(0.0, k)
+
+    def _draw_rooms(self, surf, floor, player_pos, ox, oy, scale, reveal_all, t=None):
         current = floor.room_at(player_pos) if player_pos is not None else None
+        panel = pygame.Color(UI["panel"])
+        dim = CURRENT_FILL_DIM
+        if t is not None:
+            dim += PULSE_AMP * math.sin(2 * math.pi * t / PULSE_PERIOD_S)
+        px = max(1, scale // ICON_PX_DIV)
         for room in floor.rooms:
             if not _room_visible(room, reveal_all):
                 continue
             r = pygame.Rect(ox + room.x * scale, oy + room.y * scale,
                             room.w * scale, room.h * scale)
             color = _room_color(room)
+            k = self._reveal_k(floor, room, t)
+            if k < 1.0:
+                color = panel.lerp(color, k)
             if room is current:     # dempuð fylling eins og á mynd 1; útlínan í lit tegundar
-                pygame.draw.rect(surf, color.lerp(pygame.Color(UI["panel"]), CURRENT_FILL_DIM), r)
+                pygame.draw.rect(surf, color.lerp(panel, dim), r)
             pygame.draw.rect(surf, color, r, ROOM_OUTLINE_PX)
+            kind = self.icon_kind(floor, room)
+            if kind is not None:
+                icon = self._icon(kind, color, px)
+                iw, ih = icon.get_size()
+                if r.w >= iw + 2 * ICON_MARGIN and r.h >= ih + 2 * ICON_MARGIN:
+                    surf.blit(icon, icon.get_rect(center=r.center))
 
     @staticmethod
     def _draw_dot(surf, player_pos, ox, oy, scale):
@@ -83,7 +206,7 @@ class Minimap:
         pygame.draw.rect(surf, pygame.Color(COLORS["lamp"]), dot)
 
     # ── Lítið kort (HUD-eining 4) ─────────────────
-    def draw_small(self, surf, floor, player_pos, reveal_all=False):
+    def draw_small(self, surf, floor, player_pos, reveal_all=False, t=None):
         rect = self.small_rect()
         draw_panel(surf, rect)
         if floor is None:
@@ -93,8 +216,9 @@ class Minimap:
         ox, oy = rect.x - vx, rect.y - vy
         old_clip = surf.get_clip()
         surf.set_clip(inner.clip(old_clip) if old_clip else inner)
+        self._bind_stairs(floor)
         try:
-            self._draw_rooms(surf, floor, player_pos, ox, oy, MINIMAP_SCALE, reveal_all)
+            self._draw_rooms(surf, floor, player_pos, ox, oy, MINIMAP_SCALE, reveal_all, t)
             self._draw_dot(surf, player_pos, ox, oy, MINIMAP_SCALE)
         finally:
             surf.set_clip(old_clip)
@@ -130,6 +254,6 @@ class Minimap:
         ox = rect.x + (rect.w - map_w) // 2
         oy = rect.y + (rect.h - map_h) // 2
         surf.blit(self._tiles_layer(floor, scale, reveal_all), (ox, oy))
+        self._bind_stairs(floor)
         self._draw_rooms(surf, floor, player_pos, ox, oy, scale, reveal_all)
         self._draw_dot(surf, player_pos, ox, oy, scale)
-

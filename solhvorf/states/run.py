@@ -56,7 +56,7 @@ from ..entities.pickup import Pickup
 from ..entities.player import Player
 from ..entities.projectile import Projectile
 from ..entities.props import Barrel, Brazier, Chest, Gate, Npc, RuneStone, Stairs
-from ..render.fx import DamageNumbers, PostFX
+from ..render.fx import DamageNumbers, PostFX, low_hp
 from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
 from ..runes.manager import RuneManager
@@ -530,6 +530,7 @@ class RunState(GameState):
         bus.subscribe("pickup_taken", self._on_pickup_taken, owner=self)
         bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
         bus.subscribe("player_hit", self._on_player_hit, owner=self)
+        bus.subscribe("hp_changed", self._on_hp_fx, owner=self)
         bus.subscribe("enemy_killed", self._on_enemy_killed, owner=self)
         bus.subscribe("damage_dealt", self._on_damage_dealt, owner=self)
         bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
@@ -677,6 +678,7 @@ class RunState(GameState):
         player = self.player
         oil = player.lantern.oil
         self.fx.set_vignette(vignette_strength(oil))
+        self.fx.set_low_hp(low_hp(player.hp))
         if self.hud is not None:
             self.hud.reset(player.hp, player.max_hp, oil, self.ctx.silver,
                            self.ctx.biome_index, self.ctx.biome.name,
@@ -1346,6 +1348,7 @@ class RunState(GameState):
             return
         self._death_ms = 0.0
         self._death_summary = self.summary(killed_by=source_id)
+        self.fx.set_low_hp(False)
         self.fx.fade_out(TIMING["game_over_fade_ms"])
 
     def abandon(self):
@@ -1688,8 +1691,22 @@ class RunState(GameState):
     # ── Hlustendur á EventBus ─────────────────────
     def _on_player_hit(self, **_):
         self.fx.flash(COLORS["danger"], HURT_FLASH_ALPHA, HURT_FLASH_MS)
+        self.fx.hurt_from(self._hurt_direction())
         pos = self.player.pos if self.player is not None else None
         self._apply_feel("player_hurt", pos)
+
+    def _hurt_direction(self):
+        """Stefna höggsins (frá Sunnu að upptökum), lesin úr bakslaginu sem
+        Player.on_hurt setti rétt á undan player_hit; None ef óþekkt."""
+        p = self.player
+        if p is None or getattr(p, "_kb_left_ms", 0) <= 0:
+            return None
+        kb = Vector2(p._kb_vel)
+        return -kb if kb.length_squared() > 0 else None
+
+    def _on_hp_fx(self, hp, **_):
+        """Hjartsláttur á jaðri skjásins meðan Sunna á eitt líf eftir (P10)."""
+        self.fx.set_low_hp(low_hp(hp))
 
     def _on_enemy_killed(self, enemy_id, elite=False, pos=None, **_):
         self.ctx.kills += 1

@@ -5,6 +5,10 @@
   burt. Eingöngu sjónrænt: skipt er um state strax og rökfræðin bíður ekki.
 - Vignette við lágt lýsi: forteiknuð Surface sem dekkir jaðrana í
   COLORS["danger"]; miðjan er ósnert.
+- Stefnuroði við högg (P10): `hurt_from(direction)` litar jaðarinn sem höggið kom
+  frá rauðan og hann dofnar á HURT_EDGE_MS; óþekkt stefna litar alla jaðra.
+- Hjartsláttur (P10): `set_low_hp(True)` lætur jaðrana púlsa dauft rautt í
+  hjartsláttartakti. Miðjan er ósnert; án virkra áhrifa breytir PostFX engu.
 
 Allur tími er óskalaður (sekúndur inn í update). Má ekki flytja inn úr states/.
 """
@@ -29,6 +33,61 @@ VIGNETTE_INNER = 0.75           # normaðri fjarlægð frá miðju þar sem dök
 VIGNETTE_EXP = 1.6              # lögun: hve hratt dökknar út að jaðri
 VIGNETTE_SHAPE_P = 3.0          # p-norm fjarlægðar (2 = sporbaugur, stærra = ferhyrndara)
 VIGNETTE_GRID = (160, 90)       # reiknað í lítilli upplausn og smoothscale upp
+
+# ── Stefnuroði og hjartsláttur (áfangi 2 · P10; sjónrænir fastar) ──
+EDGE_DEPTH = (150, 100)         # dýpt roðans inn frá vinstri/hægri (px) og efri/neðri jaðri
+EDGE_EXP = 2.0                  # lögun: sterkast við jaðarinn
+HURT_EDGE_MS = 400              # stefnuroði við högg dofnar á 400 ms
+HURT_EDGE_ALPHA = 150           # mesta alpha jaðarsins sem höggið kom frá
+HURT_EDGE_UNKNOWN = 0.7         # stefna óþekkt: allir jaðrar með þessum styrk
+HURT_EDGE_SIDE_MIN = 0.12       # stefna undir þessu á ás telst ekki koma frá þeim jaðri
+HEARTBEAT_PERIOD_MS = 1000.0    # 60 slög á mínútu
+HEARTBEAT_BEATS = ((0.0, 1.0), (220.0, 0.65))    # (ms frá upphafi lotu, styrkur): „lub-dub“
+HEARTBEAT_DECAY_MS = 140.0      # hvert slag dofnar á þessum tíma
+HEARTBEAT_ALPHA = 70            # mesta alpha jaðarsins í slagi (dauft)
+HEARTBEAT_EDGE = 0.75           # hjartslátturinn notar grynnri jaðar (hlutfall af EDGE_DEPTH)
+LOW_HP_LIVES = 1                # hjartsláttur meðan Sunna á 1 líf eftir
+
+
+def low_hp(hp):
+    """True ef hjartslátturinn á að vera virkur: Sunna lifandi með LOW_HP_LIVES líf eða færri."""
+    return 0 < hp <= LOW_HP_LIVES
+
+
+def _build_edge(side, depth, size=WINDOW):
+    """Rauður (COLORS["danger"]) halli við einn jaðar: alpha 255 við jaðarinn → 0 í
+    `depth` px. side er "left", "right", "top" eða "bottom"."""
+    r, g, b = pygame.Color(COLORS["danger"])[:3]
+    w, h = size
+    horizontal = side in ("left", "right")
+    length = depth
+    line = pygame.Surface((length, 1) if horizontal else (1, length), pygame.SRCALPHA)
+    for i in range(length):
+        a = int(round(ALPHA_MAX * (1.0 - (i + 0.5) / length) ** EDGE_EXP))
+        pos = (i, 0) if horizontal else (0, i)
+        line.set_at(pos, (r, g, b, a))
+    if side in ("right", "bottom"):
+        line = pygame.transform.flip(line, side == "right", side == "bottom")
+    surf = pygame.transform.scale(line, (length, h) if horizontal else (w, length))
+    x = w - length if side == "right" else 0
+    y = h - length if side == "bottom" else 0
+    return surf, (x, y)
+
+
+def edge_weights(direction):
+    """Styrkur hvers jaðars (left, right, top, bottom) fyrir högg úr stefnu `direction`
+    (vigur frá Sunnu að upptökum höggsins; None = óþekkt: allir jaðrar)."""
+    if direction is None:
+        return {k: HURT_EDGE_UNKNOWN for k in ("left", "right", "top", "bottom")}
+    dx, dy = float(direction[0]), float(direction[1])
+    n = math.hypot(dx, dy)
+    if n <= 0:
+        return edge_weights(None)
+    dx, dy = dx / n, dy / n
+
+    def w(v):
+        return v if v > HURT_EDGE_SIDE_MIN else 0.0
+    return {"left": w(-dx), "right": w(dx), "top": w(-dy), "bottom": w(dy)}
 
 
 def _build_vignette(size=WINDOW):
@@ -75,6 +134,74 @@ class PostFX:
         # Vignette
         self._vignette = None
         self.vignette_strength = 0.0
+        # Stefnuroði við högg og hjartsláttur við 1 líf (P10)
+        self._edges = None                  # {side: (Surface, pos)} í cache
+        self._hurt_weights = None           # {side: styrkur} meðan roðinn varir
+        self._hurt_t = 0.0
+        self.low_hp = False
+        self._beat_t = 0.0
+
+    # ── Stefnuroði og hjartsláttur (P10) ──────────
+    def hurt_from(self, direction=None):
+        """Rauður roði á jaðrinum sem höggið kom frá; dofnar á HURT_EDGE_MS.
+
+        direction: vigur frá Sunnu að upptökum höggsins (t.d. (-1, 0) = frá vinstri),
+        eða None ef stefnan er óþekkt (þá allir jaðrar)."""
+        self._hurt_weights = edge_weights(direction)
+        self._hurt_t = 0.0
+
+    def hurt_alpha(self, side):
+        """Alpha roðans á jaðrinum `side` núna (0 ef enginn)."""
+        if self._hurt_weights is None or self._hurt_t >= HURT_EDGE_MS:
+            return 0
+        k = 1.0 - self._hurt_t / HURT_EDGE_MS
+        return int(round(HURT_EDGE_ALPHA * self._hurt_weights.get(side, 0.0) * k * k))
+
+    def set_low_hp(self, on):
+        """Hjartsláttur á jaðri skjásins meðan on (Sunna á 1 líf eftir)."""
+        on = bool(on)
+        if on and not self.low_hp:
+            self._beat_t = 0.0
+        self.low_hp = on
+
+    def heartbeat_alpha(self):
+        """Alpha hjartsláttarins núna (0 þegar hann er ekki virkur eða milli slaga)."""
+        if not self.low_hp:
+            return 0
+        t = self._beat_t % HEARTBEAT_PERIOD_MS
+        level = 0.0
+        for start, strength in HEARTBEAT_BEATS:
+            d = t - start
+            if 0 <= d < HEARTBEAT_DECAY_MS * 3:
+                level = max(level, strength * math.exp(-d / HEARTBEAT_DECAY_MS))
+        return int(round(HEARTBEAT_ALPHA * level))
+
+    def _edge_surfs(self):
+        if self._edges is None:
+            dx, dy = EDGE_DEPTH
+            self._edges = {}
+            for side, depth in (("left", dx), ("right", dx), ("top", dy), ("bottom", dy)):
+                self._edges[side] = _build_edge(side, depth, self.size)
+                beat_depth = max(1, int(round(depth * HEARTBEAT_EDGE)))
+                self._edges["beat_" + side] = _build_edge(side, beat_depth, self.size)
+        return self._edges
+
+    def _draw_edges(self, surf):
+        beat = self.heartbeat_alpha()
+        hurt = self._hurt_weights is not None and self._hurt_t < HURT_EDGE_MS
+        if beat <= 0 and not hurt:
+            return
+        edges = self._edge_surfs()
+        for side in ("left", "right", "top", "bottom"):
+            if beat > 0:
+                img, pos = edges["beat_" + side]
+                img.set_alpha(beat)
+                surf.blit(img, pos)
+            a = self.hurt_alpha(side) if hurt else 0
+            if a > 0:
+                img, pos = edges[side]
+                img.set_alpha(a)
+                surf.blit(img, pos)
 
     # ── Blossi ────────────────────────────────────
     def flash(self, color, alpha, ms):
@@ -130,6 +257,12 @@ class PostFX:
                 self._flash_color = None
         if self._out_active and self._out_t < self._out_ms:
             self._out_t = min(self._out_ms, self._out_t + ms)
+        if self._hurt_weights is not None:
+            self._hurt_t += ms
+            if self._hurt_t >= HURT_EDGE_MS:
+                self._hurt_weights = None
+        if self.low_hp:
+            self._beat_t = (self._beat_t + ms) % HEARTBEAT_PERIOD_MS
         if self._fade_ms > 0:
             self._fade_t += ms
             if self._fade_t >= 2 * self._fade_ms:
@@ -146,6 +279,10 @@ class PostFX:
         self._out_ms = 0.0
         self._out_t = 0.0
         self.vignette_strength = 0.0
+        self._hurt_weights = None
+        self._hurt_t = 0.0
+        self.low_hp = False
+        self._beat_t = 0.0
 
     # ── Teikning (lag 7) ──────────────────────────
     def draw(self, surf):
@@ -156,6 +293,8 @@ class PostFX:
             if a > 0:
                 self._vignette.set_alpha(a)
                 surf.blit(self._vignette, (0, 0))
+
+        self._draw_edges(surf)
 
         alpha = self.flash_alpha()
         if alpha > 0:
