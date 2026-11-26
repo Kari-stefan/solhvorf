@@ -56,7 +56,7 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 | Úttektartól: `--scenes` (46 senur með föstum seed, yfirlitsblöð, ræmur, `--scenes-compare`) | lokið (1357 próf græn; grunnlína í `build/screens/scenes/v1/`) |
 | Úttekt (senumyndir bornar saman við mockup og góðan pixel-art leik) | lokið: níu veikleikar U1–U9 í `POLISH.md`, kafla 1 |
 | `POLISH.md` skrifað og committað | lokið: 28 pakkar í 6 bylgjum |
-| Bylgja 1 (P01–P05) | í vinnslu: P01 (undirstaða) hjá `coder`; P02–P05 ræst samhliða þegar P01 er yfirfarið |
+| Bylgja 1 (P01–P05) | í vinnslu: P01 lokið og committað (`8747c85`; 0 senur breyttust, 1381 próf, benchmark 4.79 ms); P02 (hreyfimyndir), P03 (dýpt og skraut), P04 (aðalvalmynd og stíll), P05 (baðstofan) í gangi samhliða hjá fjórum `coder`-agentum. Næst: bíða eftir öllum fjórum, samsetning (grid P03 og P05 í `sprites.py`), hlið, commit per pakka, tag `p1`. |
 | Bylgja 2–6 | ekki byrjað |
 | Viðauki í DESIGN.md, lokaskýrsla, README, tag `v2` | ekki byrjað |
 
