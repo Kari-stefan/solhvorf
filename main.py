@@ -1,6 +1,7 @@
 """SÓLHVÖRF: ræsir leikinn.
 
 python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark] [--screenshot PATH]
+               [--scenes DIR [--scene NAFN ...]] [--scenes-compare A B UT]
 """
 
 import argparse
@@ -17,11 +18,18 @@ def parse_args(argv=None):
     parser.add_argument("--screenshot", metavar="PATH", default=None, help=CLI["screenshot"])
     parser.add_argument("--smoke-report", action="store_true", help=CLI["smoke_report"])
     parser.add_argument("--benchmark", action="store_true", help=CLI["benchmark"])
+    parser.add_argument("--scenes", metavar="DIR", default=None, help=CLI["scenes"])
+    parser.add_argument("--scene", metavar="NAFN", action="append", default=None,
+                        help=CLI["scene"])
+    parser.add_argument("--scenes-compare", nargs=3, metavar=("A", "B", "UT"),
+                        default=None, help=CLI["scenes_compare"])
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.scenes is not None or args.scenes_compare is not None:
+        return run_scenes(args)
     headless = args.headless or args.smoke is not None
     if headless:
         # Verður að gerast áður en pygame eða solhvorf er flutt inn.
@@ -59,6 +67,40 @@ def run_benchmark(game_cls, headless, screenshot=None):
         game.save_screenshot(screenshot)
     game.close()
     return benchmark_exit_code(result)
+
+
+def run_scenes(args):
+    """--scenes DIR [--scene NAFN ...] og --scenes-compare A B UT (alltaf headless,
+    ekkert hljóð, vistun í minni). Skilakóði 0, eða 1 við villu."""
+    import time
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    import pygame
+    from solhvorf import scenes
+    from solhvorf.strings import SCENES_CLI as S
+    try:
+        if args.scenes_compare is not None:
+            a, b, out = args.scenes_compare
+            n = scenes.compare(a, b, out)
+            total = len(set(scenes._scene_files(a)) & set(scenes._scene_files(b)))
+            print(S["changed"].format(n=n, total=total))
+            if args.scenes is None:
+                return 0
+        t0 = time.perf_counter()
+        count = []
+
+        def log(name, s):
+            count.append(name)
+            print(S["line"].format(name=name, s=s), flush=True)
+
+        code = scenes.render_all(args.scenes, args.scene, log=log)
+        print(S["total"].format(n=len(count), s=time.perf_counter() - t0))
+        return code
+    except Exception:
+        traceback.print_exc()
+        return 1
+    finally:
+        pygame.quit()
 
 
 if __name__ == "__main__":

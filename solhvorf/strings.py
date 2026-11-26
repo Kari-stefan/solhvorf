@@ -272,6 +272,18 @@ CLI = {
     "smoke_report": "með --smoke: prentar yfirlit (run, dauðsföll, sigrar, herbergi, Bossar)",
     "benchmark": "álagspróf: Boss-salur með 150 óvinum, 100 skotum og 1500 ögnum í 10 s; "
                  "skilakóði 1 ef meðalrammatími fer yfir 16.6 ms",
+    "scenes": "teiknar nafngreindar senur með föstum seed (án glugga og hljóðs, vistun "
+              "í minni) og vistar DIR/<nafn>.png, yfirlitsblöð og ræmur",
+    "scene": "með --scenes: aðeins þessi sena (má endurtaka)",
+    "scenes_compare": "ber saman tvær senumöppur A og B og vistar samanburðarmyndir og "
+                      "_changed.txt í UT",
+}
+
+# ── --scenes og --scenes-compare (úttektartól áfanga 2) ──
+SCENES_CLI = {
+    "line": "{name:<24} {s:6.2f} s",
+    "total": "Senur: {n} á {s:.1f} s",
+    "changed": "Breyttar senur: {n} af {total}",
 }
 
 # ── --benchmark (kafli 27, „Álagspróf“) ──
