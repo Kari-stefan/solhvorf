@@ -69,6 +69,7 @@ Kaflar 1 (forsíða) og 2 (efnisyfirlit) eru þessi síða.
 - [34. Nýtt efni (bylgjur 4 og 5)](#34-nýtt-efni-bylgjur-4-og-5)
 - [35. Skjáir, afköst og jafnvægi (bylgja 6)](#35-skjáir-afköst-og-jafnvægi-bylgja-6)
 - [36. Mjúkt myrkur (P30, eftir v2)](#36-mjúkt-myrkur-p30-eftir-v2)
+- [37. Skuggastökk helst í salnum (P31, eftir v2.1)](#37-skuggastökk-helst-í-salnum-p31-eftir-v21)
 
 ---
 
@@ -4388,3 +4389,7 @@ Eftir fyrstu spilun var teikningu myrkursins breytt; rökfræði ljóssins (kafl
 | Glóandi áhrif (`atmosphere`) | klippt við kubbamaska | klippt við mjúka maskann, innan sýnilegra tiles |
 
 Tölurnar eru í `SOFTLIGHT` í `config.py`. Kostnaður: `LightMap.render` 0,33 ms á göngu (var 0,24) og 0,14 ms í kyrrstöðu (var 0,23, því mýkti maskinn er geymdur). Lögun skugganna fylgir áfram tile-netinu, því sjónlínan er reiknuð á tiles (kafli 13).
+
+## 37. Skuggastökk helst í salnum (P31, eftir `v2.1`)
+
+Villulagfæring eftir spilun, engin ný hönnun. Skuggastökk Jólakattarins (kafli 12: „birtist við logandi eldstæði og slekkur á því“) tekur aðeins til eldstæða INNAN Boss-salarins, bæði þegar mynstrið er valið og þegar lendingarstaður er valinn; áður taldi það öll logandi eldstæði hæðarinnar, svo kötturinn stökk að eldstæði upphafsherbergisins (sem logar frá byrjun) og sat fastur utan salarins bak við lokuð hlið. Regla: enginn Boss fer nokkurn tíma út úr sal sínum. Tölur og mynstur eru óbreytt.
