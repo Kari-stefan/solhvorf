@@ -512,10 +512,19 @@ class Natttroll(Boss):
         if self.warning is not None:
             self.warning.update(dt)
 
+    def hall_braziers(self):
+        """Eldstæði salarins: `world.hall_braziers()` ef það er til, annars
+        `world.braziers` (sama mynstur og Grýla; v3 · V01: Öskrið slekkur aðeins í
+        salnum, ekki á eldstæðum annars staðar á hæðinni)."""
+        fn = getattr(self.world, "hall_braziers", None)
+        if callable(fn):
+            return list(fn())
+        return list(getattr(self.world, "braziers", ()) or ())
+
     def enter_active_roar(self):
         self.warning = None
         cfg = self.pattern_cfg("roar")
-        for b in getattr(self.world, "braziers", ()):
+        for b in self.hall_braziers():
             if b.lit:
                 b.snuff()
         p = self.player
