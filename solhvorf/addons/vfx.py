@@ -1,0 +1,1034 @@
+"""P06 · Áhrifakerfi (VFX) (POLISH.md U4): stutt, skörp pixel-art áhrif eftir atburðum.
+
+Lítið, poolað kerfi (ekki agnakerfið): fastur hámarksfjöldi áhrifa (VFX_POOL); þegar
+poolið er fullt víkur elsta áhrifið. Hvert áhrif er eitt „Effect“ með tegund, stað,
+aldri og líftíma; hreyfing hluta þess (neistar, brot, slæður ...) er reiknuð úr
+lokaðri formúlu (aldur → staða), svo ekkert ástand breytist í teikningu og sama
+atburðarás gefur sömu pixla. Slembi úr eigin random.Random (ALDREI run.rng).
+
+Lög:
+  draw_emissive (ADD, glóir): neistar, hringir, höggstjörnur, slóðir, glit, logatunga,
+                              ljósgeisli kistu, rúnaneistar, ljósbylgja, rákir Dash
+  draw_over (lýst af ljósi):  ryk, reykur, brot, slæður, mynt og lok kistu
+Áhrif uppfærast í update(dt) og frjósa því í hit stop. Ekkert er teiknað á tile
+sem er ekki sýnilegt (run.visible), og án virkra áhrifa er ekkert teiknað.
+Engin ný Surface per ramma: reykhnoðrar eru forteiknaðir í cache (fáir lyklar).
+"""
+
+import math
+import random
+
+import pygame
+
+from ..config import FLARE, PALETTE, RARITY_COLORS, RUNES, TILE
+from ..render import anim
+from . import Addon
+
+# ══ Sjónrænir fastar ════════════════════════════════
+VFX_POOL = 256                  # hámarksfjöldi virkra áhrifa
+VFX_SEED_SALT = 0x0F6E_C7A5
+VFX_SEED_MUL = 1000003
+VFX_FLOOR_MUL = 7919
+FADE_LEVELS = (1.0, 0.62, 0.30)     # birta í þremur þrepum (pixel art: engin samfelld dofnun)
+
+
+def _rgb(hex_or_tuple):
+    c = pygame.Color(hex_or_tuple)
+    return (c.r, c.g, c.b)
+
+
+WHITE = _rgb(PALETTE["W"])
+CREAM = _rgb(PALETTE["w"])
+GOLD = _rgb(PALETTE["y"])
+PALE_GOLD = _rgb(PALETTE["Y"])
+ORANGE = _rgb(PALETTE["o"])
+RED = _rgb(PALETTE["r"])
+DANGER_RED = _rgb("#FF3B4E")        # COLORS["danger"]: aðeins högg á Sunnu
+ICE = _rgb(PALETTE["c"])
+SMOKE = _rgb(PALETTE["G"])
+SMOKE_HI = _rgb(PALETTE["g"])
+SHADOW_SMOKE = _rgb(PALETTE["k"])
+SHADOW_SMOKE_HI = _rgb(PALETTE["K"])
+WOOD = _rgb(PALETTE["n"])
+WOOD_DARK = _rgb(PALETTE["N"])
+WOOD_LIGHT = _rgb(PALETTE["T"])
+
+# Högg (damage_dealt)
+HIT_SPARKS = 7
+HIT_SPARK_DIST = 17             # px sem neisti fer
+HIT_SPARK_SPREAD = 75           # gráður
+HIT_SPARK_LEN = 3
+HIT_SPARK_MS = 200
+HIT_RING = (4, 11, 1)           # r0, r1, þykkt
+HIT_RING_MS = 150
+HIT_STAR = 5                    # armar höggstjörnu
+HIT_STAR_MS = 34                # einn til tveir rammar (lengur í hit stop)
+CRIT_SPARKS = 11
+CRIT_SPARK_DIST = 22
+CRIT_SPARK_MS = 280
+CRIT_RING = (4, 17, 2)
+CRIT_RING_MS = 210
+CRIT_STAR = 8
+CRIT_RAYS = 13                  # lengd krossgeisla
+CRIT_RAYS_MS = 110
+SPARK_WHITE_MIX = 0.45
+SPARK_START_PX = 3              # neistar byrja utan við miðju (sjást í hit stop)          # litir neista: litur veru blandaður við hvítt
+
+# Sveifla
+SWING_TRAIL_MS = 150
+SWING_SWEEP = 0.55              # hluti líftímans sem höfuðið fer yfir bogann
+SWING_TAIL = ((0.14, 3, 1.0), (0.30, 2, 0.62), (0.50, 1, 0.30))   # (lengd, þykkt, birta)
+SWING_COLORS = {"atgeir": CREAM, "sax": CREAM, "stafur": ICE}
+
+# Skot
+TRAIL_MS = 90
+WALL_SPARKS = 5
+WALL_SPARK_MS = 170
+WALL_STAR = 3
+BLAST_SPARKS = 10
+BLAST_MS = 260
+
+# Dash
+DASH_DUST_START = 5             # hnoðrar þar sem Sunna leggur af stað
+DASH_DUST_END = 3
+DASH_DUST_MS = 380
+DASH_STREAK_MS = 130
+DASH_STREAK_ROWS = (-7, -3, 2)  # y-hliðrun ráka (px frá miðju Sunnu)
+DASH_STREAK_LEVEL = 0.55
+DASH_STREAK_GAP = 7          # rákirnar enda 7 px fyrir aftan Sunnu
+WALK_DUST_EVERY_PX = 12.0       # annað hvert skref (STRIDE 6 px)
+WALK_DUST_MS = 260
+FEET_DY = 6
+DUST_COLORS = {1: (_rgb(PALETTE["g"]), _rgb(PALETTE["s"])),
+               2: (_rgb(PALETTE["s"]), _rgb(PALETTE["w"])),
+               3: (_rgb(PALETTE["T"]), _rgb(PALETTE["t"]))}
+
+# Dauði óvina
+DEATH_SMOKE_MS = 560
+DEATH_SHARD_MS = 520
+DEATH_WISP_MS = 700
+DEATH_PUFFS = 4
+DEATH_SHARDS = 6
+DEATH_WISPS = 4
+ELITE_MULT = 1.7
+ELITE_RING = (5, 22, 2)
+ELITE_RING_MS = 320
+SHADOW_ID = "skuggabaldur"
+
+# Blossi
+FLARE_RING_MS = 380
+FLARE_RING2_DELAY = 90
+FLARE_RAYS_MS = 70
+FLARE_RAY_LEN = 22
+
+# Eldstæði
+IGNITE_SPARKS = 12
+IGNITE_MS = 320
+FLAME_MS = 300
+FLAME_H = 15
+FLAME_DY = -7                   # loginn ofan á eldstæðinu
+SNUFF_MS = 600
+
+# Pickup, tunna, kista, rún
+PICKUP_COLORS = {"oil": GOLD, "silver": WHITE, "heart": RED}
+GLINT_MS = 300
+RISE_MS = 420
+BARREL_STAVES = 7
+BARREL_DROPS = 4
+CHEST_COINS = 8
+CHEST_MS = 700
+LID_MS = 400
+BEAM_MS = 520
+BEAM_H = 30
+RUNE_RING_MS = 420
+RUNE_SPARKS = 10
+RUNE_CONVERGE_MS = 480
+RUNE_CONVERGE_R = 30
+
+# Herbergi
+WAVE_MS = 700
+DOOR_SPARKS = 6
+DOOR_DUST_MS = 420
+
+# Sunna
+PLAYER_HIT_SPARKS = 7
+PLAYER_HIT_MS = 220
+PLAYER_HIT_RING = (4, 12, 1)
+REVIVE_RING = (6, 52, 3)
+REVIVE_MS = 520
+
+# Boss
+PHASE_RING = (10, 120, 3)
+PHASE_MS = 600
+BOSS_DEATH_MS = 1000
+BOSS_DEATH_BURSTS = 9
+BOSS_BURST_R = 26
+BOSS_BURST_MS = 300
+
+GRAVITY = 260.0                 # px/s² fyrir brot og mynt
+
+EMISSIVE = 0
+OVER = 1
+CHAIN = 2                       # ósýnilegt: sendir frá sér áhrif (dauði Boss)
+
+
+def _scale(c, k):
+    return (int(c[0] * k), int(c[1] * k), int(c[2] * k))
+
+
+def _mix(a, b, t):
+    return (int(a[0] + (b[0] - a[0]) * t), int(a[1] + (b[1] - a[1]) * t),
+            int(a[2] + (b[2] - a[2]) * t))
+
+
+def _level(f):
+    """Birtuþrep eftir hlutfalli líftíma (0 → 1)."""
+    if f < 0.45:
+        return FADE_LEVELS[0]
+    if f < 0.75:
+        return FADE_LEVELS[1]
+    return FADE_LEVELS[2]
+
+
+def _dither_step(f):
+    """0 heilt, 1 köflótt, 2 strjált (dofnun í heimslagi)."""
+    return 0 if f < 0.35 else (1 if f < 0.68 else 2)
+
+
+def _ease_out(f):
+    return 1.0 - (1.0 - f) * (1.0 - f)
+
+
+class Effect:
+    __slots__ = ("kind", "layer", "x", "y", "age", "life", "delay", "angle", "size",
+                 "color", "data")
+
+    def __init__(self):
+        self.data = None
+
+
+class VfxAddon(Addon):
+    order = 60
+
+    def __init__(self, run):
+        super().__init__(run)
+        self.capacity = VFX_POOL
+        self._free = [Effect() for _ in range(VFX_POOL)]
+        self.active = []
+        self.rng = random.Random(VFX_SEED_SALT)
+        self._puffs = {}            # (r, color, hi, dither) -> Surface (cache)
+        self._colors = {}           # sprite -> neistalitir
+        self._draw = {
+            "sparks": self._d_sparks, "ring": self._d_ring, "star": self._d_star,
+            "rays": self._d_rays, "swing": self._d_swing, "trail": self._d_trail,
+            "streak": self._d_trail, "glint": self._d_glint, "rise": self._d_rise,
+            "flame": self._d_flame, "beam": self._d_beam, "converge": self._d_converge,
+            "dust": self._d_puffs, "smoke": self._d_puffs, "shards": self._d_shards,
+            "wisps": self._d_wisps, "lid": self._d_lid,
+        }
+        self._reset_tracking()
+
+    # ── Lífsferill ────────────────────────────────
+    def _reset_tracking(self):
+        self._last_ppos = None
+        self._walk_px = 0.0
+        self._was_dash = False
+
+    def _reseed(self):
+        ctx = getattr(self.run, "ctx", None)
+        seed = getattr(ctx, "seed", 0) or 0
+        floor_no = getattr(ctx, "biome_index", 1) or 1
+        self.rng = random.Random((int(seed) * VFX_SEED_MUL) ^ VFX_SEED_SALT
+                                 ^ (int(floor_no) * VFX_FLOOR_MUL))
+
+    def on_enter(self):
+        self._reseed()
+        bus = self.run.bus
+        for event, fn in (
+                ("damage_dealt", self._on_damage), ("enemy_killed", self._on_killed),
+                ("weapon_swing", self._on_swing), ("dash_used", self._on_dash),
+                ("flare_used", self._on_flare), ("brazier_changed", self._on_brazier),
+                ("pickup_taken", self._on_pickup), ("barrel_opened", self._on_barrel),
+                ("chest_opened", self._on_chest), ("rune_taken", self._on_rune),
+                ("room_cleared", self._on_room_cleared), ("doors_locked", self._on_doors),
+                ("projectile_hit_wall", self._on_wall), ("projectile_exploded", self._on_blast),
+                ("player_hit", self._on_player_hit), ("player_revived", self._on_revive),
+                ("boss_phase", self._on_boss_phase), ("boss_defeated", self._on_boss_dead)):
+            bus.subscribe(event, fn, owner=self)
+
+    def on_floor(self):
+        self.clear()
+        self._reseed()
+        self._reset_tracking()
+
+    def on_exit(self):
+        self.run.bus.unsubscribe_owner(self)
+        self.clear()
+
+    # ── Pool ──────────────────────────────────────
+    def clear(self):
+        self._free.extend(self.active)
+        self.active = []
+
+    def __len__(self):
+        return len(self.active)
+
+    def counts(self):
+        out = {}
+        for e in self.active:
+            out[e.kind] = out.get(e.kind, 0) + 1
+        return out
+
+    def of_kind(self, kind):
+        return [e for e in self.active if e.kind == kind]
+
+    def spawn(self, kind, pos, life, layer=EMISSIVE, delay=0.0, angle=0.0, size=0.0,
+              color=WHITE, data=None):
+        if self._free:
+            e = self._free.pop()
+        else:
+            e = self.active.pop(0)          # elsta víkur
+        e.kind, e.layer = kind, layer
+        e.x, e.y = float(pos[0]), float(pos[1])
+        e.age, e.life, e.delay = 0.0, float(life), float(delay)
+        e.angle, e.size, e.color, e.data = float(angle), float(size), color, data
+        self.active.append(e)
+        return e
+
+    # ── Hjálparföll ───────────────────────────────
+    def _player(self):
+        return getattr(self.run, "player", None)
+
+    def _biome(self):
+        ctx = getattr(self.run, "ctx", None)
+        return getattr(ctx, "biome_index", 1) or 1
+
+    def visible(self, x, y):
+        run = self.run
+        if getattr(run, "test_room", False) or getattr(run, "reveal_all", False):
+            return True
+        try:
+            if run.see_all:
+                return True
+        except AttributeError:
+            pass
+        floor = getattr(run, "floor", None)
+        if floor is None:
+            return True
+        return (int(x // TILE), int(y // TILE)) in run.visible
+
+    def _sprite_colors(self, name):
+        cols = self._colors.get(name)
+        if cols is None:
+            raw = []
+            assets = getattr(getattr(self.run, "game", None), "assets", None)
+            if assets is not None and name:
+                try:
+                    raw = assets.sprite_colors(name)
+                except KeyError:
+                    raw = []
+            # bjartari litirnir fyrst; blandaðir við hvítt
+            raw = sorted(raw, key=lambda c: -(c[0] + c[1] + c[2]))[:3] or [CREAM]
+            cols = tuple(_mix(c, WHITE, SPARK_WHITE_MIX) for c in raw)
+            self._colors[name] = cols
+            self._colors[("raw", name)] = tuple(raw)
+        return cols
+
+    def _raw_colors(self, name):
+        self._sprite_colors(name)
+        return self._colors[("raw", name)]
+
+    def _sprite_h(self, name):
+        assets = getattr(getattr(self.run, "game", None), "assets", None)
+        try:
+            return assets.sprite_size(name) if assets is not None else 16
+        except KeyError:
+            return 16
+
+    def _spark_data(self, n, angle, spread, dist, colors, length=HIT_SPARK_LEN):
+        rng = self.rng
+        out = []
+        for i in range(n):
+            a = math.radians(angle + rng.uniform(-spread / 2, spread / 2))
+            d = dist * rng.uniform(0.55, 1.0)
+            out.append((math.cos(a), math.sin(a), d, colors[i % len(colors)],
+                        rng.randint(max(1, length - 1), length + 1)))
+        return out
+
+    def _sparks(self, pos, n, angle, spread, dist, colors, life, gravity=0.0, delay=0.0,
+                length=HIT_SPARK_LEN):
+        return self.spawn("sparks", pos, life, delay=delay, size=gravity,
+                          data=self._spark_data(n, angle, spread, dist, colors, length))
+
+    def _puff_data(self, n, spread_x, spread_y, r0, r1, rise, drift=(0.0, 0.0)):
+        rng = self.rng
+        # Radíusar eru heiltölur (ekki slembnar): fáir, fastir lyklar í hnoðra-cache.
+        r0, r1 = int(r0), int(r1)
+        return [(rng.uniform(-spread_x, spread_x), rng.uniform(-spread_y, spread_y),
+                 r0, r1 + (i % 2),
+                 rise * rng.uniform(0.6, 1.0),
+                 drift[0] * rng.uniform(0.5, 1.0), drift[1] * rng.uniform(0.5, 1.0))
+                for i in range(n)]
+
+    def _dust(self, pos, n, life, spread=(4, 2), radius=(1, 3), rise=3.0, drift=(0, 0),
+              kind="dust", colors=None, delay=0.0):
+        cols = colors or DUST_COLORS.get(self._biome(), DUST_COLORS[1])
+        return self.spawn(kind, pos, life, layer=OVER, color=cols, delay=delay,
+                          data=self._puff_data(n, spread[0], spread[1], radius[0],
+                                               radius[1], rise, drift))
+
+    def _shard_data(self, n, colors, speed, up, size=1, angle=None, spread=360):
+        rng = self.rng
+        out = []
+        for i in range(n):
+            if angle is None:
+                a = rng.uniform(0, 2 * math.pi)
+            else:
+                a = math.radians(angle + rng.uniform(-spread / 2, spread / 2))
+            s = speed * rng.uniform(0.5, 1.0)
+            out.append((math.cos(a) * s, math.sin(a) * s * 0.5 - up * rng.uniform(0.6, 1.0),
+                        colors[i % len(colors)], size + (i % 2 if size > 1 else 0),
+                        rng.uniform(4, 8)))
+        return out
+
+    # ── Atburðir ──────────────────────────────────
+    def _on_damage(self, amount=0, crit=False, source=None, pos=None, target=None,
+                   melee=False, **_):
+        if pos is None:
+            return
+        player = self._player()
+        origin = getattr(player, "pos", None)
+        if origin is not None and (pos - origin).length_squared() > 0:
+            ang = math.degrees(math.atan2(pos.y - origin.y, pos.x - origin.x))
+        else:
+            ang = 0.0
+        cols = self._sprite_colors(getattr(target, "sprite", None))
+        y = pos.y - 2
+        p = (pos.x, y)
+        # höggstjarnan situr á snertifletinum (hlið skotmarksins sem snýr að Sunnu)
+        rad = min(6.0, float(getattr(target, "radius", 4) or 4))
+        a = math.radians(ang)
+        contact = (pos.x - math.cos(a) * rad, y - math.sin(a) * rad)
+        if crit:
+            colors = (PALE_GOLD, GOLD) + cols[:1]
+            self._sparks(p, CRIT_SPARKS, ang, HIT_SPARK_SPREAD + 25, CRIT_SPARK_DIST, colors,
+                         CRIT_SPARK_MS, length=HIT_SPARK_LEN + 1)
+            r0, r1, w = CRIT_RING
+            self.spawn("ring", p, CRIT_RING_MS, size=r1, color=GOLD, data=(r0, w))
+            self.spawn("star", contact, HIT_STAR_MS, size=CRIT_STAR, color=PALE_GOLD)
+            self.spawn("rays", p, CRIT_RAYS_MS, size=CRIT_RAYS, angle=45, color=GOLD,
+                       data=4)
+        else:
+            self._sparks(p, HIT_SPARKS, ang, HIT_SPARK_SPREAD, HIT_SPARK_DIST,
+                         (PALE_GOLD, WHITE) + cols, HIT_SPARK_MS)
+            r0, r1, w = HIT_RING
+            self.spawn("ring", p, HIT_RING_MS, size=r1, color=CREAM, data=(r0, w))
+            self.spawn("star", contact, HIT_STAR_MS, size=HIT_STAR, color=WHITE)
+
+    def _on_killed(self, enemy_id=None, elite=False, lit=True, had_loot=False, pos=None, **_):
+        if pos is None:
+            return
+        k = ELITE_MULT if elite else 1.0
+        h = self._sprite_h(enemy_id)
+        cy = pos.y - h * 0.3
+        raw = self._raw_colors(enemy_id)
+        if enemy_id == SHADOW_ID:
+            self._dust((pos.x, cy), int(DEATH_PUFFS * k) + 2, DEATH_SMOKE_MS * k,
+                       spread=(5 * k, 4 * k), radius=(2, 4 * k), rise=12 * k,
+                       kind="smoke", colors=(SHADOW_SMOKE, SHADOW_SMOKE_HI))
+        elif anim.style_of(enemy_id) == anim.HOVER:
+            light = (CREAM, _mix(raw[0], WHITE, 0.4), _rgb(PALETTE["s"]))
+            rng = self.rng
+            n = int(DEATH_WISPS * k)
+            wisps = [((i - (n - 1) / 2) * 3.0 + rng.uniform(-1, 1), rng.uniform(-3, 3),
+                      rng.uniform(12, 22) * k, rng.uniform(0, 6.28), rng.randint(5, 8),
+                      light[i % len(light)])
+                     for i in range(n)]
+            self.spawn("wisps", (pos.x, cy), DEATH_WISP_MS * k, layer=OVER, data=wisps)
+        else:
+            mid = raw[min(1, len(raw) - 1)]
+            smoke = (_mix(SMOKE_HI, mid, 0.25), _mix(_rgb(PALETTE["s"]), mid, 0.15))
+            self._dust((pos.x, cy), int(DEATH_PUFFS * k) + 1, DEATH_SMOKE_MS * k,
+                       spread=(6 * k, 4 * k), radius=(2, 4 * k), rise=12 * k,
+                       kind="smoke", colors=smoke)
+            self.spawn("shards", (pos.x, cy), DEATH_SHARD_MS * k, layer=OVER,
+                       size=h * 0.3 + 2,
+                       data=self._shard_data(int(DEATH_SHARDS * k), raw, 45 * k, 45,
+                                             size=2))
+        if elite:
+            r0, r1, w = ELITE_RING
+            self.spawn("ring", (pos.x, cy), ELITE_RING_MS, size=r1, color=GOLD, data=(r0, w))
+
+    def _on_swing(self, pos=None, angle=0.0, hit=False, **_):
+        player = self._player()
+        weapon = getattr(player, "weapon", None)
+        if weapon is None:
+            return
+        lmb = weapon.cfg.get("lmb", {})
+        arc, rng_px = lmb.get("arc"), lmb.get("range")
+        if arc is None or rng_px is None:
+            return
+        color = SWING_COLORS.get(weapon.weapon_id, CREAM)
+        self.spawn("swing", (0, 0), SWING_TRAIL_MS, angle=angle, size=float(rng_px),
+                   color=color, data=float(arc))
+
+    def _on_dash(self, cooldown_ms=0, pos=None, **_):
+        player = self._player()
+        if pos is None or player is None:
+            return
+        d = getattr(player, "dash_dir", None)
+        back = math.degrees(math.atan2(-d.y, -d.x)) if d is not None and d.length_squared() else 180
+        self._dust((pos.x, pos.y + FEET_DY - 1), DASH_DUST_START, DASH_DUST_MS,
+                   spread=(5, 1), radius=(1, 2), rise=4,
+                   drift=(math.cos(math.radians(back)) * 10, math.sin(math.radians(back)) * 6))
+
+    def _on_flare(self, pos=None, **_):
+        if pos is None:
+            return
+        r = float(FLARE["radius"])
+        p = (pos.x, pos.y - 4)
+        self.spawn("ring", p, FLARE_RING_MS, size=r, color=PALE_GOLD, data=(4, 3))
+        self.spawn("ring", p, FLARE_RING_MS, size=r * 0.8, color=GOLD, data=(2, 1),
+                   delay=FLARE_RING2_DELAY)
+        self.spawn("rays", p, FLARE_RAYS_MS, size=FLARE_RAY_LEN, angle=0, color=WHITE, data=8)
+
+    def _on_brazier(self, pos=None, lit=True, **_):
+        if pos is None:
+            return
+        p = (pos.x, pos.y + FLAME_DY)
+        if lit:
+            self._sparks(p, IGNITE_SPARKS, -90, 360, 20, (PALE_GOLD, GOLD, ORANGE), IGNITE_MS,
+                         gravity=-10, length=3)
+            self.spawn("flame", p, FLAME_MS, size=FLAME_H)
+        else:
+            self._dust(p, 4, SNUFF_MS, spread=(2, 1), radius=(1, 3), rise=14, kind="smoke",
+                       colors=(SMOKE, SMOKE_HI))
+
+    def _on_pickup(self, kind=None, amount=0, pos=None, **_):
+        player = self._player()
+        p = pos if pos is not None else getattr(player, "pos", None)
+        if p is None:
+            return
+        color = PICKUP_COLORS.get(kind, CREAM)
+        self.spawn("glint", (p.x, p.y - 3), GLINT_MS, color=color)
+        rng = self.rng
+        motes = [(rng.uniform(-4, 4), rng.uniform(8, 14), rng.uniform(0, 6.28))
+                 for _ in range(3)]
+        self.spawn("rise", (p.x, p.y - 2), RISE_MS, color=color, data=motes)
+
+    def _on_barrel(self, pos=None, **_):
+        if pos is None:
+            return
+        p = (pos.x, pos.y - 4)
+        self.spawn("shards", p, DEATH_SHARD_MS, layer=OVER, size=6,
+                   data=self._shard_data(BARREL_STAVES, (WOOD, WOOD_LIGHT, WOOD_DARK), 60,
+                                         55, size=2))
+        self.spawn("shards", p, DEATH_SHARD_MS, layer=OVER, size=5,
+                   data=self._shard_data(BARREL_DROPS, (GOLD, ORANGE), 40, 65))
+        self._dust((pos.x, pos.y + 2), 3, DASH_DUST_MS, spread=(4, 1), radius=(1, 3))
+
+    def _on_chest(self, pos=None, silver=0, **_):
+        if pos is None:
+            return
+        p = (pos.x, pos.y - 4)
+        self.spawn("lid", p, LID_MS, layer=OVER)
+        self.spawn("beam", p, BEAM_MS, size=BEAM_H, color=PALE_GOLD)
+        n = max(3, min(CHEST_COINS, int(silver) or CHEST_COINS))
+        self.spawn("shards", p, CHEST_MS, layer=OVER, size=7,
+                   data=self._shard_data(n, (GOLD, PALE_GOLD), 50, 95, size=1,
+                                         angle=-90, spread=150))
+        self._sparks(p, 6, -90, 120, 18, (PALE_GOLD, GOLD), CHEST_MS * 0.6, length=2)
+
+    def _on_rune(self, rune_id=None, **_):
+        player = self._player()
+        if player is None:
+            return
+        rarity = RUNES.get(rune_id, {}).get("rarity", "common")
+        color = _rgb(RARITY_COLORS.get(rarity, RARITY_COLORS["common"]))
+        p = (player.pos.x, player.pos.y - 4)
+        self.spawn("ring", p, RUNE_RING_MS, size=RUNE_CONVERGE_R, color=color, data=(4, 2))
+        rng = self.rng
+        sparks = [(rng.uniform(0, 2 * math.pi), RUNE_CONVERGE_R * rng.uniform(0.7, 1.1),
+                   rng.uniform(0.0, 0.25)) for _ in range(RUNE_SPARKS)]
+        self.spawn("converge", p, RUNE_CONVERGE_MS, color=color, data=sparks)
+
+    def _room(self, index):
+        floor = getattr(self.run, "floor", None)
+        for room in getattr(floor, "rooms", ()) or ():
+            if room.index == index:
+                return room
+        return None
+
+    def _on_room_cleared(self, index=None, seals=0, **_):
+        room = self._room(index)
+        if room is None:
+            return
+        cx, cy = room.center_px()
+        doors = [((tx + 0.5) * TILE, (ty + 0.5) * TILE)
+                 for group in room.doors for (tx, ty) in group]
+        far = max((math.hypot(x - cx, y - cy) for x, y in doors), default=TILE * 4)
+        self.spawn("ring", (cx, cy), WAVE_MS, size=far, color=GOLD, data=(2, 2))
+        for x, y in doors:
+            t = math.hypot(x - cx, y - cy) / far if far else 1.0
+            self._sparks((x, y), DOOR_SPARKS, -90, 360, 10, (PALE_GOLD, GOLD), 260,
+                         delay=WAVE_MS * _ease_inv(t), length=2)
+
+    def _on_doors(self, index=None, **_):
+        room = self._room(index)
+        if room is None:
+            return
+        for group in room.doors:
+            for tx, ty in group:
+                self._dust(((tx + 0.5) * TILE, (ty + 0.5) * TILE), 3, DOOR_DUST_MS,
+                           spread=(6, 5), radius=(2, 4), rise=5)
+
+    def _find_projectile(self, pos):
+        pool = getattr(self.run, "projectiles", None)
+        for p in getattr(pool, "active", ()) or ():
+            if not p.alive and p.pos == pos:
+                return p
+        return None
+
+    def _on_wall(self, pos=None, **_):
+        if pos is None:
+            return
+        proj = self._find_projectile(pos)
+        if proj is None or proj.owner != "player":
+            return
+        color = _proj_color(proj)
+        v = proj.velocity
+        back = math.degrees(math.atan2(-v.y, -v.x)) if v.length_squared() else 0.0
+        self._sparks((pos.x, pos.y), WALL_SPARKS, back, 110, 9, (WHITE, color), WALL_SPARK_MS,
+                     length=2)
+        self.spawn("star", (pos.x, pos.y), HIT_STAR_MS, size=WALL_STAR, color=color)
+
+    def _on_blast(self, pos=None, radius=0, light_ms=0, **_):
+        if pos is None:
+            return
+        p = (pos.x, pos.y)
+        self.spawn("ring", p, BLAST_MS, size=max(4.0, float(radius)), color=ORANGE, data=(3, 2))
+        self._sparks(p, BLAST_SPARKS, 0, 360, max(8.0, radius * 0.8), (PALE_GOLD, GOLD, ORANGE),
+                     BLAST_MS)
+        self.spawn("star", p, HIT_STAR_MS * 2, size=6, color=PALE_GOLD)
+        self._dust(p, 4, DEATH_SMOKE_MS, spread=(radius * 0.4, radius * 0.3), radius=(2, 4),
+                   rise=8, kind="smoke", colors=(SMOKE, SMOKE_HI))
+
+    def _on_player_hit(self, amount=0, source_id=None, **_):
+        player = self._player()
+        if player is None:
+            return
+        p = (player.pos.x, player.pos.y - 4)
+        self._sparks(p, PLAYER_HIT_SPARKS, 0, 360, 11, (WHITE, DANGER_RED, RED), PLAYER_HIT_MS)
+        r0, r1, w = PLAYER_HIT_RING
+        self.spawn("ring", p, PLAYER_HIT_MS, size=r1, color=DANGER_RED, data=(r0, w))
+
+    def _on_revive(self, **_):
+        player = self._player()
+        if player is None:
+            return
+        p = (player.pos.x, player.pos.y - 4)
+        r0, r1, w = REVIVE_RING
+        self.spawn("ring", p, REVIVE_MS, size=r1, color=GOLD, data=(r0, w))
+        self.spawn("ring", p, REVIVE_MS, size=r1 * 0.6, color=PALE_GOLD, data=(r0, 1),
+                   delay=90)
+        self._sparks(p, 12, 0, 360, 26, (PALE_GOLD, GOLD), REVIVE_MS)
+
+    def _boss_pos(self):
+        boss = getattr(self.run, "boss", None)
+        if boss is None:
+            return None
+        return (boss.pos.x, boss.pos.y - self._sprite_h(getattr(boss, "sprite", "")) * 0.35)
+
+    def _on_boss_phase(self, boss_id=None, phase=0, **_):
+        p = self._boss_pos()
+        if p is None:
+            return
+        r0, r1, w = PHASE_RING
+        self.spawn("ring", p, PHASE_MS, size=r1, color=CREAM, data=(r0, w))
+        self.spawn("ring", p, PHASE_MS, size=r1 * 0.7, color=GOLD, data=(r0, 2), delay=120)
+
+    def _on_boss_dead(self, boss_id=None, **_):
+        p = self._boss_pos()
+        if p is None:
+            return
+        rng = self.rng
+        times = sorted(rng.uniform(0, BOSS_DEATH_MS * 0.85) for _ in range(BOSS_DEATH_BURSTS))
+        times[0] = 0.0
+        offs = [(rng.uniform(-BOSS_BURST_R, BOSS_BURST_R),
+                 rng.uniform(-BOSS_BURST_R * 0.8, BOSS_BURST_R * 0.6)) for _ in times]
+        offs[0] = (0.0, 0.0)
+        chain = self.spawn("chain", p, BOSS_DEATH_MS, layer=CHAIN, data=[0, times, offs])
+        self._run_chain(chain)          # fyrsta sprengingin strax (sést í hit stop)
+
+    # ── Uppfærsla ─────────────────────────────────
+    def update(self, dt):
+        ms = dt * 1000.0
+        if self.active:
+            keep = []
+            chains = []
+            for e in self.active:
+                e.age += ms
+                if e.age >= e.delay + e.life:
+                    self._free.append(e)
+                else:
+                    keep.append(e)
+                    if e.layer == CHAIN:
+                        chains.append(e)
+            self.active = keep
+            for e in chains:
+                self._run_chain(e)
+        self._track_player()
+        self._track_projectiles()
+
+    def _run_chain(self, e):
+        i, times, offs = e.data
+        while i < len(times) and e.age >= times[i]:
+            ox, oy = offs[i]
+            p = (e.x + ox, e.y + oy)
+            big = i == 0 or i == len(times) - 1
+            r = 14 if not big else 26
+            self.spawn("ring", p, BOSS_BURST_MS, size=r, color=ORANGE if i % 2 else GOLD,
+                       data=(8 if big else 2, 3 if big else 2))
+            self._sparks(p, 7 if not big else 12, 0, 360, r, (PALE_GOLD, GOLD, ORANGE),
+                         BOSS_BURST_MS)
+            self.spawn("star", p, HIT_STAR_MS * 2, size=5 if not big else 8, color=PALE_GOLD)
+            self._dust(p, 3, DEATH_SMOKE_MS, spread=(5, 4), radius=(2, 4), rise=10,
+                       kind="smoke", colors=(SMOKE, SMOKE_HI))
+            i += 1
+        e.data[0] = i
+
+    def _track_player(self):
+        player = self._player()
+        if player is None:
+            return
+        pos = player.pos
+        last = self._last_ppos
+        self._last_ppos = (pos.x, pos.y)
+        state = getattr(player, "state", None)
+        if state == "dash":
+            self._was_dash = True
+            if last is not None and (last[0] != pos.x or last[1] != pos.y):
+                d = getattr(player, "dash_dir", None)
+                bx, by = (d.x * DASH_STREAK_GAP, d.y * DASH_STREAK_GAP) if d is not None else (0, 0)
+                segs = [(last[0] - bx, last[1] + dy - by, pos.x - bx, pos.y + dy - by)
+                        for dy in DASH_STREAK_ROWS]
+                self.spawn("streak", (pos.x, pos.y), DASH_STREAK_MS, color=CREAM,
+                           size=DASH_STREAK_LEVEL, data=segs)
+            return
+        if self._was_dash:
+            self._was_dash = False
+            self._dust((pos.x, pos.y + FEET_DY - 1), DASH_DUST_END, DASH_DUST_MS * 0.8,
+                       spread=(4, 1), radius=(1, 2), rise=3)
+        if last is None or state != "move" or not getattr(player, "moving", False):
+            return
+        self._walk_px += math.hypot(pos.x - last[0], pos.y - last[1])
+        if self._walk_px >= WALK_DUST_EVERY_PX:
+            self._walk_px -= WALK_DUST_EVERY_PX
+            if self._walk_px > WALK_DUST_EVERY_PX:
+                self._walk_px = 0.0
+            self._dust((pos.x, pos.y + FEET_DY), 1, WALK_DUST_MS, spread=(1, 0),
+                       radius=(1, 1), rise=2)
+
+    def _track_projectiles(self):
+        pool = getattr(self.run, "projectiles", None)
+        for p in getattr(pool, "active", ()) or ():
+            if not p.alive or p.owner != "player":
+                continue
+            a, b = p.prev_pos, p.pos
+            if a == b:
+                continue
+            self.spawn("trail", (b.x, b.y), TRAIL_MS, color=_proj_color(p), size=0.8,
+                       data=[(a.x, a.y, b.x, b.y)])
+
+    # ── Teikning ──────────────────────────────────
+    def draw_over(self, surf, cam, alpha):
+        if self.active:
+            self._draw_layer(surf, cam, alpha, OVER)
+
+    def draw_emissive(self, surf, cam, alpha):
+        if self.active:
+            self._draw_layer(surf, cam, alpha, EMISSIVE)
+
+    def _draw_layer(self, surf, cam, alpha, layer):
+        ox, oy = cam
+        vis = self.visible
+        draw = self._draw
+        for e in self.active:
+            if e.layer != layer or e.age < e.delay:
+                continue
+            if e.kind != "swing" and not vis(e.x, e.y):
+                continue
+            f = min(1.0, (e.age - e.delay) / e.life) if e.life > 0 else 1.0
+            draw[e.kind](surf, e, e.x - ox, e.y - oy, f, cam, alpha)
+
+    # Emissive
+    def _d_sparks(self, surf, e, x, y, f, cam, alpha):
+        ease = _ease_out(f)
+        lvl = _level(f)
+        grav = e.size * f * f
+        line = pygame.draw.line
+        for dx, dy, dist, col, ln in e.data:
+            d = SPARK_START_PX + dist * ease
+            hx, hy = x + dx * d, y + dy * d + grav
+            c = _scale(WHITE if f < 0.2 else col, lvl)
+            tail = max(1.0, ln * (1.0 - f))
+            line(surf, c, (round(hx), round(hy)), (round(hx - dx * tail), round(hy - dy * tail)))
+
+    def _d_ring(self, surf, e, x, y, f, cam, alpha):
+        r0, w = e.data
+        r = int(r0 + (e.size - r0) * _ease_out(f))
+        width = max(1, int(round(w * (1.0 - f * 0.6))))
+        if r < 1:
+            return
+        pygame.draw.circle(surf, _scale(e.color, _level(f)), (round(x), round(y)), r,
+                           min(width, r))
+
+    def _d_star(self, surf, e, x, y, f, cam, alpha):
+        s = int(e.size)
+        cx, cy = round(x), round(y)
+        c = e.color
+        dim = _scale(c, 0.55)
+        fill = surf.fill
+        fill(c, (cx - s, cy, 2 * s + 1, 1))
+        fill(c, (cx, cy - s, 1, 2 * s + 1))
+        d = max(1, s * 2 // 3)
+        for i in range(1, d + 1):
+            for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                surf.set_at((cx + sx * i, cy + sy * i), dim)
+        fill(WHITE, (cx - 1, cy - 1, 3, 3))
+
+    def _d_rays(self, surf, e, x, y, f, cam, alpha):
+        n = int(e.data)
+        length = e.size * (0.6 + 0.4 * _ease_out(f))
+        inner = e.size * 0.7 * f
+        c = _scale(e.color, _level(f))
+        for i in range(n):
+            a = math.radians(e.angle + 360.0 * i / n)
+            ca, sa = math.cos(a), math.sin(a)
+            pygame.draw.line(surf, c, (round(x + ca * (2 + inner)), round(y + sa * (2 + inner))),
+                             (round(x + ca * length), round(y + sa * length)))
+
+    def _d_swing(self, surf, e, x, y, f, cam, alpha):
+        player = self._player()
+        if player is None:
+            return
+        center = player.render_pos(alpha) if alpha is not None else player.pos
+        cx, cy = center.x - cam[0], center.y - cam[1]
+        if not self.visible(center.x, center.y):
+            return
+        arc = e.data
+        start = e.angle - arc / 2
+        head = min(1.0, f / SWING_SWEEP)
+        fade = 1.0 if f < SWING_SWEEP else max(0.0, 1.0 - (f - SWING_SWEEP) / (1 - SWING_SWEEP))
+        r = e.size + 1
+        prev = head
+        for length, width, lvl in SWING_TAIL:
+            t0 = max(0.0, head - length)
+            if prev <= t0:
+                break
+            k = lvl * (0.35 + 0.65 * fade)
+            if fade < 1.0:
+                width = max(1, width - 1)
+            self._arc_band(surf, cx, cy, r, width, start + arc * t0, start + arc * prev,
+                           _scale(e.color, k))
+            prev = t0
+
+    @staticmethod
+    def _arc_band(surf, cx, cy, r, width, a0, a1, color):
+        if a1 - a0 <= 0.5:
+            return
+        n = max(2, int((a1 - a0) / 6) + 2)
+        outer, inner = [], []
+        for i in range(n):
+            a = math.radians(a0 + (a1 - a0) * i / (n - 1))
+            ca, sa = math.cos(a), math.sin(a)
+            outer.append((round(cx + ca * r), round(cy + sa * r)))
+            inner.append((round(cx + ca * (r - width)), round(cy + sa * (r - width))))
+        pygame.draw.polygon(surf, color, outer + inner[::-1])
+
+    def _d_trail(self, surf, e, x, y, f, cam, alpha):
+        ox, oy = cam
+        c = _scale(e.color, e.size * _level(f))
+        for x0, y0, x1, y1 in e.data:
+            pygame.draw.line(surf, c, (round(x0 - ox), round(y0 - oy)),
+                             (round(x1 - ox), round(y1 - oy)))
+
+    def _d_glint(self, surf, e, x, y, f, cam, alpha):
+        cx, cy = round(x), round(y - 4 * f)
+        s = 2 if f < 0.25 else (3 if f < 0.6 else 1)
+        c = _scale(e.color, _level(f))
+        frame = int(e.age // 50) % 2
+        if frame == 0:
+            surf.fill(c, (cx - s, cy, 2 * s + 1, 1))
+            surf.fill(c, (cx, cy - s, 1, 2 * s + 1))
+        else:
+            for i in range(-s + 1, s):
+                surf.set_at((cx + i, cy + i), c)
+                surf.set_at((cx + i, cy - i), c)
+        surf.set_at((cx, cy), WHITE)
+
+    def _d_rise(self, surf, e, x, y, f, cam, alpha):
+        c = _scale(e.color, _level(f))
+        for dx, h, ph in e.data:
+            px = x + dx + math.sin(ph + f * 6.0)
+            py = y - h * _ease_out(f)
+            surf.set_at((round(px), round(py)), c)
+
+    def _d_flame(self, surf, e, x, y, f, cam, alpha):
+        h = int(e.size * math.sin(math.pi * min(1.0, f * 1.3)))
+        if h < 1:
+            return
+        cx, base = round(x), round(y)
+        lvl = _level(f)
+        surf.fill(_scale(ORANGE, lvl), (cx - 1, base - h, 3, h))
+        hi = max(1, int(h * 0.75))
+        surf.fill(_scale(GOLD, lvl), (cx, base - hi, 1, hi))
+        surf.set_at((cx, base - h - 1), _scale(PALE_GOLD, lvl))
+        surf.set_at((cx, base - h - 3), _scale(GOLD, lvl * 0.7))
+
+    def _d_beam(self, surf, e, x, y, f, cam, alpha):
+        h = int(e.size * _ease_out(min(1.0, f * 2.0)))
+        w = 6 if f < 0.4 else (4 if f < 0.7 else 2)
+        cx, base = round(x), round(y)
+        lvl = _level(f)
+        seg = max(1, h // 3)
+        for i, k in enumerate((0.45, 0.28, 0.14)):
+            top = base - seg * (i + 1)
+            surf.fill(_scale(e.color, k * lvl), (cx - w // 2, top, w, seg))
+            surf.fill(_scale(WHITE, (k + 0.3) * lvl), (cx, top, 1, seg))     # bjartur kjarni
+        surf.fill(_scale(WHITE, 0.7 * lvl), (cx - w // 2 + 1, base - 2, max(1, w - 2), 2))
+
+    def _d_converge(self, surf, e, x, y, f, cam, alpha):
+        player = self._player()
+        if player is not None:
+            tp = player.render_pos(alpha) if alpha is not None else player.pos
+            tx, ty = tp.x - cam[0], tp.y - 4 - cam[1]
+        else:
+            tx, ty = x, y
+        for ang, r, lag in e.data:
+            g = max(0.0, min(1.0, (f - lag) / (1.0 - lag)))
+            k = g * g
+            sx, sy = x + math.cos(ang) * r, y + math.sin(ang) * r
+            px, py = sx + (tx - sx) * k, sy + (ty - sy) * k
+            dx, dy = tx - px, ty - py
+            dl = math.hypot(dx, dy) or 1.0
+            c = e.color if g < 0.85 else WHITE
+            pygame.draw.line(surf, c, (round(px), round(py)),
+                             (round(px - dx / dl * 2), round(py - dy / dl * 2)))
+
+    # Heimslag (lýst)
+    def _puff(self, r, color, hi, dither):
+        key = (r, color, hi, dither)
+        img = self._puffs.get(key)
+        if img is None:
+            size = 2 * r + 1
+            img = pygame.Surface((size, size), pygame.SRCALPHA)
+            lim = r * r + r * 0.8
+            core = (r - 1) * (r - 1) + (r - 1) * 0.8
+            for py in range(-r, r + 1):
+                for px in range(-r, r + 1):
+                    d2 = px * px + py * py
+                    if d2 > lim:
+                        continue
+                    if r > 1 and d2 > core and (px + py) % 2:   # mjúkur, dithered jaðar
+                        continue
+                    if dither == 1 and (px + py) % 2:
+                        continue
+                    if dither == 2 and (px % 2 or py % 2):
+                        continue
+                    c = hi if (px + py) < -r * 0.5 else color
+                    img.set_at((px + r, py + r), c)
+            self._puffs[key] = img
+        return img
+
+    def _d_puffs(self, surf, e, x, y, f, cam, alpha):
+        color, hi = e.color
+        dither = _dither_step(f)
+        ease = _ease_out(f)
+        for dx, dy, r0, r1, rise, vx, vy in e.data:
+            r = int(r0 + (r1 - r0) * ease)
+            if r < 1:
+                r = 1
+            if f > 0.85:
+                r = max(1, r - 1)
+            img = self._puff(r, color, hi, dither)
+            px = x + dx + vx * ease
+            py = y + dy + vy * ease - rise * ease
+            surf.blit(img, (round(px) - r, round(py) - r))
+
+    def _d_shards(self, surf, e, x, y, f, cam, alpha):
+        t = e.age - e.delay
+        t = t / 1000.0
+        ground = e.size
+        dither = _dither_step(f)
+        for i, (vx, vy, col, sz, _bounce) in enumerate(e.data):
+            if dither == 1 and i % 2:
+                continue
+            if dither == 2 and i % 3:
+                continue
+            px = x + vx * t
+            py = y + vy * t + 0.5 * GRAVITY * t * t
+            if py > y + ground:
+                # lent: kyrrt á gólfinu (rennur örlítið)
+                tl = _land_time(vy, ground)
+                px = x + vx * (tl + min(t - tl, 0.08) * 0.5)
+                py = y + ground
+            surf.fill(col, (round(px), round(py), sz, 1 if sz == 1 else max(1, sz - 1)))
+
+    def _d_wisps(self, surf, e, x, y, f, cam, alpha):
+        dither = _dither_step(f)
+        # Slæða: borði sem stígur og bylgjast; breiðari neðst, mjókkar upp í odd.
+        ease = _ease_out(f)
+        for i, (dx, dy, rise, ph, ln, col) in enumerate(e.data):
+            if dither == 2 and i % 2:
+                continue
+            base_y = y + dy - rise * ease
+            length = max(2, int(ln * (1.0 - 0.4 * f)))
+            dim = _mix(col, SMOKE, 0.45)
+            for j in range(length):
+                if dither >= 1 and (j + i) % 2:
+                    continue
+                up = length - j                      # 0 neðst ... length efst
+                sway = round(math.sin(ph + f * 5.0 + j * 0.5) * (0.4 + 1.2 * up / length))
+                px, py = round(x + dx + sway), round(base_y + j)
+                c = dim if j == 0 else col
+                surf.set_at((px, py), c)
+                if dither == 0 and 0 < j < length - 1:
+                    surf.set_at((px + 1, py), dim)
+
+    def _d_lid(self, surf, e, x, y, f, cam, alpha):
+        t = (e.age - e.delay) / 1000.0
+        vy = -95.0
+        dy = vy * t + 0.5 * 420.0 * t * t
+        if dy > 2:
+            dy = 2
+        w = max(2, int(round(10 * abs(math.cos(f * math.pi * 1.5)))))
+        if dy >= 2 and int(e.age // 40) % 2:      # lent: blikkar og hverfur
+            return
+        lx, ly = round(x - w / 2), round(y - 4 + dy)
+        surf.fill(WOOD_DARK, (lx - 1, ly - 1, w + 2, 5))
+        surf.fill(WOOD, (lx, ly, w, 3))
+        surf.fill(GOLD, (lx, ly + 1, w, 1))
+
+
+def _land_time(vy, ground):
+    """Tíminn (s) þegar y + vy t + ½ g t² = ground (seinni rótin)."""
+    a = 0.5 * GRAVITY
+    disc = vy * vy + 4 * a * ground
+    return (-vy + math.sqrt(max(0.0, disc))) / (2 * a)
+
+
+def _ease_inv(t):
+    """Hvenær (hlutfall) ease-out bylgjan nær t (0..1)."""
+    t = max(0.0, min(1.0, t))
+    return 1.0 - math.sqrt(1.0 - t)
+
+
+def _proj_color(p):
+    col = getattr(p, "color", None)
+    if col is not None:
+        return _rgb(col)
+    return CREAM
+
+
+ADDON = VfxAddon
