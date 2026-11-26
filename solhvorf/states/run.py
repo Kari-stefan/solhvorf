@@ -71,6 +71,7 @@ from ..ui.hud import HUD
 from ..ui.minimap import Minimap
 from ..ui.widgets import draw_text
 from ..world.biome import BIOME_ORDER, Biome
+from ..world.confinement import ConfinementNet
 from ..world.floor import Floor, T_CRACK, T_FLOOR, T_WALL
 from ..world.flow import FlowField
 from ..world.fov import Fov
@@ -455,6 +456,9 @@ class RunState(GameState):
         # v3 · V02: áskriftir runsins (EventScope) og varðhundurinn
         self._event_scope = None
         self.watchdog = FightWatchdog(self)
+        # ── V01 ── herbergisreglan: öryggisnet bardagaherbergja; krókur varðhundsins
+        self.confinement = ConfinementNet(self)
+        self.watchdog.relocate = self.confinement.relocate
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -676,6 +680,7 @@ class RunState(GameState):
                                         ^ INTRO_SEED_SALT)
         self._hall_barrel_ms = 0.0
         self.watchdog.reset()               # v3 · V02: ný hæð
+        self.confinement.reset()            # v3 · V01: ný hæð
 
     def _start_player(self, pos):
         """Sunna er búin til einu sinni í runi (fyrsta hæð); á næstu hæðum fylgir sami
@@ -1263,6 +1268,7 @@ class RunState(GameState):
         self.watchdog.update(dt)            # v3 · V02: bardagi sem getur ekki klárast
         director = self.director
         if director.active:
+            self.confinement.update(dt)     # v3 · V01: vera utan herbergis kemur til baka
             waves_left = len(director.waves)
             director.update(dt)
             if len(director.waves) < waves_left:
@@ -1345,6 +1351,8 @@ class RunState(GameState):
         """Kafli 24: verur sofa nema í herbergi Sunnu eða á gangi; Skuggabaldur sefur aldrei."""
         if player_room is None or enemy.enemy_id == SHADOW_ID or enemy is self.boss:
             return True
+        if self.director.active and enemy in self.director.enemies:
+            return True                     # v3 · V01: verur virks bardaga sofa aldrei
         room = self.floor.room_at(enemy.pos)
         return room is None or room is player_room
 

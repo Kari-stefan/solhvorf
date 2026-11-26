@@ -1233,3 +1233,10 @@ WATCHDOG = {
     "boss_lost_s": 15,          # Boss utan salar eða óskynjanlegur svona lengi: í miðju salarins
     "boss_margin_px": 16,       # salurinn (hall_rect_px) stækkaður um þetta
 }
+
+# ── v3 · V01 ──
+
+# V01 · herbergisreglan (world/confinement.py): vera bardaga utan herbergisins kemur til baka
+FIGHT = {
+    "stray_ms": 1500,           # leiktími utan herbergis áður en veran er flutt inn aftur
+}
