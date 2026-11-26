@@ -51,6 +51,17 @@ Leikurinn opnar 1280 × 720 glugga: hleðsluskjá, svo aðalvalmynd. „Byrja“
 
 Reglur hönnunarinnar haldast: ljósið er kjarninn, hver árás hefur viðvörun, rautt þýðir hætta og óvinir gera 1 eða 2 damage. Vopnin eru áfram fjögur og rúnirnar átján.
 
+## Hönnunarskjal fyrir kennara
+
+`SOLHVORF-honnunarskjal.pdf` (A4, 12 síður) lýsir leiknum eins og hann er: hugmynd og hönnunarstoðir, ljóskerfið, vopn og rúnir, allar verur og Bossar, kortagerð, útlit og hljóð, arkitektúr og hvernig leikurinn var smíðaður og prófaður. Skjalið er búið til af einu forriti, úr texta í `tools/teacher_doc/texti.md`, alvöru skjámyndum (`--scenes`, `--smoke`) og tölum sem forritið les úr `config.py` og kóðanum:
+
+```
+.venv\Scripts\python tools/build_teacher_doc.py            # um 10 s með skyndiminni
+.venv\Scripts\python tools/build_teacher_doc.py --fresh    # allar skjámyndir og mælingar upp á nýtt
+```
+
+Forritið notar aðeins staðalsafn Python og pygame-ce og prentar PDF-ið með Chrome eða Edge í headless-ham. Smíðin fellur ef texti flæðir út af síðu, ef tala er slegin inn í textann í stað þess að vera lesin úr leiknum, eða ef mynd vantar. Skýrsla smíðinnar og mynd af hverri síðu lenda í `build/teacher_doc/`.
+
 ## Takkar
 
 | Takki | Aðgerð |
@@ -106,4 +117,5 @@ Prófin (um 2200 í `tests/`, um átta mínútur) nota engan glugga og ekkert hl
 | `solhvorf/meta/` | Vistun, flíkur og vopn, achievements, tölfræði |
 | `solhvorf/addons/` | Viðbætur áfanga 2: sjálfstæðar einingar sem leikurinn finnur sjálfur (áhrif, bjarmi og loft, ummerki, skraut hæða, atriði Bossa, atburðir, fylgja, bragur herbergja, galdrastafir) |
 | `solhvorf/scenes/` | Nafngreindar senur fyrir `--scenes` |
+| `tools/` | `build_teacher_doc.py` og einingar þess: hönnunarskjalið fyrir kennara |
 | `tests/` | pytest-prófin |

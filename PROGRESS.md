@@ -109,6 +109,50 @@ Fyrir- og eftir-myndir af sömu 51 senu (við `m9` á móti `v2`) eru í `build/
 
 **Þekkt frávik sem ekki eru vandamál:** stapp Grýlu nær 117 px en ekki 120 (virkur tími × hraði í config; config ekki breytt). Hljóðin `snuff`, `petrify` og `boss_phase` spilast ekki í `--smoke` (botinn drepur Bossa beint) en eru prófuð í einingaprófum.
 
+## Hönnunarskjal fyrir kennara
+
+Fyrirmæli notandans (`/goal`, 26. nóvember 2026): stutt, fallegt hönnunarskjal um leikinn eins og hann er við `v2`. **Lokið:** `SOLHVORF-honnunarskjal.pdf` í rótinni (A4, 12 síður með forsíðu, 3,2 MB), búið til af `tools/build_teacher_doc.py` og prentað með Chrome í headless-ham.
+
+| Skref | Staða |
+|---|---|
+| Snið og viðmót (`tools/teacher_doc/SNID.md`) | lokið |
+| Texti skjalsins (`tools/teacher_doc/texti.md`, aðallotan) | lokið |
+| Bylgja: D1 umbrot, D2 staðreyndir, D3 skjámyndir og átta nýjar senur, D4 myndir af verum | lokið: fjórir `coder`-agentar samhliða, hver með sínar skrár; ein leiðréttingarumferð á D1 og D2 |
+| Yfirferð: hver síða PDF-skjalsins skoðuð sem mynd, lagað og prentað aftur | lokið: lokasmíð með `--fresh` skilar 0 (0 villur, 0 viðvaranir; fylling síðna 96–100%) |
+| Próf | öll 2562 próf græn (2199 próf leiksins, þar af 16 ný fyrir senur skjalsins; 363 próf forritsins sem býr skjalið til) |
+| Commit „Hönnunarskjal fyrir kennara“ og push | lokið |
+
+**Hvað er í skjalinu** (síða fyrir síðu):
+
+1. Forsíða: titill, alvöru skjámynd úr bardaga, verur í röð, auðar línur fyrir „Nafn“ og „Áfangi“.
+2. Hugmyndin: sagan í hnotskurn, skjámynd með öllu viðmótinu, hönnunarstoðirnar þrjár, leikurinn í tölum.
+3. Sagan og lykkjurnar: persónur, core loop og meta loop sem flæðirit, flíkur Ömmu, baðstofan.
+4. Ljóskerfið: sama herbergi með fullan, hálfan og tóman lampa; hvað myrkrið gerir; lýsið sem gjaldmiðill.
+5. Vopn, rúnir og galdrastafir: töflur með táknum, allt úr `config.py` og `strings.py`.
+6. og 7. Verurnar: allar 16 með mynd úr `sprites.py`, því sem sést af þeim utan ljóss, þjóðsögu, reglu og tölum.
+8. Bossar: þrír, hver með mynd, skjámynd úr salnum, upphafslínu, kjarnareglu og fösum.
+9. Hæðir og kortagerð: biomes, reikniritið, herbergjategundir og stóra kortið með þremur seeds.
+10. Útlit, viðmót og hljóð: paletta, valmyndir, hljóðgervill, game feel, atburðir og bragur.
+11. Arkitektúr: kóðinn eftir möppum (talið), lykkja leiksins og átta tæknilegar ákvarðanir með rökum.
+12. Smíði og prófanir: vinnuferlið eins og það var, próf við hvert hlið, hvernig var prófað, og hvað enginn hefur prófað.
+
+**Sannleiksreglurnar.** Allar myndir af leiknum eru skjámyndir úr `--scenes` (og ein úr `--smoke 700`); myndir af verum, vopnum, rúnum og stöfum eru teiknaðar með `AssetFactory` og teikniföllum leiksins. Engin tala er slegin inn í textann: smíðin fellur á tölustaf utan `{{…}}`, og `build/teacher_doc/report.txt` telur upp hverja tölu og hvernig hún var fengin (úr `config.py`, talið með `ast`, úr `git`, úr þessari skrá, eða mælt við smíði: fjöldi prófa með pytest, benchmark 5,72 ms sem miðgildi þriggja keyrslna).
+
+**Það sem þú ættir að lesa yfir áður en þú skilar:**
+
+1. **Forsíðan:** skrifaðu nafn og áfanga á línurnar (þær eru auðar).
+2. **Síða 12, „Smíði og prófanir“.** Þar stendur berum orðum að gervigreindar-agentar í Claude Code hafi skrifað allan kóða, öll próf og texta skjalsins sjálfs á tveimur dögum, að enginn hafi samþykkt skref á meðan, og að hlutverk þitt hafi verið hönnunarskjalið, fyrirmælin og markmiðin. Þetta er eins og fyrirmælin báðu um („ekki fegra og ekki fela“). Lestu málsgreinina vandlega: setningin um hlutverk þitt er eina fullyrðingin í skjalinu um þig, og aðeins þú veist hvort hún er nákvæm (t.d. hver skrifaði `DESIGN.md`). Athugaðu líka að þetta sé í samræmi við reglur áfangans um notkun gervigreindar.
+3. **Þjóðsögurnar á síðum 6–8** (línan í skáletri á hverju spjaldi): skrifaðar af aðallotunni eftir `DESIGN.md` og kóðanum. Berðu þær saman við það sem þú veist, einkum nýju verurnar (Útburður, Sending, Haugbúi, Gluggagægir, Þorgeirsboli).
+4. **Málfar:** allur texti er á íslensku og skrifaður af gervigreind. Lestu hann einu sinni með tilliti til beyginga og orðalags.
+5. **Síðasta málsgreinin á síðu 12** („Það sem enginn hefur prófað“): hún verður röng um leið og þú spilar leikinn. Ef þú prófar hann fyrir skil: breyttu henni í `texti.md` og smíðaðu aftur.
+6. **Prentun:** skjalið er með dökkum grunni út að brún. Skilaðu því helst sem PDF; á pappír tekur það mikið blek.
+
+**Að breyta skjalinu.** Texti: `tools/teacher_doc/texti.md` (sniðið er í `SNID.md`). Smíði: `.venv\Scripts\python tools/build_teacher_doc.py` (um 10 s); `--fresh` tekur allar skjámyndir og mælingar upp á nýtt (um 35 s). Smíðin segir til ef síða flæðir yfir. Tölurnar í skjalinu eru frá smíðinni: 57 commit og útgáfa `v2` (skjalið var smíðað rétt fyrir commitið sem bætti því við).
+
+**Ákvarðanir.** (K1) „Eitt forrit“ er ein skipun, `tools/build_teacher_doc.py`, með einingum í `tools/teacher_doc/` (þáttun, umbrot, prentun, staðreyndir, skjámyndir, verur), svo fjórir agentar gætu unnið samhliða án þess að deila skrá. (K2) Textinn er í `texti.md` á litlu sniði með einingum (myndir, töflur, veruspjöld, flæðirit); hver `@@ page` er nákvæmlega ein A4-síða, svo síðufjöldinn er fastur og yfirflæði er villa. (K3) Sannleiksreglan er þvinguð af forritinu, ekki af aga: tölustafur utan `{{…}}` fellir smíðina. (K4) `Read` getur ekki teiknað PDF hér, svo forritið býr sjálft til mynd af hverri síðu PDF-skjalsins með innbyggða PDF-teiknaranum í Windows (`Windows.Data.Pdf` úr `powershell.exe`); þær myndir voru skoðaðar. (K5) Eina breytingin á kóða leiksins er ný senueining, `solhvorf/scenes/p29_teacher_doc.py` (átta senur: sama herbergi við þrjú lýsisstig, stóra kortið með þremur seeds, viðmótið í notkun og sýningarmynd); engin sena sem var til breyttist (senusamanburður: 0 breyttar). (K6) Forsíðan notar skjámynd úr bardaga í stað aðalvalmyndarinnar, því titill leiksins stóð annars tvisvar. (K7) Vinnuferlinu er lýst með nöfnum líkana og því að textinn sé líka skrifaður af gervigreind; skjalið segir ekkert um notandann umfram það að hann lagði til hönnunarskjalið, fyrirmælin og markmiðin.
+
+**Það sem er veikt.** Skjámyndir sem eru þriðjungur síðubreiddar (um 58 mm) eru litlar: texti í valmyndum á síðu 10 er ekki læsilegur í þeim, aðeins útlitið sést. Skjámyndin úr sal Jólakattarins er dimm, eins og bardaginn er. Litlar merkingar á veruspjöldum (HP, hraði) eru 7–8 pt; meginmál er 10,5 pt og töflur og myndatextar 9 pt. Síðumyndirnar sem voru skoðaðar eru teiknaðar með PDF-teiknara Windows; í öðrum lesurum getur litbrigðum skeikað lítillega.
+
 ## Áfangi 2
 
 Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. Markmið í forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Mest 6 bylgjur með 3–5 samhliða `coder`-agentum; hlið eftir hverja bylgju; tags `p1`…; í lokin „Viðauki: Áfangi 2“ í DESIGN.md, lokaskýrsla hér efst, README og tag `v2`.
