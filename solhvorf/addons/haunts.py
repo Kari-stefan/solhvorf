@@ -31,6 +31,7 @@ from ..entities.enemies.gluggagaegir import Gluggagaegir
 from ..entities.enemies.haugbui import Haugbui
 from ..entities.entity import Entity
 from ..world.floor import T_BONES, T_FLOOR
+from ..world.moods import footprint
 from . import Addon
 
 HAUG_SPRITE = "h_haugur"
@@ -42,6 +43,7 @@ SHAKE_PX = 1                         # haugurinn titrar á meðan hann rís (út
 SHAKE_MS = 60
 _MASK = 0xFFFFFFFFFFFF
 _GOOD_TILES = (T_FLOOR, T_BONES)
+GLUGG_OBJECT_GAP = 2                 # P28: Gluggagægir minnst 2 tiles frá öllum hlutum
 
 
 # ══ Ákvarðanir (hrein föll; prófuð án RunState) ═════
@@ -95,6 +97,15 @@ def plan_haug(floor, seed, biome_index):
     return None
 
 
+def haug_tiles(floor, haug):
+    """Tiles undir haugnum (HAUNTS["haug_clear"] um haug["home"])."""
+    hw, hh = HAUNTS["haug_clear"]
+    home = haug["home"]
+    tx0, ty0 = floor.tile_at((home.x - hw, home.y - hh))
+    tx1, ty1 = floor.tile_at((home.x + hw - 1, home.y + hh - 1))
+    return [(x, y) for y in range(ty0, ty1 + 1) for x in range(tx0, tx1 + 1)]
+
+
 def _corner_tiles(room):
     x0, y0 = room.x + 1, room.y + 1
     x1, y1 = room.x + room.w - 2, room.y + room.h - 2
@@ -116,9 +127,15 @@ def _corridor_tiles(floor, blocked, gap):
     return out
 
 
-def plan_glugg(floor, seed, biome_index):
+def near_objects(tx, ty, avoid, gap=GLUGG_OBJECT_GAP):
+    """P28 · True ef eitthvert tile í `avoid` er nær (tx, ty) en `gap` (Chebyshev)."""
+    return any(max(abs(tx - x), abs(ty - y)) < gap for x, y in avoid)
+
+
+def plan_glugg(floor, seed, biome_index, avoid=()):
     """Staður Gluggagægis (Vector2, miðja tile) eða None: aðeins á HAUNTS["glugg_biome"],
-    með líkum HAUNTS["glugg_chance"]; í horni bardagaherbergis eða á gangi."""
+    með líkum HAUNTS["glugg_chance"]; í horni bardagaherbergis eða á gangi, minnst
+    GLUGG_OBJECT_GAP tiles (Chebyshev) frá öllum tiles í `avoid` (hlutir hæðarinnar)."""
     h = HAUNTS
     if int(biome_index) != h["glugg_biome"]:
         return None
@@ -126,23 +143,41 @@ def plan_glugg(floor, seed, biome_index):
     if rng.random() >= h["glugg_chance"]:
         return None
     blocked = _blocked_tiles(floor)
+    avoid = {tuple(t) for t in avoid}
     corridor = rng.random() < h["glugg_corridor_chance"]
+
+    def corners():
+        out = []
+        for room in sorted((r for r in floor.rooms if r.type == "combat"),
+                           key=lambda r: r.index):
+            out.extend(t for t in _corner_tiles(room) if _tile_ok(floor, *t, blocked))
+        return out
+
     tiles = []
     if corridor:
         tiles = _corridor_tiles(floor, blocked, h["glugg_door_gap"])
     if not tiles:
-        for room in sorted((r for r in floor.rooms if r.type == "combat"),
-                           key=lambda r: r.index):
-            tiles.extend(t for t in _corner_tiles(room) if _tile_ok(floor, *t, blocked))
+        tiles = corners()
     if not tiles:
         return None
-    tx, ty = rng.choice(tiles)
+    pick = rng.choice(tiles)
+    if near_objects(*pick, avoid):
+        # P28: sami staður og áður nema hann sé of nálægt hlut; þá annar laus staður
+        # (sama slembiröð), gangur fyrst ef hann var valinn, svo horn.
+        ok = [t for t in tiles if not near_objects(*t, avoid)]
+        if not ok and corridor:
+            ok = [t for t in corners() if not near_objects(*t, avoid)]
+        if not ok:
+            return None
+        pick = ok[rng.randrange(len(ok))]
+    tx, ty = pick
     return Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE)
 
 
 # ══ Viðbótin ═══════════════════════════════════════
 class Haunts(Addon):
-    order = 60
+    order = 90                          # P28: á eftir events (70) og boli (80), svo
+                                        # Gluggagægir sjái atburð, fund og húð (var 60)
     EVENTS = ("chest_opened", "flare_used")
 
     def __init__(self, run):
@@ -183,9 +218,34 @@ class Haunts(Addon):
         self.haug = plan_haug(floor, seed, biome)
         if self.haug is not None:
             self.haug_state = "sleeping"
-        pos = plan_glugg(floor, seed, biome)
+        # P28: viðbótin keyrir á eftir events og boli (order), svo atburður, fundur og
+        # húð eru komin í run.props: Gluggagægir stendur aldrei nær þeim en 2 tiles.
+        self.place_glugg()
+
+    def object_tiles(self):
+        """Tiles allra hluta hæðarinnar (run.props, haugurinn, verur utan bylgna)."""
+        run = self.run
+        floor = run.floor
+        out = set()
+        for p in run.props:
+            if getattr(p, "alive", True):
+                out |= footprint(floor, p)
+        for e in list(run.enemies) + list(run.spawn_queue):
+            if e.alive and not getattr(e, "dead", False):
+                out.add(tuple(floor.tile_at(e.pos)))
+        if self.haug is not None:
+            out.update(haug_tiles(floor, self.haug))
+        return out
+
+    def place_glugg(self):
+        run = self.run
+        if run.floor is None:
+            return None
+        pos = plan_glugg(run.floor, run.ctx.seed, run.ctx.biome_index,
+                         avoid=self.object_tiles())
         if pos is not None:
             self.gluggagaegir = run.spawn_enemy(GLUGG_ID, pos)
+        return self.gluggagaegir
 
     def update(self, dt):
         self.t_ms += dt * 1000.0

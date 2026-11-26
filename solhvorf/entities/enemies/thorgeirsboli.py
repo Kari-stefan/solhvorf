@@ -32,7 +32,11 @@ fetch (sækir húðina sína eftir innkomuna).
 - **Blossi** vankar hann EKKI, en slóðin innan FLARE["radius"] brennur upp strax.
 - **Herbergið:** `bind_room(room)` bindur hann við herbergið: hann fer aldrei út fyrir
   innra gólf þess. Sé Sunna utan þess stendur hann við brúnina næst henni (í dyrunum)
-  og læknast um cfg["heal_per_s"] HP/s.
+  og læknast um cfg["heal_per_s"] HP/s. (P28) **Það er aðeins hægt að meiða hann innan úr herberginu
+  hans:** meðan Sunna er utan þess tekur hann EKKERT damage (hvorki af vopni né skotum)
+  og sést sem hálfgegnsær, dökkur skuggi með glóandi augu; högg sem lendir á honum gefur
+  daufan „klang“-neista (engin damage-tala). Þegar hún stígur inn aftur líða
+  cfg["reenter_ms"] áður en hann getur ráðist á hana.
 - **Verðlaun** (eigin slembiröð, ekki world.rng): silfur cfg["silver"] í EINUM pickup,
   eitt hjarta (cfg["heart_hp"] líf) og, ef viðbótin `staves` er til,
   `drop_page(pos)` (Rauðskinnublað).
@@ -64,6 +68,12 @@ TAIL_TIP = (2, 16)              # halaendinn í gridinu (x, y), snýr til hægri
 BURN_MS = 320                   # slóð sem Blossi brennir: glæður í 320 ms
 BURN_COLOR = (150, 70, 20)      # dauf glóð (ADD-lagið; ekki rauð)
 _DRAG_SPRITE = "b_hud_dregin"
+# P28 · skuggi meðan Sunna er utan herbergisins (útlit, ekki spilun)
+SHADOW_MULT = (46, 44, 60, 150)  # RGBA-margföldun: dökkur og hálfgegnsær
+CLANG_MS = 180.0                 # „klang“-neistinn
+CLANG_COLOR = (120, 124, 140)    # daufur grár (ADD-lagið; ekki rauður)
+CLANG_RAYS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
+_shadow_cache = {}
 
 
 class TrailZone:
@@ -157,6 +167,10 @@ class Thorgeirsboli(Enemy):
         self.on_fetched = None          # kallað þegar hann bítur í húðina
         self._fetch_ms = 0.0
         self.loot_rng = None            # viðbótin getur gefið eigin slembiröð
+        # P28: aðeins hægt að meiða hann innan úr herberginu
+        self.reenter_ms = 0.0           # eftir að Sunna stígur inn: engin árás fyrr en 0
+        self._was_in = None             # var Sunna inni í síðasta skrefi (None: óþekkt)
+        self.clang = None               # [pos, ms] „klang“-neisti (útlit)
 
     # ── Hreyfing ──────────────────────────────────
     @property
@@ -214,6 +228,29 @@ class Thorgeirsboli(Enemy):
             return True
         x0, y0, x1, y1 = self.room_rect
         return x0 <= p.pos.x < x1 and y0 <= p.pos.y < y1
+
+    @property
+    def shielded(self):
+        """P28 · Sunna er utan herbergisins hans: hann tekur ekkert damage."""
+        return self.room_rect is not None and not self.dead and not self.player_in_room()
+
+    def take_damage(self, amount, source=None):
+        if self.shielded:
+            self._clang(source)
+            return False
+        return super().take_damage(amount, source)
+
+    def _clang(self, source):
+        pos = Vector2(self.pos)
+        sp = getattr(source, "pos", None)
+        if sp is not None:
+            d = Vector2(sp) - pos
+            if d.length_squared() > 1e-9:
+                pos += d.normalize() * self.radius
+        self.clang = [pos, CLANG_MS]
+
+    def can_attack(self):
+        return self.reenter_ms <= _TIMER_EPS_MS
 
     # ── Slóðin ────────────────────────────────────
     def _world_zones(self):
@@ -333,10 +370,11 @@ class Thorgeirsboli(Enemy):
             return
         cfg = self.cfg
         dist = self.dist_to(p)
-        if self.player_alive() and self.near_ms >= cfg["roar_after_ms"] - _TIMER_EPS_MS:
+        if (self.player_alive() and self.can_attack()
+                and self.near_ms >= cfg["roar_after_ms"] - _TIMER_EPS_MS):
             self.fsm.set_state("telegraph")
             return
-        if (self.player_alive() and self.charge_cd_ms <= 0
+        if (self.player_alive() and self.can_attack() and self.charge_cd_ms <= 0
                 and cfg["charge_min_dist"] <= dist <= cfg["trigger_dist"]
                 and self.has_los(p)):
             self.fsm.set_state("windup")
@@ -345,7 +383,8 @@ class Thorgeirsboli(Enemy):
             self.steer_to(self.clamp_point(p.pos), dt)
 
     def state_wait(self, dt):
-        """Sunna utan herbergisins: stendur við brúnina næst henni og læknast hægt."""
+        """Sunna utan herbergisins: stendur við brúnina næst henni og læknast hægt
+        (P28: meðan hún er úti tekur hann ekkert damage, sjá `shielded`)."""
         if self.player_in_room():
             self.fsm.set_state("chase")
             return
@@ -599,7 +638,17 @@ class Thorgeirsboli(Enemy):
     # ── Uppfærsla ─────────────────────────────────
     def update(self, dt):
         ms = dt * 1000.0
+        if self.clang is not None:
+            self.clang[1] -= ms
+            if self.clang[1] <= 0:
+                self.clang = None
         if not self.dead:
+            inside = self.player_in_room()
+            if inside and self._was_in is False:
+                self.reenter_ms = float(self.cfg["reenter_ms"])
+            elif self.reenter_ms > 0:
+                self.reenter_ms = max(0.0, self.reenter_ms - ms)
+            self._was_in = inside
             if self.wall_stun_ms > 0:
                 self.wall_stun_ms -= ms
                 if self.wall_stun_ms <= _TIMER_EPS_MS:
@@ -657,6 +706,18 @@ class Thorgeirsboli(Enemy):
                          (ax, hy + 2), 1)
         self.blit_alpha(surf, img, (hx - w // 2, hy + round(self.radius) - h + 1 - 6), a)
 
+    def sprite_image(self):
+        img = super().sprite_image()
+        if not self.shielded:
+            return img
+        key = (self.sprite, self.facing == -1, self.elite)
+        shadow = _shadow_cache.get(key)
+        if shadow is None:
+            shadow = img.copy()
+            shadow.fill(SHADOW_MULT, special_flags=pygame.BLEND_RGBA_MULT)
+            _shadow_cache[key] = shadow
+        return shadow
+
     def draw(self, surf, cam, alpha):
         if (self.sprite and Entity.assets is not None and self.seen()
                 and self.show_sprite()):
@@ -669,6 +730,15 @@ class Thorgeirsboli(Enemy):
             return
         if self.warning is not None:
             self.warning.draw_emissive(surf, cam, alpha)
+        if self.clang is not None:
+            pos, ms = self.clang
+            f = max(0.0, min(1.0, ms / CLANG_MS))
+            c = tuple(int(v * f) for v in CLANG_COLOR)
+            x, y = round(pos.x - cam[0]), round(pos.y - cam[1])
+            r0 = 1 + round(2 * (1.0 - f))
+            for dx, dy in CLANG_RAYS:
+                pygame.draw.line(surf, c, (x + dx * r0, y + dy * r0),
+                                 (x + dx * (r0 + 2), y + dy * (r0 + 2)), 1)
         if self.burnt:
             for pos, ms in self.burnt:
                 f = max(0.0, min(1.0, ms / BURN_MS))

@@ -1199,4 +1199,8 @@ BOLI = {
 
 # ── Áfangi 2 · P28 ──
 
+# P28 · lagfæringar eftir mælingu P27 (PROGRESS.md, ákvörðun A13)
+EVENTS["krummi"]["feed"]["reward"] = (5, 9)               # var (20, 30): kostur sem kostar 10 silfur má ekki skila meiru; kortið er gjöfin
+ENEMIES["thorgeirsboli"]["reenter_ms"] = 400              # nýtt: bið eftir að Sunna stígur inn í herbergið hans
+
 # ── Áfangi 2 · lok bylgju 6 ──

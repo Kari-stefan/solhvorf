@@ -345,11 +345,46 @@ class Crater:
         self.seed = seed
 
 
-def crater_tiles(world, room, rng, spec=None):
-    """4–6 gígar á venjulegum gólf-tile-um herbergisins, ekki við dyr né eldstæði.
-    Fyrst er krafist að allir átta nágrannar séu opnir og spacing_tiles á milli; í
-    litlum herbergjum er slakað á (nágrannar, svo spacing_min_tiles) þar til lágmarkið
-    næst. Endurtakanlegt eftir rng."""
+_HALF = TILE / 2 - 1
+
+
+def footprint(floor, obj):
+    """P28 · tiles sem hlutur stendur á: `obj.tiles` ef til (hlið), annars tile miðjunnar
+    og tile-in hálfu tile til hliðar (hlutur á mörkum tveggja tiles, t.d. húð bola)."""
+    out = {tuple(t) for t in getattr(obj, "tiles", ()) or ()}
+    pos = getattr(obj, "pos", None)
+    if pos is not None:
+        x, y = pos[0], pos[1]
+        for dx, dy in ((0, 0), (-_HALF, 0), (_HALF, 0), (0, -_HALF), (0, _HALF)):
+            out.add(tuple(floor.tile_at((x + dx, y + dy))))
+    return out
+
+
+def occupied_tiles(world):
+    """P28 · tiles sem hlutir standa á þegar bardaginn hefst: allt lifandi í
+    world.props (tunnur, atburðir, fundir, húð bola, hlið ...) og verur utan bylgna
+    (í world.enemies og world.spawn_queue, ekki í world.director.enemies)."""
+    floor = world.floor
+    out = set()
+    for p in getattr(world, "props", ()) or ():
+        if getattr(p, "alive", True):
+            out |= footprint(floor, p)
+    director = getattr(world, "director", None)
+    wave = {id(e) for e in getattr(director, "enemies", ()) or ()}
+    for e in list(getattr(world, "enemies", ()) or ()) + list(getattr(world, "spawn_queue", ()) or ()):
+        if id(e) in wave or not getattr(e, "alive", True) or getattr(e, "dead", False):
+            continue
+        out.add(tuple(floor.tile_at(e.pos)))
+    return out
+
+
+def crater_tiles(world, room, rng, spec=None, avoid=None):
+    """4–6 gígar á venjulegum gólf-tile-um herbergisins, ekki við dyr né eldstæði, og
+    hvorki á né við (1 tile) hluti og verur utan bylgna (`avoid`; sjálfgefið
+    occupied_tiles(world)). Fyrst er krafist að allir átta nágrannar séu opnir og
+    spacing_tiles á milli; í litlum herbergjum er slakað á (nágrannar, svo
+    spacing_min_tiles) þar til lágmarkið næst, en aldrei á fjarlægð frá hlutum.
+    Endurtakanlegt eftir rng."""
     spec = MOODS["glodagos"] if spec is None else spec
     floor = world.floor
     lo, hi = (int(v) for v in spec["craters"])
@@ -357,6 +392,7 @@ def crater_tiles(world, room, rng, spec=None):
     door_tiles = [t for door in room.doors for t in door]
     dc = int(spec["door_clear_tiles"])
     bc = int(spec["brazier_clear_tiles"])
+    avoid = occupied_tiles(world) if avoid is None else {tuple(t) for t in avoid}
 
     def base_ok(tx, ty):
         if floor.tiles[ty][tx] != T_FLOOR or floor.is_wall(tx, ty):
@@ -367,11 +403,16 @@ def crater_tiles(world, room, rng, spec=None):
             return False
         return True
 
+    def free(tx, ty):
+        return not any((tx + dx, ty + dy) in avoid for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
     def open_around(tx, ty):
         return not any(floor.is_wall(tx + dx, ty + dy) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
 
     cands = [t for t in room.interior_tiles() if base_ok(*t)]
     rng.shuffle(cands)
+    # P28: síað EFTIR uppstokkun, svo herbergi án hluta fá sömu gíga og áður
+    cands = [t for t in cands if free(*t)]
     roomy = [t for t in cands if open_around(*t)]
     sp, sp_min = int(spec["spacing_tiles"]), int(spec["spacing_min_tiles"])
     best = []

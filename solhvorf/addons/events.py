@@ -248,7 +248,8 @@ class EventsAddon(Addon):
         self.rng = None                 # eigin slembiröð vals (event_rng, SALT_CHOICE)
         self.floor_bonus = {}           # "light"/"sharpen" -> damage_bonus út hæðina
         self.pending = []               # [enemy_id, elite, pos, ms eftir, heimili eða None]
-        self.crow_reward = 0            # silfur sem Krummi lætur detta (næsta hreinsun)
+        self.crow_reward = 0            # silfur sem Krummi lætur detta (P28: næsta hreinsun,
+                                        # Boss-bardagi eða ný hæð, það sem fyrst gerist)
         self.crow_fly = None            # [start Vector2, ms] Krummi flýgur burt
         self.follower = None            # Vector2: Krummi eltir í fjarska
         self.wisp = None                # [start, target, ms, outcome] Draugaljós svífur
@@ -266,6 +267,7 @@ class EventsAddon(Addon):
         bus = self.run.bus
         if bus is not None:
             bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
+            bus.subscribe("boss_started", self._on_boss_started, owner=self)
 
     def on_exit(self):
         bus = self.run.bus
@@ -287,6 +289,7 @@ class EventsAddon(Addon):
         self.wisp = None
         self.encounter = None
         self.enc_rng = None
+        self.pay_crow()                 # P28: Sunna fór niður stigann með ógreidd laun
         floor = run.floor
         if run.test_room or floor is None or not floor.rooms:
             return
@@ -593,14 +596,24 @@ class EventsAddon(Addon):
             run.particles.emit("death", target, color="#B8FFE0")
 
     def _on_room_cleared(self, **_):
+        self.pay_crow()
+
+    def _on_boss_started(self, **_):
+        self.pay_crow()
+
+    def pay_crow(self):
+        """Laun Krumma (silfur við fætur Sunnu), aðeins einu sinni: P28 greiðir þau við það
+        sem fyrst gerist af næsta hreinsaða herbergi, upphafi Boss-bardaga og upphafi
+        næstu hæðar. Skilar upphæðinni (0 ef ekkert var ógreitt)."""
         if self.crow_reward <= 0:
-            return
+            return 0
         run = self.run
         if run.player is None:
-            return
+            return 0
         amount, self.crow_reward = self.crow_reward, 0
         run.spawn_pickup("silver", Vector2(run.player.pos) + Vector2(0, 6), amount)
         self.banner("crow")
+        return amount
 
     def _has_wayfinder(self):
         mgr = getattr(self.run.ctx, "rune_manager", None)

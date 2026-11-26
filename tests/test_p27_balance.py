@@ -150,11 +150,7 @@ def _paid_silver_options():
     for eid, opt in _all_options():
         if ev.costs(eid, opt)[0] <= 0:
             continue
-        marks = []
-        if (eid, opt) == ("krummi", "feed"):
-            marks = [pytest.mark.xfail(reason="P27: Krummi tekur 10 silfur og skilar 20–30 "
-                                              "(skýrsla P27, aðallotan ákveður)", strict=False)]
-        out.append(pytest.param(eid, opt, marks=marks, id=f"{eid}-{opt}"))
+        out.append(pytest.param(eid, opt, id=f"{eid}-{opt}"))
     return out
 
 
@@ -391,24 +387,28 @@ def _base_prop_tiles(floor):
     return out
 
 
+def _object_tiles(floor, objs, keys):
+    """P28 · tiles sem hlutir standa á (eins og leikurinn sér þá í run.props og meðal
+    vera utan bylgna): hlið (dyra-tiles og miðja), eldstæði, tunnur, sértegundir og
+    hlutir nýja efnisins í `keys`."""
+    out = set(_base_prop_tiles(floor))
+    for room in floor.rooms:
+        if room.type in ("combat", "elite") or room is floor.boss_room:
+            for door in room.doors:
+                out.update(tuple(t) for t in door)
+    for k in keys:
+        out.update(tuple(t) for t in objs.get(k, ()))
+    return out
+
+
 def _plan(seed, n):
-    """Hlutir nýja efnisins á hæðinni: {nafn: [tiles]} (sama röð og on_floor)."""
+    """Hlutir nýja efnisins á hæðinni: {nafn: [tiles]} (sama röð og leikurinn: on_floor,
+    með Gluggagægi á eftir events og boli (P28) og gígum þegar bardaginn hefst)."""
     floor = FloorGenerator().generate(seed, n)
     objs = {}
     haug = haunts_mod.plan_haug(floor, seed, n)
     if haug is not None:
-        hw, hh = C.HAUNTS["haug_clear"]
-        home = haug["home"]
-        tx0, ty0 = floor.tile_at((home.x - hw, home.y - hh))
-        tx1, ty1 = floor.tile_at((home.x + hw - 1, home.y + hh - 1))
-        objs["haug"] = [(x, y) for y in range(ty0, ty1 + 1) for x in range(tx0, tx1 + 1)]
-    glugg = haunts_mod.plan_glugg(floor, seed, n)
-    if glugg is not None:
-        objs["gluggagaegir"] = [floor.tile_at(glugg)]
-    mroom, mood_id = wm.pick_mood(seed, n, floor)
-    if mood_id == "glodagos":
-        rng = random.Random(wm.mood_seed(seed, n) ^ FIGHT_SALT ^ (mroom.index * 7919))
-        objs["craters"] = list(wm.crater_tiles(_World(floor, mroom), mroom, rng))
+        objs["haug"] = haunts_mod.haug_tiles(floor, haug)
     spot = ev.find_spot(floor, seed, n)
     main_room = main_tile = None
     if spot is not None:
@@ -424,6 +424,15 @@ def _plan(seed, n):
     hide = boli_mod.plan_hide(floor, seed, n, extra=extra)
     if hide is not None:
         objs["boli_hide"] = [tuple(t) for t in hide["tiles"]]
+    glugg = haunts_mod.plan_glugg(floor, seed, n, avoid=_object_tiles(
+        floor, objs, ("haug", "event", "encounter", "boli_hide")))
+    if glugg is not None:
+        objs["gluggagaegir"] = [floor.tile_at(glugg)]
+    mroom, mood_id = wm.pick_mood(seed, n, floor)
+    if mood_id == "glodagos":
+        rng = random.Random(wm.mood_seed(seed, n) ^ FIGHT_SALT ^ (mroom.index * 7919))
+        avoid = _object_tiles(floor, objs, ("event", "encounter", "boli_hide", "gluggagaegir"))
+        objs["craters"] = list(wm.crater_tiles(_World(floor, mroom), mroom, rng, avoid=avoid))
     return floor, objs
 
 
@@ -489,8 +498,6 @@ def test_static_new_objects_not_on_props_or_each_other(sample):
     assert not bad, bad[:10]
 
 
-@pytest.mark.xfail(reason="P27: crater_tiles forðast aðeins dyr og eldstæði; gígur getur "
-                          "lent á tunnu, atburði eða húð bola (skýrsla P27)", strict=False)
 def test_glodagos_craters_not_on_props_or_new_objects(sample):
     bad = []
     for seed, n, floor, objs in sample:
