@@ -4,7 +4,7 @@
 
 Öll grafík og öll hljóð eru búin til í kóða; engar mynda- eða hljóðskrár fylgja. Einu söfnin eru pygame-ce (leikurinn) og pytest (prófin).
 
-`DESIGN.md` er hönnunarskjalið og sannleikurinn um leikinn. `PROGRESS.md` segir hvar smíðin stendur, hvaða ákvarðanir voru teknar og hvað þarf að prófa í höndunum.
+`DESIGN.md` er hönnunarskjalið og sannleikurinn um leikinn; „Viðauki: Áfangi 2“ aftast í því lýsir öllu sem bættist við eftir fyrstu útgáfu. `PROGRESS.md` segir hvar smíðin stendur, hvaða ákvarðanir voru teknar og hvað þarf að prófa í höndunum. `POLISH.md` er áætlun og úttekt áfanga 2.
 
 ## Uppsetning
 
@@ -32,11 +32,24 @@ Leikurinn opnar 1280 × 720 glugga: hleðsluskjá, svo aðalvalmynd. „Byrja“
 | `--screenshot PATH` | Vistar síðasta rammann (1280 × 720) |
 | `--benchmark` | Álagspróf: 150 óvinir, 100 skot og 1500 agnir í 10 s; skilar 1 ef meðalrammi fer yfir 16.6 ms |
 | `--headless` | Enginn gluggi og bíður ekki eftir klukkunni (með `--benchmark`) |
+| `--scenes DIR` | Teiknar nafngreindar senur með föstum seed (valmyndir, bardagar, Bossar, nýtt efni) í `DIR`, með yfirlitsblöðum og ræmum; `--scene NAFN` velur stakar senur |
+| `--scenes-compare A B UT` | Fyrir- og eftir-myndir af sömu senum hlið við hlið og listi yfir þær sem breyttust |
+| `--no-addons`, `--addons A,B` | Slekkur á viðbótum áfanga 2 (eða velur stakar), til samanburðar og bilanaleitar |
 
 ```
 .venv\Scripts\python main.py --smoke 1800 --screenshot build/screens/smoke.png
 .venv\Scripts\python main.py --benchmark --headless
+.venv\Scripts\python main.py --scenes build/screens/scenes/nu
 ```
+
+## Það sem bættist við í áfanga 2
+
+- **Útlit og hreyfing:** verur ganga, svífa, hnipra sig í aðdraganda og stökkva fram; hæðirnar hafa veggi með framhlið, hellugólf, skraut og sérkenni hvers herbergis; ljósið hefur bjarma, snjór fellur í Íshellum og glóð stígur úr hrauninu; aðalvalmyndin lifir og baðstofan er heimili með eldi, Ömmu sem prjónar og ketti.
+- **Tilfinning:** högg, dráp, Dash og Blossi sjást (neistar, ryk, höggbylgjur); herbergi muna bardaga (sviðablettir, bein, spor í snjó); myndavélin horfir fram í miðunarátt; HUD bregst við (hjarta brotnar, stikur sýna hvað tapaðist).
+- **Bossar sem atriði:** Nátttröllið dagar uppi í ljósgeisla og molnar; Jólakötturinn er augu og slóð í myrkrinu; Myrkur Grýlu skríður inn og sólin brýst út þegar hún fellur; sigurskjárinn er sólarupprás yfir bænum.
+- **Meira að uppgötva:** atburðir úr þjóðtrú með vali (Álfasteinn, Haugaeldur, Krummi, Dvergasteinn, Draugaljós), fundir (Fylgja sem bendir á það sem leynist í myrkrinu, Óskasteinn), nýjar verur (Útburður, Sending, Haugbúi, Gluggagægir, Þorgeirsboli), bragur bardagaherbergja (Hrunhætta, Skafrenningur, Glóðagos) og galdrastafir úr Rauðskinnu (sex stafir með eina reglu hver).
+
+Reglur hönnunarinnar haldast: ljósið er kjarninn, hver árás hefur viðvörun, rautt þýðir hætta og óvinir gera 1 eða 2 damage. Vopnin eru áfram fjögur og rúnirnar átján.
 
 ## Takkar
 
@@ -71,7 +84,7 @@ Leikurinn virkar án hljóðs: ef hljóðkortið svarar ekki heldur hann áfram 
 .venv\Scripts\python -m pytest -q
 ```
 
-Prófin (23 skrár í `tests/`, um tvær mínútur) nota engan glugga og ekkert hljóðkort og skrifa aldrei í `save/`. Hvert milestone í `DESIGN.md` (kafli 26) á sér „Done when“-viðmið; `PROGRESS.md` segir hvaða próf staðfestir hvert þeirra og hvað þarf að skoða í höndunum.
+Prófin (um 2000 í `tests/`, um átta mínútur) nota engan glugga og ekkert hljóðkort og skrifa aldrei í `save/`. Stakur hópur: `.venv\Scripts\python -m pytest -q tests/test_p16_events.py`. Hvert milestone í `DESIGN.md` (kafli 26) á sér „Done when“-viðmið; `PROGRESS.md` segir hvaða próf staðfestir hvert þeirra og hvað þarf að skoða í höndunum.
 
 ## Skipulag
 
@@ -91,4 +104,6 @@ Prófin (23 skrár í `tests/`, um tvær mínútur) nota engan glugga og ekkert 
 | `solhvorf/ui/` | HUD, kort, hnappar, sleðar, rammar |
 | `solhvorf/audio/` | Hljóðgervill, uppskriftir hljóða, hljóðstjórn |
 | `solhvorf/meta/` | Vistun, flíkur og vopn, achievements, tölfræði |
+| `solhvorf/addons/` | Viðbætur áfanga 2: sjálfstæðar einingar sem leikurinn finnur sjálfur (áhrif, bjarmi og loft, ummerki, skraut hæða, atriði Bossa, atburðir, fylgja, bragur herbergja, galdrastafir) |
+| `solhvorf/scenes/` | Nafngreindar senur fyrir `--scenes` |
 | `tests/` | pytest-prófin |

@@ -166,7 +166,7 @@ V (P16–P19): hver ný vera hefur eina reglu úr þjóðtrú, gerir 1 eða 2 da
 
 ### Bylgja 6 · Fínpússun og samræming
 
-**P25 · Samræming útlits**: yfirferð á öllum senum: litir, bil, læsileiki, hættur sjást alltaf gegnum áhrif (rautt er aldrei falið). **P26 · Afköst**: prófíll og fínstilling ef benchmark er yfir 10 ms. **P27 · Jafnvægi nýs efnis**: tíðni atburða, styrkur nýrra óvina, með bot-mælingu (`build/balance/probe.py`). **P28 · Það sem út af stendur** úr „Ekki gert“ ef tími vinnst til.
+*(Endurmetið fyrir bylgjuna, ákvörðun A12 í `PROGRESS.md`: P25 varð „skjáirnir sem eftir eru“, P26 mælir raunverulega spilun með öllum viðbótum óháð benchmark, og P28 varð lagfæringar eftir mælingu P27.)* **P25 · Samræming útlits**: yfirferð á öllum senum: litir, bil, læsileiki, hættur sjást alltaf gegnum áhrif (rautt er aldrei falið). **P26 · Afköst**: prófíll og fínstilling ef benchmark er yfir 10 ms. **P27 · Jafnvægi nýs efnis**: tíðni atburða, styrkur nýrra óvina, með bot-mælingu (`build/balance/probe.py`). **P28 · Það sem út af stendur** úr „Ekki gert“ ef tími vinnst til.
 
 ## 4. Bylgjur og staða
 
@@ -177,7 +177,7 @@ V (P16–P19): hver ný vera hefur eina reglu úr þjóðtrú, gerir 1 eða 2 da
 | 3 | P11, P12, P13, P14, P15 | `p3` | lokið: allir pakkar samþykktir; 1689 próf, benchmark 5.76 ms |
 | 4 | P16, P17, P18, P19, P24a (eftirfylgni við P03: gólf og veggir) | `p4` | lokið: allir pakkar samþykktir (P17 og P18 eftir eina leiðréttingu); 1870 próf, benchmark 5.79 ms |
 | 5 | P20, P21 (Fylgja og Óskasteinn), P22, P24b (eftirfylgni áhrifa og ljóss); P23 fellur niður | `p5` | lokið: allir pakkar samþykktir; 2019 próf, benchmark 5.88 ms |
-| 6 | P25 (skjáirnir sem eftir eru), P26 (afköst), P27 (jafnvægi nýs efnis); P28 fellur niður | `p6` | í vinnslu |
+| 6 | P25 (skjáirnir sem eftir eru), P26 (afköst), P27 (jafnvægi nýs efnis), P28 (lagfæringar eftir mælingu P27: fjórir gallar og laun Krumma) | `p6` | lokið: allir pakkar samþykktir (samsetning eftir eina leiðréttingu); 2183 próf, benchmark 5.71 ms |
 
 Pakkar í bylgjum 4–6 eru endurmetnir eftir hlið bylgju 3 (hvað er enn veikast á myndunum gengur fyrir nýju efni, því A og B eru ofar C); breytingar eru skráðar sem ákvarðanir í `PROGRESS.md`.
 
