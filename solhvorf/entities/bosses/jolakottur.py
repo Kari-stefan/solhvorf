@@ -14,7 +14,8 @@ import pygame
 from pygame.math import Vector2
 
 from ...combat.collision import Attack, circle_hits_wall, move_circle, raycast_wall
-from ...config import COLORS, FLARE, TILE
+from ...config import COLORS, FLARE, OUTLINE, PALETTE, TILE
+from ...render.lighting import LIT_KINDS
 from ..enemies.utilegumadur import AIM_DASH_PX, AIM_GAP_PX, AIM_LINE_WIDTH
 from ..entity import Entity
 from .base import Boss
@@ -28,6 +29,133 @@ _BLOCKED_FRACTION = 0.5         # hringgangan snýr við ef hann komst minna en 
 _EPS_MS = 1e-6
 
 _red_eyes_cache = {}
+
+# ── P12 · Teikning (aðeins útlit; engin áhrif á spilun) ──
+GLOSS_RIM = "#7C86AA"           # ljós brún feldsins þeim megin sem ljósið er
+GLOSS_MID = "#474E6C"           # annað þrep brúnarinnar
+GLOSS_SHEEN = "#363C55"         # glansrákir í feldinum (í átt að ljósinu)
+GLOSS_SHEEN_EVERY = 5           # glansrák á um það bil fimmta hverjum pixli
+GLOSS_SHEEN_DEPTH = (3, 7)      # fjarlægð glansráka frá brún (px)
+GLOSS_NEAR_PX = 4.0             # ljós nær en þetta: ljós ofan frá vinstri
+FUR_BODY_CHARS = ("K", "x")     # stafir gridsins sem eru feldur (ekki augu, trýni, klær)
+RUFFLE_FROM_PHASE = 2           # feldurinn ýfist (tennt útlína) frá 2. fasa
+RUFFLE_EVERY = 3                # tönn á þriðja hverjum brúnarpixli
+RUFFLE_MAX_ROW = 0.72           # aðeins efri hluti útlínunnar (hlutfall hæðar)
+FLARE_OUTLINE_MS = 520          # Blossi: hvítblá útlína fyrstu ms afhjúpunarinnar
+FLARE_OUTLINE_BLINK_MS = 80
+FLARE_OUTLINE_COLORS = ("#FFFFFF", "#7FD3E8")
+
+_fur_cache = {}
+_outline_cache = {}
+
+
+def _grid_inside(name):
+    """Mengi (x, y) í hnitum útlínumyndar (grid + 1) sem eru hluti verunnar."""
+    from ...render.assets import sprite_data
+    grid = sprite_data(name)["grid"]
+    inside = {}
+    for y, row in enumerate(grid):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                inside[(x + 1, y + 1)] = ch
+    return inside
+
+
+def _ruffle(img, inside):
+    """Tennt útlína: þriðji hver útlínupixill efri hlutans verður feldur og útlínan
+    færist út um 1 px (ýfður feldur). Breytir img og inside."""
+    w, h = img.get_size()
+    outline = pygame.Color(OUTLINE)
+    body = pygame.Color(PALETTE["K"])
+    max_y = int(h * RUFFLE_MAX_ROW)
+    edge = []
+    for y in range(1, max_y):
+        for x in range(1, w - 1):
+            if (x, y) in inside or img.get_at((x, y)).a == 0:
+                continue
+            out = [(x + dx, y + dy) for dx, dy in ((0, -1), (-1, 0), (1, 0))
+                   if img.get_at((x + dx, y + dy)).a == 0]
+            if out:
+                edge.append(((x, y), out))
+    for (x, y), out in edge:
+        if (x * 2 + y * 3) % RUFFLE_EVERY:
+            continue
+        img.set_at((x, y), body)
+        inside[(x, y)] = "K"
+        for o in out:
+            img.set_at(o, outline)
+
+
+def _gloss(img, inside, dx, dy):
+    """Ljós brún og glansrákir á feldinum í átt (dx, dy) (hvor um sig −1 eða 1)."""
+    rim, mid, sheen = (pygame.Color(c) for c in (GLOSS_RIM, GLOSS_MID, GLOSS_SHEEN))
+    d0, d1 = GLOSS_SHEEN_DEPTH
+    for (x, y), ch in list(inside.items()):
+        if ch not in FUR_BODY_CHARS:
+            continue
+        hx = (x + dx, y) not in inside
+        hy = (x, y + dy) not in inside
+        if hx or hy:
+            img.set_at((x, y), rim)
+            continue
+        if (x + 2 * dx, y) not in inside or (x, y + 2 * dy) not in inside:
+            img.set_at((x, y), mid)
+            continue
+        if (x + y) % GLOSS_SHEEN_EVERY:
+            continue
+        for k in range(d0, d1 + 1):
+            if (x + k * dx, y) not in inside or (x, y + k * dy) not in inside:
+                img.set_at((x, y), sheen)
+                break
+
+
+def fur_image(assets, name, flip, light, ruffled):
+    """Sprite kattarins með glans (light = (dx, dy) eða None) og/eða ýfðum feldi;
+    búið til einu sinni per samsetningu (cache). Augnapixlar eru óbreyttir."""
+    key = (name, bool(flip), light, bool(ruffled))
+    out = _fur_cache.get(key)
+    if out is not None:
+        return out
+    base = assets.sprite(name, flip=False)
+    img = base.copy()
+    inside = _grid_inside(name)
+    if ruffled:
+        _ruffle(img, inside)
+    if light is not None:
+        lx, ly = light
+        _gloss(img, inside, -lx if flip else lx, ly)
+    if flip:
+        img = pygame.transform.flip(img, True, False)
+    _fur_cache[key] = out = img
+    return out
+
+
+def outline_image(assets, name, flip, ruffled, color):
+    """Útlína kattarins í lit (Blossi): aðeins ystu pixlarnir (cache)."""
+    key = (name, bool(flip), bool(ruffled), color)
+    out = _outline_cache.get(key)
+    if out is not None:
+        return out
+    src = fur_image(assets, name, flip, None, ruffled) if ruffled \
+        else assets.sprite(name, flip=flip)
+    w, h = src.get_size()
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    out.fill((0, 0, 0, 0))
+    c = pygame.Color(color)
+    for y in range(h):
+        for x in range(w):
+            if src.get_at((x, y)).a == 0:
+                continue
+            if any(not (0 <= x + ox < w and 0 <= y + oy < h)
+                   or src.get_at((x + ox, y + oy)).a == 0
+                   for ox, oy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out.set_at((x, y), c)
+    _outline_cache[key] = out
+    return out
+
+
+def fur_cache_size():
+    return len(_fur_cache) + len(_outline_cache)
 
 
 def red_eyes(img, key):
@@ -390,6 +518,56 @@ class Jolakottur(Boss):
             return
         super().draw(surf, cam, alpha)
 
+    def ruffled(self):
+        """Feldurinn ýfður (tennt útlína) frá RUFFLE_FROM_PHASE."""
+        return self.phase >= RUFFLE_FROM_PHASE
+
+    def gloss_dir(self):
+        """(dx, dy) í átt að ljósinu sem lýsir hann (næsta ljós í LIT_KINDS sem nær
+        til hans), hvor um sig −1 eða 1; None ef hann er ekki upplýstur."""
+        if not self.lit:
+            return None
+        best, best_d2 = None, None
+        lights = getattr(getattr(self.world, "lightmap", None), "lights", None) or ()
+        px, py = self.pos.x, self.pos.y
+        for light in lights:
+            if getattr(light, "kind", None) not in LIT_KINDS:
+                continue
+            dx, dy = light.x - px, light.y - py
+            d2 = dx * dx + dy * dy
+            if d2 > light.radius * light.radius:
+                continue
+            if best_d2 is None or d2 < best_d2:
+                best, best_d2 = (dx, dy), d2
+        if best is None:
+            p = self.player
+            best = (p.pos.x - px, p.pos.y - py) if p is not None else (-1.0, -1.0)
+        dx, dy = best
+        if dx * dx + dy * dy < GLOSS_NEAR_PX * GLOSS_NEAR_PX:
+            return (-1, -1)
+        return (1 if dx > 0 else -1, 1 if dy > 0 else -1)
+
+    def sprite_image(self):
+        """Upplýstur: glansandi feldur (ljós brún í átt að ljósinu); ýfður frá 2. fasa.
+        Hvíta útgáfan (högg, fasaskipti) og augun eru óbreytt."""
+        white = self.hit_flash_ms > 0 or self.transition_white()
+        if white or Entity.assets is None:
+            return super().sprite_image()
+        light = self.gloss_dir()
+        ruffled = self.ruffled()
+        if light is None and not ruffled:
+            return super().sprite_image()
+        return fur_image(Entity.assets, self.sprite, self.facing == -1, light, ruffled)
+
+    def flare_outline_color(self):
+        """Litur útlínunnar sem Blossi kveikir (fyrstu FLARE_OUTLINE_MS), annars None."""
+        if not self.revealed or self.dead:
+            return None
+        t = float(FLARE["reveal_ms"]) - self.reveal_ms
+        if t < 0 or t >= FLARE_OUTLINE_MS:
+            return None
+        return FLARE_OUTLINE_COLORS[int(t // FLARE_OUTLINE_BLINK_MS) % 2]
+
     def draw_emissive(self, surf, cam, alpha):
         if self.hidden or not self.sprite or Entity.assets is None or not self.seen():
             return
@@ -398,12 +576,19 @@ class Jolakottur(Boss):
             return
         sx, sy = self.screen_pos(cam, alpha)
         flip = self.facing == -1
+        pose = self.anim_pose()
+        geom = self.anim_geometry()
+        color = self.flare_outline_color()
+        if color is not None:
+            ring = outline_image(Entity.assets, self.sprite, flip, self.ruffled(), color)
+            left, top = self.sprite_topleft(ring, sx, sy)
+            self.blit_posed(surf, ring, pose, geom, left, top, a)
         eyes = Entity.assets.sprite(self.sprite, flip=flip, eyes=True)
         if self.eyes_red:
             eyes = red_eyes(eyes, (self.sprite, flip))
         left, top = self.sprite_topleft(eyes, sx, sy)
         # Augun fá sömu umbreytingu og líkaminn (sama pose og rúmfræði).
-        self.blit_posed(surf, eyes, self.anim_pose(), self.anim_geometry(), left, top, a)
+        self.blit_posed(surf, eyes, pose, geom, left, top, a)
         if self.dead:
             return
         if self.pounce_aiming():

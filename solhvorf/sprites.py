@@ -1503,6 +1503,55 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P12 ──
 
+EXTRA_SPRITES.update({
+    # P12 · Jólakötturinn (addons/show_jolakottur.py les gridin; litir þar)
+    "j_vettlingur": dict(eye="#FFFFFF", grid=[
+        "..rrr...",
+        ".rrrrr..",
+        ".rrRrr.r",
+        ".rrrrrrr",
+        ".rRrrrr.",
+        ".rrrrr..",
+        ".wwwww..",
+        ".wRwRw..",
+    ]),
+    "j_skor": dict(eye="#FFFFFF", grid=[
+        "......NN..",
+        ".....NnnN.",
+        "NNNNNnnTnN",
+        "NnnnnnnnnN",
+        ".NNNNNNNN.",
+    ]),
+    "j_tuska": dict(eye="#FFFFFF", grid=[
+        "..bbbb.b..",
+        ".bbBbbbbb.",
+        "bbbbbbBbbb",
+        ".bBbbbbbb.",
+        "bbbbbbBbb.",
+        ".b.bbbb.b.",
+        "...b..b...",
+    ]),
+    "j_hnykill": dict(eye="#FFFFFF", grid=[
+        "..rrr..",
+        ".rRrrr.",
+        "rrrRrrr",
+        "rRrrRrr",
+        "rrRrrRr",
+        ".rrrRr.",
+        "..rrr..",
+    ]),
+    "j_flik": dict(eye="#FFFFFF", grid=[
+        "..gg....gg..",
+        ".gggggggggg.",
+        "gggrrrrrrggg",
+        "gg.gggggg.gg",
+        "g..gggggg..g",
+        "...gGgggg...",
+        "...gggg.g...",
+        "....g.g.....",
+    ]),
+})
+
 # ── Áfangi 2 · P13 ──
 
 # ── Áfangi 2 · P14 ──
