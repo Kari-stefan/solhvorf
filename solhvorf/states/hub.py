@@ -36,8 +36,10 @@ from ..sprites import EXTRA_SPRITES
 from ..ui import layout
 from ..ui.layout import HUD as HUD_L, HUD_SPRITE_SCALE, HUD_TEXT_GAP
 from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, draw_panel, draw_text, draw_text_spec,
-                          play_ui)
+                          mix, play_ui)
 from ..world.floor import T_DOOR, T_FLOOR, Floor
+from .achievements import (Chrome, hash01, notched, notched_ring, scaled, silhouette, soft_glow,
+                           trimmed)
 from .base import GameState
 
 LA = layout.AMMA
@@ -158,6 +160,115 @@ YARN_FRAMES = ("hub_hnykill_0", "hub_hnykill_1")
 LINE_ITEMS = (("sokkar", "hub_sokkur"), ("vettlingar", "hub_vettlingur"))
 PEG_ITEMS = (("hufa", "hub_hufa"), ("trefill", "hub_trefill"))
 PEYSA_SPRITES = ("hub_peysa", "hub_peysa_b")
+
+# ── P25: spjöldin tvö (aðeins útlit) ──────────────
+PX = 2
+P25_FRESH_MS = 60                        # spjald ekki teiknað í svona langan tíma: nýopnað
+P25_TITLE_GLOW = PALETTE["o"]            # hlýr bjarmi titils (eldurinn)
+P25_COIN_SCALE = 2
+P25_COIN_GAP = 6
+P25_DIM_TINT = (150, 150, 160)
+P25_SHADOW_SIZE = (150, 22)
+# Amma stór vinstra megin við listann (x < 240), í stólnum, í bjarma eldsins.
+AMMA_ART_SCALE = 7
+AMMA_ART_X = 118
+AMMA_ART_BOTTOM = 548
+AMMA_IN_CHAIR = (2, 2)                   # Amma (með útlínu) í stólnum, eins og í herberginu
+AMMA_HANDS = (12, 14)                    # hendurnar í samsettu myndinni (reitir)
+AMMA_FIRE_POS = (60, 520)
+AMMA_FIRE_COLOR = PALETTE["o"]
+AMMA_FIRE_RADIUS = 190
+AMMA_FIRE_ALPHA = 120
+AMMA_YARN_X = 212
+AMMA_YARN_ROLL = 6
+AMMA_YARN_SCALE = 5
+AMMA_YARN_FRAME_MS = 420
+AMMA_THREAD = PALETTE["r"]
+AMMA_THREAD_SAG = 18
+GARMENT_SPRITES = {"vettlingar": "hub_vettlingur", "hufa": "hub_hufa", "skor": "hub_skor",
+                   "sokkar": "hub_sokkur", "trefill": "hub_trefill", "peysa": "hub_peysa"}
+GARMENT_BOX_DX = 12                      # mynd flíkurinnar: dx 12..56 í línunni
+GARMENT_ICON_BOX = 44
+GARMENT_NAME_DX = 68                     # heitið færist úr dx 20 (myndin vinstra megin)
+GARMENT_EFFECT_DX = 236                  # og áhrifin úr dx 200
+GARMENT_GLOW_COLOR = PALETTE["o"]
+GARMENT_GLOW_RADIUS = 30
+GARMENT_GLOW_ALPHA = 150
+GARMENT_PULSE_MS = 1800
+GARMENT_BOB = 3
+STITCH_CELLS = ("X.....X", "XX...XX", ".XX.XX.", "..XXX..", "...X...")
+STITCH_FILL = COLORS["focus"]
+STITCH_HI = PALETTE["Y"]
+STITCH_EDGE = PALETTE["o"]
+STITCH_EMPTY = mix(UI["text_dim"], UI["panel"], 0.5)
+CHECK_DY = (0, 1, 2, 1, 0, -1, -2)       # hak (✓) í 2 px pixlum
+CHECK_W = len(CHECK_DY) * PX
+KNIT_YARN_MS = 420                       # garnið rennur að nýju lykkjunni …
+KNIT_ANIM_MS = 720                       # … og hún sprettur inn; svo ekkert eftir
+KNIT_FLASH_MS = 320
+KNIT_FLASH_ALPHA = 70
+KNIT_FLASH_COLOR = PALETTE["Y"]
+KNIT_WAVE = 3
+KNIT_LOW_DY = 9                          # þráðurinn: 9 px fyrir ofan neðri brún línunnar
+KNIT_RISE_POW = 6
+KNIT_POP = 0.6
+KNIT_BALL_MS = 60
+KNIT_BALL_SCALE = 3
+# Vopnakistan: opin kista vinstra megin; vopnin á dökkum skálum með ljóma.
+CHEST_ART_SCALE = 7
+CHEST_ART_X = 120
+CHEST_ART_BOTTOM = 520
+CHEST_GLOW_COLOR = PALETTE["y"]
+CHEST_GLOW_RADIUS = 120
+CHEST_GLOW_ALPHA = 120
+CHEST_GLOW_DY = 34                       # bjarminn kemur upp úr kistunni (frá efri brún myndar)
+CHEST_PULSE_MS = 2600
+CHEST_SPARKS = 9
+CHEST_SPARK_MS = 2300
+CHEST_SPARK_RISE = 150
+SOCKET_SIZE = 76
+SOCKET_CUT = 3 * PX
+SOCKET_FILL = mix(UI["panel"], COLORS["bg"], 0.6)
+WEAPON_COLORS = {"atgeir": PALETTE["s"], "sax": PALETTE["Y"], "slongva": PALETTE["o"],
+                 "stafur": PALETTE["c"]}
+WEAPON_GLOW_RADIUS = 40
+WEAPON_GLOW_ALPHA = 170
+WEAPON_PULSE_MS = 2600
+LOCKED_WEAPON = mix(UI["line"], UI["text_dim"], 0.2)
+LOCK_SCALE = 3
+LOCK_INSET = 4
+LOCK_GOLD_TINT = (255, 214, 120)
+LOCK_BREAK_MS = 650
+LOCK_FLY_PX = 22
+LOCK_FALL_PX = 26
+LOCK_HOP_PX = 10
+LOCK_RING_PX = 18
+BOSS_MINI_BOX = 56
+BOSS_MINI_PAD = 4
+BOSS_MINI_GAP = 10
+BOSS_MINI_DY = 14                        # myndin aðeins neðar en textinn (miðja línunnar)
+
+
+def _tinted(img, rgb):
+    out = img.copy()
+    out.fill(rgb, special_flags=pygame.BLEND_RGB_MULT)
+    return out
+
+
+def _solid(size, color):
+    img = pygame.Surface(size)
+    img.fill(pygame.Color(color))
+    return img
+
+
+def _fit(img, box):
+    """Heiltöluskölun ef myndin er minni en box, annars helmingun (nearest) þar til
+    hún rúmast."""
+    while max(img.get_size()) > box:
+        img = pygame.transform.scale(img, (max(1, img.get_width() // 2),
+                                           max(1, img.get_height() // 2)))
+    k = max(1, box // max(img.get_size()))
+    return scaled(img, k)
 
 
 def _rgb(ch):
@@ -857,8 +968,14 @@ class HubState(GameState):
         self.panel = NO_PANEL            # None, "amma" eða "weapons"
         self.focus = 0
         self._mouse = None
-        self._dim = None
         self._sprites = {}
+        # P25: myndir spjaldanna (cache) og hreyfingar kaupa (aðeins útlit).
+        self._p25 = {}
+        self._p25_drawn = {}
+        self._p25_levels = None
+        self._p25_unlocked = None
+        self._p25_knit = {}
+        self._p25_breaks = {}
 
     # ── Líftími ───────────────────────────────────
     def enter(self, **kwargs):
@@ -1154,78 +1271,344 @@ class HubState(GameState):
                   (rect.right + HUD_TEXT_GAP, rect.centery), spec["text_size"], UI["text"],
                   "left")
 
-    def _draw_dim(self, surf):
-        if self._dim is None:
-            self._dim = pygame.Surface(WINDOW, pygame.SRCALPHA)
-            self._dim.fill((0, 0, 0, layout.DIM_ALPHA))
-        surf.blit(self._dim, (0, 0))
+    # ══ P25: spjöldin tvö („Amma prjónar“ og „Vopnakistan“) ══════════════
+    @property
+    def _t(self):
+        return self.room.t_ms if self.room is not None else 0.0
+
+    def _p25_img(self, key, build):
+        img = self._p25.get(key)
+        if img is None:
+            img = build()
+            self._p25[key] = img
+        return img
+
+    def _p25_sprite(self, name, scale, outline=True, white=False):
+        def build():
+            assets = self.game.assets
+            return scaled(trimmed(assets.sprite(name, outline=outline, white=white)), scale)
+        return self._p25_img(("spr", name, scale, outline, white), build)
+
+    def _p25_fresh(self, panel):
+        """True ef spjaldið var ekki teiknað í síðasta ramma (nýopnað): hreyfingar
+        kaupa byrja þá ekki á því sem þegar var keypt."""
+        t = self._t
+        last = self._p25_drawn.get(panel)
+        self._p25_drawn[panel] = t
+        return last is None or t - last > P25_FRESH_MS or t < last
 
     def _draw_frame(self, surf, L, S):
+        """Dimma, titill með bjarma og skrautlínu, ábending (eitt lag í cache), silfrið
+        með pening og listaramminn."""
         assets = self.game.assets
-        self._draw_dim(surf)
-        draw_text_spec(surf, assets, S["title"], L["title"], UI["text"])
-        draw_text_spec(surf, assets, S["silver"].format(n=self.meta.silver), L["silver"],
-                       UI["text"])
+        chrome = self._p25_img(("chrome", S["title"]), lambda: Chrome(
+            assets, S["title"], L["title"], S["hint"], L["hint"], layout.DIM_ALPHA,
+            glow_color=P25_TITLE_GLOW))
+        chrome.draw(surf, self._t)
+        r = draw_text_spec(surf, assets, S["silver"].format(n=self.meta.silver), L["silver"],
+                           UI["text"])
+        coin = self._p25_sprite("silfur", P25_COIN_SCALE)
+        surf.blit(coin, coin.get_rect(midright=(r.left - P25_COIN_GAP, r.centery)))
         draw_panel(surf, L["list"]["rect"])
-        draw_text_spec(surf, assets, S["hint"], L["hint"], UI["text_dim"])
+
+    def _floor_shadow(self):
+        return self._p25_img("floor_shadow", lambda: pygame.transform.smoothscale(
+            soft_glow((0, 0, 0), 64, 200, falloff=1.0), P25_SHADOW_SIZE))
 
     # Amma prjónar
     def _draw_amma(self, surf):
+        fresh = self._p25_fresh("amma")
         self._draw_frame(surf, LA, strings.AMMA)
-        box = pygame.Rect(LA["amma"]["rect"])
-        img = self._sprite("amma", LA["amma"]["sprite_scale"])
-        surf.blit(img, img.get_rect(center=box.center))
+        self._draw_amma_art(surf)
+        meta = self.meta
+        levels = {gid: meta.garment_level(gid) for gid in GARMENT_ORDER}
+        prev = None if fresh else self._p25_levels
+        t = self._t
+        if prev is not None:
+            for gid, lv in levels.items():
+                if lv > prev.get(gid, lv):
+                    self._p25_knit[gid] = (t, lv - 1)
+        self._p25_levels = levels
+        for gid in list(self._p25_knit):
+            if fresh or t - self._p25_knit[gid][0] >= KNIT_ANIM_MS:
+                del self._p25_knit[gid]
         for i, gid in enumerate(GARMENT_ORDER):
             self._draw_garment_row(surf, i, gid)
+
+    def _amma_frames(self):
+        """Amma í stólnum sínum (fjórir prjónarammar), stækkuð ×AMMA_ART_SCALE."""
+        def build():
+            assets = self.game.assets
+            chair = assets.sprite("hub_stoll")
+            out = []
+            for name in AMMA_KNIT_FRAMES:
+                canvas = pygame.Surface(chair.get_size(), pygame.SRCALPHA)
+                canvas.fill((0, 0, 0, 0))
+                canvas.blit(chair, (0, 0))
+                canvas.blit(assets.sprite(name), AMMA_IN_CHAIR)
+                out.append(scaled(canvas, AMMA_ART_SCALE))
+            return out
+        return self._p25_img("amma_frames", build)
+
+    def _draw_amma_art(self, surf):
+        t = self._t
+        fa, fb = hearth_flicker(t)
+        glow = self._p25_img("fire_glow", lambda: soft_glow(AMMA_FIRE_COLOR, AMMA_FIRE_RADIUS,
+                                                            AMMA_FIRE_ALPHA))
+        glow.set_alpha(max(0, min(255, int(255 * (0.82 + 0.03 * (fa + fb))))))
+        surf.blit(glow, glow.get_rect(center=AMMA_FIRE_POS))
+        shadow = self._floor_shadow()
+        surf.blit(shadow, shadow.get_rect(center=(AMMA_ART_X, AMMA_ART_BOTTOM - 4)))
+        k = AMMA_KNIT_SEQ[int(t // AMMA_KNIT_MS) % len(AMMA_KNIT_SEQ)]
+        img = self._amma_frames()[k]
+        r = img.get_rect(midbottom=(AMMA_ART_X, AMMA_ART_BOTTOM))
+        surf.blit(img, r)
+        # Hnykillinn rúllar á gólfinu og þráðurinn liggur upp í hendur Ömmu.
+        u = math.sin(2 * math.pi * t / YARN_ROLL_MS)
+        ball_x = AMMA_YARN_X + int(round(AMMA_YARN_ROLL * u))
+        frame = YARN_FRAMES[int(t // AMMA_YARN_FRAME_MS) % len(YARN_FRAMES)]
+        ball = self._p25_sprite(frame, AMMA_YARN_SCALE)
+        br = ball.get_rect(midbottom=(ball_x, AMMA_ART_BOTTOM))
+        hx = r.x + AMMA_HANDS[0] * AMMA_ART_SCALE
+        hy = r.y + AMMA_HANDS[1] * AMMA_ART_SCALE
+        x0, y0 = br.centerx, br.top + PX
+        col = pygame.Color(AMMA_THREAD)
+        steps = 16
+        for s in range(steps + 1):
+            q = s / steps
+            x = x0 + (hx - x0) * q
+            y = y0 + (hy - y0) * q + AMMA_THREAD_SAG * math.sin(math.pi * q)
+            surf.fill(col, (int(x), int(y), PX, PX))
+        surf.blit(ball, br)
+
+    def _garment_icon(self, gid):
+        def build():
+            base = trimmed(self.game.assets.sprite(GARMENT_SPRITES[gid]))
+            k = max(2, min(6, GARMENT_ICON_BOX // max(base.get_size())))
+            return scaled(base, k)
+        return self._p25_img(("garment", gid), build)
+
+    def _stitch(self, surf, center, filled, scale=1.0):
+        """Prjónuð lykkja (V) úr 2 px pixlum: fyllt (gyllt) eða tóm (daufir punktar)."""
+        cx, cy = center
+        cell = max(1, int(round(PX * scale)))
+        w, h = len(STITCH_CELLS[0]) * cell, len(STITCH_CELLS) * cell
+        x0, y0 = cx - w // 2, cy - h // 2
+        cells = [(rx, ry) for ry, row in enumerate(STITCH_CELLS)
+                 for rx, ch in enumerate(row) if ch == "X"]
+        if filled:
+            edge = pygame.Color(STITCH_EDGE)
+            for rx, ry in cells:
+                surf.fill(edge, (x0 + rx * cell, y0 + ry * cell + cell, cell, cell))
+            body, hi = pygame.Color(STITCH_FILL), pygame.Color(STITCH_HI)
+            for rx, ry in cells:
+                surf.fill(hi if ry == 0 else body, (x0 + rx * cell, y0 + ry * cell, cell, cell))
+        else:
+            dim = pygame.Color(STITCH_EMPTY)
+            for rx, ry in cells:
+                surf.fill(dim, (x0 + rx * cell, y0 + ry * cell, cell, cell))
 
     def _draw_garment_row(self, surf, i, gid):
         assets = self.game.assets
         meta = self.meta
         rect = amma_row_rect(i)
         focused = i == self.focus
+        t = self._t
         draw_panel(surf, rect, focused=focused)
+        # Mynd flíkurinnar með hlýjum bjarma (lyftist í fókus).
+        box = pygame.Rect(rect.x + GARMENT_BOX_DX, rect.y, GARMENT_ICON_BOX, rect.h)
+        glow = self._p25_img("garment_glow", lambda: soft_glow(
+            GARMENT_GLOW_COLOR, GARMENT_GLOW_RADIUS, GARMENT_GLOW_ALPHA))
+        pulse = 0.5 + 0.5 * math.sin(2 * math.pi * (t / GARMENT_PULSE_MS + i * 0.17))
+        glow.set_alpha(int(255 * ((0.6 + 0.4 * pulse) if focused else 0.3)))
+        surf.blit(glow, glow.get_rect(center=box.center))
+        icon = self._garment_icon(gid)
+        bob = -int(round(GARMENT_BOB * pulse)) if focused else 0
+        surf.blit(icon, icon.get_rect(center=(box.centerx, box.centery + bob)))
         n, e = LA["name"], LA["effect"]
-        draw_text(surf, assets, strings.GARMENT_NAMES[gid], (rect.x + n["dx"], rect.centery),
-                  n["size"], UI["text"], "left")
-        draw_text(surf, assets, strings.GARMENT_EFFECTS[gid], (rect.x + e["dx"], rect.centery),
-                  e["size"], UI["text_dim"], "left")
+        draw_text(surf, assets, strings.GARMENT_NAMES[gid],
+                  (rect.x + GARMENT_NAME_DX, rect.centery), n["size"], UI["text"], "left")
+        draw_text(surf, assets, strings.GARMENT_EFFECTS[gid],
+                  (rect.x + GARMENT_EFFECT_DX, rect.centery), e["size"], UI["text_dim"], "left")
 
+        # Level sem prjónaðar lykkjur (V) á sömu stöðum og punktarnir áður.
         d = LA["dots"]
         level, top = meta.garment_level(gid), meta.garment_max(gid)
         r = d["radius"]
-        for k in range(top):
-            cx = d["right"] - r - (top - 1 - k) * d["gap"]
-            if k < level:
-                pygame.draw.circle(surf, pygame.Color(COLORS["focus"]), (cx, rect.centery), r)
-            else:
-                pygame.draw.circle(surf, pygame.Color(UI["text_dim"]), (cx, rect.centery), r,
-                                   d["width"])
+        knit = self._p25_knit.get(gid)
+        centers = [(d["right"] - r - (top - 1 - k) * d["gap"], rect.centery) for k in range(top)]
+        for k, c in enumerate(centers):
+            filled = k < level
+            if knit is not None and k == knit[1] and t - knit[0] < KNIT_YARN_MS:
+                filled = False
+            self._stitch(surf, c, filled)
+        if knit is not None and knit[1] < len(centers):
+            self._draw_knitting(surf, rect, box, centers[knit[1]], t - knit[0])
 
         btn = amma_buy_rect(i)
         draw_panel(surf, btn)
         cost = meta.garment_cost(gid)
+        font = assets.font(LA["btn_size"])
         if cost is None:
             label, color = strings.AMMA["full"], UI["text_dim"]
-        else:
-            label = str(cost)
-            color = UI["text"] if meta.can_buy_garment(gid) else UI["text_dim"]
-        draw_text(surf, assets, label, btn.center, LA["btn_size"], color)
+            tx = btn.centerx + (CHECK_W + P25_COIN_GAP) // 2
+            draw_text(surf, assets, label, (tx, btn.centery), LA["btn_size"], color)
+            self._check(surf, (tx - font.size(label)[0] // 2 - P25_COIN_GAP - CHECK_W,
+                               btn.centery))
+            return
+        label = str(cost)
+        ok = meta.can_buy_garment(gid)
+        color = COLORS["focus"] if ok else UI["text_dim"]
+        coin = self._coin(ok)
+        shift = (coin.get_width() + P25_COIN_GAP) // 2
+        tr = draw_text(surf, assets, label, (btn.centerx + shift, btn.centery), LA["btn_size"],
+                       color)
+        surf.blit(coin, coin.get_rect(midright=(tr.left - P25_COIN_GAP, btn.centery)))
+
+    def _coin(self, ok=True):
+        coin = self._p25_sprite("silfur", P25_COIN_SCALE)
+        if ok:
+            return coin
+        return self._p25_img("coin_dim", lambda: _tinted(coin, P25_DIM_TINT))
+
+    def _check(self, surf, midleft):
+        x, y = midleft
+        col = pygame.Color(UI["ok"])
+        for k, dy in enumerate(CHECK_DY):
+            surf.fill(col, (x + k * PX, y + dy * PX - PX, PX, 2 * PX))
+
+    def _draw_knitting(self, surf, rect, box, target, e):
+        """Kaup: garnþráður rennur frá flíkinni að nýju lykkjunni, svo sprettur hún inn."""
+        flash = self._p25_img(("flash", rect.size), lambda: _solid(rect.size, KNIT_FLASH_COLOR))
+        if e < KNIT_FLASH_MS:
+            flash.set_alpha(int(KNIT_FLASH_ALPHA * (1.0 - e / KNIT_FLASH_MS)))
+            surf.blit(flash, rect)
+        # Þráðurinn liggur neðst í línunni (undir textanum) og stígur upp í lykkjuna í lokin.
+        x0, y0 = box.right, rect.bottom - KNIT_LOW_DY
+        x1, y1 = target
+        col = pygame.Color(AMMA_THREAD)
+
+        def path_y(q):
+            return y0 + (y1 - y0) * q ** KNIT_RISE_POW + KNIT_WAVE * math.sin(q * math.pi * 5) * (1 - q)
+
+        if e < KNIT_YARN_MS:
+            p = e / KNIT_YARN_MS
+            p = 1.0 - (1.0 - p) ** 2
+            span = max(1, x1 - x0)
+            n = max(1, int(span * p / PX))
+            for s in range(n + 1):
+                q = s * PX / span
+                surf.fill(col, (int(x0 + s * PX), int(path_y(q)), PX, PX))
+            ball = self._p25_sprite(YARN_FRAMES[int(e // KNIT_BALL_MS) % 2], KNIT_BALL_SCALE)
+            q = n * PX / span
+            surf.blit(ball, ball.get_rect(center=(int(x0 + n * PX), int(path_y(q)))))
+            return
+        q = (e - KNIT_YARN_MS) / max(1, KNIT_ANIM_MS - KNIT_YARN_MS)
+        self._stitch(surf, target, True, 1.0 + KNIT_POP * math.sin(math.pi * q))
+        pygame.draw.circle(surf, mix(COLORS["focus"], UI["panel"], q), target,
+                           int(8 + 14 * q), PX)
 
     # Vopnakistan
     def _draw_weapons(self, surf):
+        fresh = self._p25_fresh("weapons")
         self._draw_frame(surf, LW, strings.WEAPON_CHEST)
+        self._draw_chest_art(surf)
+        meta = self.meta
+        unlocked = {wid for wid in WEAPON_ORDER if meta.weapon_unlocked(wid)}
+        prev = None if fresh else self._p25_unlocked
+        t = self._t
+        if prev is not None:
+            for wid in unlocked - prev:
+                self._p25_breaks[wid] = t
+        self._p25_unlocked = unlocked
+        for wid in list(self._p25_breaks):
+            if fresh or t - self._p25_breaks[wid] >= LOCK_BREAK_MS:
+                del self._p25_breaks[wid]
         for i, wid in enumerate(WEAPON_ORDER):
             self._draw_weapon_row(surf, i, wid)
 
-    def _draw_weapon_row(self, surf, i, wid):
-        assets = self.game.assets
+    def _draw_chest_art(self, surf):
+        t = self._t
+        pulse = 0.5 + 0.5 * math.sin(2 * math.pi * t / CHEST_PULSE_MS)
+        glow = self._p25_img("chest_glow", lambda: soft_glow(CHEST_GLOW_COLOR, CHEST_GLOW_RADIUS,
+                                                             CHEST_GLOW_ALPHA))
+        glow.set_alpha(int(255 * (0.6 + 0.4 * pulse)))
+        chest = self._p25_sprite("u_kista_opin", CHEST_ART_SCALE)
+        r = chest.get_rect(midbottom=(CHEST_ART_X, CHEST_ART_BOTTOM))
+        shadow = self._floor_shadow()
+        surf.blit(shadow, shadow.get_rect(center=(CHEST_ART_X, CHEST_ART_BOTTOM - 4)))
+        surf.blit(glow, glow.get_rect(center=(r.centerx, r.y + CHEST_GLOW_DY)))
+        surf.blit(chest, r)
+        # Glitrandi neistar stíga upp úr kistunni.
+        spark = self._p25_img("chest_spark", lambda: soft_glow(PALETTE["Y"], 6, 220, steps=6,
+                                                               falloff=1.0))
+        col = pygame.Color(PALETTE["Y"])
+        for n in range(CHEST_SPARKS):
+            u = (t / CHEST_SPARK_MS + hash01(n, 11)) % 1.0
+            a = math.sin(math.pi * u)
+            x = r.x + 18 + int((r.w - 36) * hash01(n, 12)) + int(6 * math.sin(u * 7 + n))
+            y = r.y + CHEST_GLOW_DY - int(u * CHEST_SPARK_RISE)
+            spark.set_alpha(int(200 * a))
+            surf.blit(spark, spark.get_rect(center=(x, y)))
+            surf.fill(col, (x - 1, y - 1, PX, PX))
+
+    def _lock_parts(self):
+        def build():
+            lock = self._p25_sprite("u_las", LOCK_SCALE)
+            w, h = lock.get_size()
+            half = w // 2
+            return (lock, lock.subsurface((0, 0, half, h)).copy(),
+                    lock.subsurface((half, 0, w - half, h)).copy())
+        return self._p25_img("lock_parts", build)
+
+    def weapon_socket_rect(self, i):
+        """Dökka skálin undir vopnamyndinni í línu i."""
         rect = weapon_row_rect(i)
-        draw_panel(surf, rect, focused=i == self.focus)
         ic = LW["icon"]
         iw, ih = ic["size"]
         box = pygame.Rect(rect.x + ic["dx"], rect.centery - ih // 2, iw, ih)
+        socket = pygame.Rect(0, 0, SOCKET_SIZE, SOCKET_SIZE)
+        socket.center = box.center
+        return socket
+
+    def _draw_weapon_row(self, surf, i, wid):
+        assets = self.game.assets
+        meta = self.meta
+        rect = weapon_row_rect(i)
+        t = self._t
+        draw_panel(surf, rect, focused=i == self.focus)
+        status = self.weapon_status(wid)
+        unlocked = meta.weapon_unlocked(wid)
+        ic = LW["icon"]
+        socket = self.weapon_socket_rect(i)
+        center = socket.center
+        notched(surf, SOCKET_FILL, socket, SOCKET_CUT)
+        ring = COLORS["focus"] if status == "selected" else UI["line"]
+        notched_ring(surf, pygame.Color(ring), socket, SOCKET_CUT)
         img = self._sprite("w_" + wid, ic["sprite_scale"])
-        surf.blit(img, img.get_rect(center=box.center))
+        if unlocked:
+            glow = self._p25_img(("wglow", wid), lambda: soft_glow(
+                WEAPON_COLORS[wid], WEAPON_GLOW_RADIUS, WEAPON_GLOW_ALPHA))
+            k = 0.7 + 0.3 * math.sin(2 * math.pi * (t / WEAPON_PULSE_MS + i * 0.23))
+            bright = status == "selected" or i == self.focus
+            glow.set_alpha(int(255 * (k if bright else 0.5 * k)))
+            surf.blit(glow, glow.get_rect(center=center))
+            surf.blit(img, img.get_rect(center=center))
+        else:
+            dark = self._p25_img(("wdark", wid), lambda: silhouette(img, LOCKED_WEAPON))
+            surf.blit(dark, dark.get_rect(center=center))
+            lock, _, _ = self._lock_parts()
+            if status == "buy":
+                lock = self._p25_img("lock_gold", lambda: _tinted(lock, LOCK_GOLD_TINT))
+            surf.blit(lock, lock.get_rect(bottomright=(socket.right - LOCK_INSET,
+                                                       socket.bottom - LOCK_INSET)))
+        brk = self._p25_breaks.get(wid)
+        if unlocked and brk is not None:
+            self._draw_lock_break(surf, socket, img, wid, t - brk)
+        if status == "selected":
+            sun = self._p25_sprite("u_sol", 1)
+            surf.blit(sun, sun.get_rect(center=(socket.right - PX, socket.top + PX)))
+
         n, st = LW["name"], LW["style"]
         draw_text(surf, assets, strings.WEAPON_NAMES[wid], (rect.x + n["dx"], rect.y + n["dy"]),
                   n["size"], UI["text"], "left")
@@ -1233,8 +1616,50 @@ class HubState(GameState):
                   (rect.x + st["dx"], rect.y + st["dy"]), st["size"], UI["text_dim"], "left")
         text, color = self.weapon_status_text(wid)
         s = LW["status"]
-        draw_text(surf, assets, text, (rect.right - s["dx"], rect.y + s["dy"]), s["size"],
-                  color, "right")
+        tr = draw_text(surf, assets, text, (rect.right - s["dx"], rect.y + s["dy"]), s["size"],
+                       color, "right")
+        if status in ("buy", "poor"):
+            coin = self._coin(status == "buy")
+            surf.blit(coin, coin.get_rect(midright=(tr.left - P25_COIN_GAP, tr.centery)))
+        elif status == "locked":
+            boss = WEAPONS[wid].get("requires")
+            if boss:
+                self._draw_boss_mini(surf, boss, tr)
+
+    def boss_mini_rect(self, text_rect):
+        """Rammi litlu Boss-myndarinnar vinstra megin við skilyrðistextann."""
+        r = pygame.Rect(0, 0, BOSS_MINI_BOX, BOSS_MINI_BOX)
+        r.midright = (text_rect.left - BOSS_MINI_GAP, text_rect.centery + BOSS_MINI_DY)
+        return r
+
+    def _draw_boss_mini(self, surf, boss, text_rect):
+        r = self.boss_mini_rect(text_rect)
+        notched(surf, SOCKET_FILL, r, SOCKET_CUT)
+        notched_ring(surf, pygame.Color(UI["line"]), r, SOCKET_CUT)
+        img = self._p25_img(("boss", boss), lambda: _fit(trimmed(
+            self.game.assets.sprite(boss)), BOSS_MINI_BOX - 2 * BOSS_MINI_PAD))
+        surf.blit(img, img.get_rect(center=r.center))
+
+    def _draw_lock_break(self, surf, socket, img, wid, e):
+        """Vopn keypt: lásinn klofnar og hrynur, vopnið leiftrar."""
+        q = min(1.0, e / LOCK_BREAK_MS)
+        white = self._p25_img(("wwhite", wid), lambda: silhouette(img, PALETTE["W"]))
+        white.set_alpha(int(220 * (1.0 - q)))
+        surf.blit(white, white.get_rect(center=socket.center))
+        _, left, right = self._lock_parts()
+        base = pygame.Rect(0, 0, left.get_width() + right.get_width(), left.get_height())
+        base.bottomright = (socket.right - LOCK_INSET, socket.bottom - LOCK_INSET)
+        dx = int(LOCK_FLY_PX * q)
+        dy = int(LOCK_FALL_PX * q * q) - int(LOCK_HOP_PX * math.sin(math.pi * min(1.0, 2 * q)))
+        a = int(255 * (1.0 - q))
+        left.set_alpha(a)
+        right.set_alpha(a)
+        surf.blit(left, (base.x - dx, base.y + dy))
+        surf.blit(right, (base.x + left.get_width() + dx, base.y + dy))
+        left.set_alpha(255)
+        right.set_alpha(255)
+        pygame.draw.circle(surf, mix(COLORS["focus"], UI["panel"], q), socket.center,
+                           int(SOCKET_SIZE // 2 + LOCK_RING_PX * q), PX)
 
     def weapon_status_text(self, wid):
         """(texti, litur) hægra megin í línu vopnsins."""
