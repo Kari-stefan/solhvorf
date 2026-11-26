@@ -1425,6 +1425,46 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P07 ──
 
+EXTRA_SPRITES.update({
+    # P07 · logatungur á glóðarkerum (addons/atmosphere.py les gridin; litir þar í FLAME_COLORS, ADD)
+    "a_flame_0": dict(eye="#FFFFFF", grid=[
+        "...r....",
+        "...o..r.",
+        "..oy..o.",
+        "..yYo.y.",
+        ".oyYYyo.",
+        ".yYYYYy.",
+        "..yYYy..",
+    ]),
+    "a_flame_1": dict(eye="#FFFFFF", grid=[
+        "....r...",
+        ".r..o...",
+        ".o.oy...",
+        ".yoyYo..",
+        ".oyYYyo.",
+        ".yYYYYy.",
+        "..yYYy..",
+    ]),
+    "a_flame_2": dict(eye="#FFFFFF", grid=[
+        "........",
+        "...ro...",
+        "...oy.r.",
+        "..oyYoo.",
+        ".oyYYYo.",
+        ".yYYYYy.",
+        "..yYYy..",
+    ]),
+    "a_flame_3": dict(eye="#FFFFFF", grid=[
+        "..r.....",
+        "..o..r..",
+        "..yo.o..",
+        ".oyYoy..",
+        ".oyYYyo.",
+        ".yYYYYy.",
+        "..yYYy..",
+    ]),
+})
+
 # ── Áfangi 2 · P08 ──
 
 # ── Áfangi 2 · P09 ──
