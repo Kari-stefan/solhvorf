@@ -321,7 +321,11 @@ class Jolakottur(Boss):
 
     # ── Mynsturval ────────────────────────────────
     def lit_braziers(self):
-        return [b for b in getattr(self.world, "braziers", ()) if b.lit]
+        """Logandi eldstæði sem Skuggastökk tekur til. P31: þegar heimurinn hefur
+        Boss-sal (alvöru run) aðeins þau innan salarins, svo kötturinn fari aldrei
+        út úr honum; annars (gerviheimar, test_room) öll logandi eldstæði."""
+        return [b for b in getattr(self.world, "braziers", ())
+                if b.lit and self._in_hall(b.pos)]
 
     def can_use(self, pattern):
         if pattern == "snuff":
@@ -478,6 +482,15 @@ class Jolakottur(Boss):
             return False
         return not circle_hits_wall(floor.is_wall, pos.x, pos.y, self.radius)
 
+    def _in_hall(self, pos):
+        """P31: er staðurinn innan Boss-salarins? Satt þegar enginn salur er til."""
+        world = self.world
+        floor = getattr(world, "floor", None)
+        hall = getattr(floor, "boss_room", None)
+        if hall is None or getattr(world, "test_room", False):
+            return True
+        return hall.contains_tile(*floor.tile_at(pos))
+
     def enter_active_snuff(self):
         cfg = self.pattern_cfg("snuff")
         self.snuff_cd_ms = float(cfg["cooldown_ms"])
@@ -491,7 +504,7 @@ class Jolakottur(Boss):
         if toward.length_squared() <= 1e-9:
             toward = Vector2(1, 0)
         spot = b.pos + toward.normalize() * SNUFF_APPEAR_PX
-        if not self._free(spot):
+        if not self._free(spot) or not self._in_hall(spot):
             spot = Vector2(b.pos)
         self.pos = Vector2(spot)
         self.prev_pos = Vector2(spot)
