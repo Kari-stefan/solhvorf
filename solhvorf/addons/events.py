@@ -18,7 +18,7 @@ import math
 import pygame
 from pygame.math import Vector2
 
-from ..config import COLORS, TILE, VIEW
+from ..config import COLORS, ENEMIES, TILE, VIEW
 from ..entities.entity import Entity
 from ..entities.props import Prop
 from ..world import events as ev
@@ -196,7 +196,7 @@ class EventsAddon(Addon):
         self.event_id = None
         self.rng = None                 # eigin slembiröð vals (event_rng, SALT_CHOICE)
         self.floor_bonus = {}           # "light"/"sharpen" -> damage_bonus út hæðina
-        self.pending = []               # [enemy_id, elite, pos, ms eftir]
+        self.pending = []               # [enemy_id, elite, pos, ms eftir, heimili eða None]
         self.crow_reward = 0            # silfur sem Krummi lætur detta (næsta hreinsun)
         self.crow_fly = None            # [start Vector2, ms] Krummi flýgur burt
         self.follower = None            # Vector2: Krummi eltir í fjarska
@@ -264,7 +264,9 @@ class EventsAddon(Addon):
             for item in self.pending:
                 item[3] -= ms
                 if item[3] <= 0:
-                    run.spawn_enemy(item[0], item[2], elite=item[1])
+                    enemy = run.spawn_enemy(item[0], item[2], elite=item[1])
+                    if item[4] is not None and hasattr(enemy, "home"):
+                        enemy.home = Vector2(item[4])   # Haugbúinn á heima í haugnum
                 else:
                     keep.append(item)
             self.pending = keep
@@ -376,7 +378,8 @@ class EventsAddon(Addon):
             for kind, amount in out["pickups"]:
                 run.spawn_pickup(kind, Vector2(prop.pos) + Vector2(0, 4), amount)
         if out["spawn"] is not None and eid != "draugaljos":
-            self._queue_spawn(out["spawn"], prop.pos)
+            home = prop.pos if eid == "haugaeldur" else None   # haugur atburðarins
+            self._queue_spawn(out["spawn"], prop.pos, home=home)
         if eid == "haugaeldur" and option in ("dig", "douse"):
             run.particles.emit("petrify", prop.pos, color=["#4A2F1D", "#7A4E2D"])
         if out["banner"]:
@@ -411,23 +414,30 @@ class EventsAddon(Addon):
             audio.play(sid)
 
     # ── Óvinir með viðvörun ───────────────────────
-    def _queue_spawn(self, spawn, near):
+    def _queue_spawn(self, spawn, near, home=None):
         from ..entities.enemies import ENEMY_CLASSES
         enemy_id, fallback, fallback_elite, count = spawn
         elite = False
         if enemy_id not in ENEMY_CLASSES:
             enemy_id, elite = fallback, fallback_elite
+            home = None
         warn = float(ev.EVENTS["spawn_warn_ms"])
         stagger = float(ev.EVENTS["spawn_stagger_ms"])
-        for i, pos in enumerate(self._spawn_spots(near, count)):
-            self.pending.append([enemy_id, elite, pos, warn + i * stagger])
+        leash = ENEMIES.get(enemy_id, {}).get("leash") if home is not None else None
+        if leash is None:
+            home = None                 # aðeins verur með taum (Haugbúi) eiga heimili
+        for i, pos in enumerate(self._spawn_spots(near, count, home=home, home_radius=leash)):
+            self.pending.append([enemy_id, elite, pos, warn + i * stagger,
+                                 None if home is None else Vector2(home)])
 
     def _open_room_tiles(self, room):
         floor = self.run.floor
         return [(tx, ty) for tx, ty in room.interior_tiles()
                 if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
 
-    def _spawn_spots(self, near, count):
+    def _spawn_spots(self, near, count, home=None, home_radius=None):
+        """count staðir í herberginu; með home: aðeins innan home_radius frá heimilinu
+        (taumur Haugbúans), svo hann birtist aldrei utan taumsins."""
         run = self.run
         room = self.prop.room if self.prop is not None else run.floor.room_at(near)
         tiles = self._open_room_tiles(room) if room is not None else []
@@ -436,6 +446,9 @@ class EventsAddon(Addon):
         lo, hi = ev.EVENTS["spawn_dist"]
         ppos = run.player.pos
         centers = [Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE) for tx, ty in tiles]
+        if home is not None and home_radius is not None:
+            centers = ([c for c in centers if (c - Vector2(home)).length() <= home_radius]
+                       or [Vector2(home)])
         good = [c for c in centers if lo <= (c - ppos).length() <= hi]
         pool = good if len(good) >= count else sorted(
             centers, key=lambda c: abs((c - ppos).length() - lo))[:max(count * 3, 1)]
@@ -580,7 +593,7 @@ class EventsAddon(Addon):
         # Viðvaranir á undan óvinum (rauður hringur sem blikkar, eins og í bardaga).
         if self.pending:
             color = pygame.Color(COLORS["danger"])
-            for _, _, pos, ms_left in self.pending:
+            for _, _, pos, ms_left, _ in self.pending:
                 if not self.tile_visible(pos):
                     continue
                 if int(ms_left / (500.0 / WARN_BLINK_HZ)) % 2:

@@ -607,3 +607,54 @@ def test_panel_draw_all_events():
 def test_smoke_6000_with_events():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=6000) == 0
+
+
+# ── Tengingar bylgju 4: Haugbúi (P18) og Sending (P17) ──
+def test_haugaeldur_haugbui_home_is_mound_and_stays_on_leash():
+    from solhvorf.entities.enemies import ENEMY_CLASSES
+    from solhvorf.config import ENEMIES
+    assert "haugbui" in ENEMY_CLASSES
+    game, run, addon, prop = ready("haugaeldur", silver=3)
+    addon.rng = FixedRng(rnd=0.0, randint=37)           # moldin rifnar: haugbúinn rís
+    addon.choose("dig")
+    step(game, steps_for(ev.EVENTS["spawn_warn_ms"]))
+    risen = [e for e in run.enemies if e.enemy_id == "haugbui"]
+    assert len(risen) == 1
+    hb = risen[0]
+    home = Vector2(prop.pos)
+    leash = float(ENEMIES["haugbui"]["leash"])
+    assert hb.home == home
+    assert (hb.pos - home).length() <= leash + 1e-6
+    # Sunna lokkar hann í allar áttir, rétt innan return_dist frá haugnum.
+    p = run.player
+    far = float(ENEMIES["haugbui"]["return_dist"]) - 8
+    worst = 0.0
+    for ang in range(0, 360, 45):
+        target = home + Vector2(far, 0).rotate(ang)
+        if run.floor.is_wall(int(target.x // TILE), int(target.y // TILE)):
+            continue
+        p.pos = Vector2(target)
+        p.prev_pos = Vector2(target)
+        for _ in range(steps_for(1500)):
+            step(game)
+            if hb.alive:
+                worst = max(worst, (hb.pos - home).length())
+    assert worst <= leash + 1e-6
+    assert worst > 0.0
+
+
+def test_draugaljos_ambush_spawns_three_sendings():
+    from solhvorf.entities.enemies import ENEMY_CLASSES
+    assert "sending" in ENEMY_CLASSES
+    cfg = ev.EVENTS["draugaljos"]["follow"]
+    assert cfg["spawn"] == "sending" and cfg["count"] == 3
+    game, run, addon, prop = ready("draugaljos", silver=0)
+    addon.rng = FixedRng(rnd=0.99)                       # fyrirsát, enginn felustaður
+    before = {id(e) for e in run.enemies}
+    addon.choose("follow")
+    step(game, steps_for(cfg["float_ms"]))
+    assert [item[0] for item in addon.pending] == ["sending"] * 3
+    step(game, steps_for(ev.EVENTS["spawn_warn_ms"] + 3 * ev.EVENTS["spawn_stagger_ms"]))
+    new = [e for e in run.enemies if id(e) not in before]
+    assert len(new) == 3
+    assert all(e.enemy_id == "sending" and not e.elite for e in new)
