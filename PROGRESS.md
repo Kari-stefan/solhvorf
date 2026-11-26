@@ -4,6 +4,72 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 ## Lokaskýrsla
 
+### Áfangi 2: lokið 26. nóvember 2026
+
+**Staða.** Áætlunin í `POLISH.md` er búin: sex bylgjur, 28 verkpakkar, hver bylgja með hliði, tagi (`p1`–`p6`) og push; lokatagið er `v2`. Allir pakkar voru samþykktir og enginn tekinn til baka; leiðréttingarumferð þurfti á P17, P18 og samsetningu bylgju 6. 2183 próf eru græn (um sjö og hálf mínúta; 1339 við `m9`), `--smoke` skilar 0 í 1800 og 30000 skrefum og álagsprófið sýnir 5.71 ms meðalramma (4.80 ms við `m9`; mörk 16.6 ms). Engri prófunarskrá áfanga 1 var breytt, ekkert próf er merkt `xfail`, engu safni var bætt við og vistunarsniðið er óbreytt (`version` 1).
+
+**Fyrirvari.** Enginn hefur spilað leikinn í glugga. Allt hér að neðan er metið af senumyndum, prófum og sjálfspilandi bot. Hvort leikurinn er skemmtilegri, hvort áhrifin eru hæfileg og hvort tölur nýja efnisins eru réttar veit enginn fyrr en þú spilar.
+
+**Hvað batnaði: útlit og animation (A).**
+
+- Verur hreyfast: göngulotur, svif, skrið, brokk og þung skref eftir tegund; aðdragandi árásar sést á líkamanum; dauði leysist upp. Sunna gengur, teygist í Dash og fellur í dauða.
+- Hæðirnar hafa dýpt: veggir með framhlið (stuðlaberg, ísblokkir, hlaðið grjót), hellugólf með slóðum milli dyra, skuggar við veggi, skraut og sérkenni hvers herbergis.
+- Ljósið hefur bjarma og loftið lifir: logar flökta, sprungur glóa í Hraunhellum, snjór fellur í Íshellum, aska í Grýluhelli.
+- Aðalvalmyndin er lifandi mynd (norðurljós, snjór, fjöll, sól), baðstofan er heimili (eldur, Amma sem prjónar, köttur, keyptar flíkur sjást), og allir skjáir hafa einn stíl: rúnaval, búð, pása, sigurskjár (sólarupprás), game over, Stillingar, Achievements, Tölfræði, Amma prjónar og Vopnakistan.
+
+**Hvað batnaði: game feel og effects (B).**
+
+- Hvert högg, dráp, Dash, Blossi, pickup, tunna, kista og rún hefur sýnileg áhrif (neistar, ryk, höggbylgjur, glit); herbergi muna bardaga (sviðablettir, bein, spor í snjó).
+- Myndavélin horfir fram í miðunarátt og kippist til við högg; HUD bregst við (hjarta brotnar, stikur sýna hvað tapaðist, silfur telur upp).
+- Boss-bardagarnir eru atriði: innkoma með kastljósi, fasaskipti með rómverskri tölu, og hver Boss á sinn endi (Nátttröllið dagar uppi og molnar, Jólakötturinn hverfur í skafrenningi, sólin brýst út þegar Grýla fellur).
+
+**Hvað bættist við: efni (C).** Allt úr þjóðtrúnni, allt með viðvörun, og nýjar verur gera 1 eða 2 damage. Tölurnar eru í „Viðauka: Áfangi 2“ í DESIGN.md (kaflar 30–35).
+
+- **Atburðir** með vali (einn á hæð): Álfasteinn, Haugaeldur, Krummi, Dvergasteinn, Draugaljós. **Fundir** (50% á hæð): Fylgja (hvít tófa sem bendir á það sem leynist í myrkrinu) og Óskasteinn.
+- **Nýjar verur:** Útburður (vælið dofnar lampann), Sending (fer í gegnum veggi), Haugbúi (ver fé sitt við kistuna), Gluggagægir (hreyfist aðeins þegar enginn sér hann), Þorgeirsboli (valfrjáls áskorun með húðslóð). **Galdraveður** sendir þrjár Sendingar á ganginn.
+- **Bragur bardagaherbergja:** Hrunhætta, Skafrenningur, Glóðagos (eitt herbergi á hæð í 75% tilvika).
+- **Galdrastafir** úr Rauðskinnu: sex stafir, nýr flokkur við hlið rúnanna.
+- Að meðaltali 10.7 aukaatriði í runi (6–15) og engin hæð án nýs efnis (talning yfir 500 seeds).
+
+**Hvað var ekki gert.**
+
+- **Ný vopn, nýjar rúnir, ný achievements, ný hljóð, nýjar herbergjategundir, nýr Boss, nýjar stillingar.** `goal.txt` nefnir vopn og rúnir sem dæmi, en próf sem eru til festa fjöldann (4, 18, 16, 33, 7, 3, 9) og ekkert próf má veikja (ákvörðun A1). Galdrastafir, atburðir, fundir, bragur og nýjar verur komu í staðinn.
+- **Ekkert nýtt er vistað** (t.d. safn yfir verur sem hafa sést): `version` 1 er fest af prófum.
+- **Hljóðmyndin er óbreytt.** Nýju kerfin spila hljóð sem eru til; enginn hefur heyrt hljóðin (P23 féll niður).
+- **Talnatillögur jafnvægismælingarinnar** (Óskasteinn, Haugbúi, Kaupaloki, Dvergasteinn, baul Þorgeirsbola, bruni lampans) voru ekki settar inn: þær byggja á bot sem spilar ekki eins og maður. Þær bíða þín, með nákvæmum gildum, í „Þarf mannlega prófun (áfangi 2)“.
+- **Mæling á 2. og 3. hæð** er veik: botinn ræður ekki við Nykur og Skoffín, svo Skafrenningur, Galdraveður og Gluggagægir eru ómæld.
+- **Smærra:** þokuslæður við jaðar ljóssins (lásu sem suð og voru teknar út); hreyfimynd þegar rún er valin (próf krefjast þess að valið lokist í sama skrefi); Sunna snýr eftir hreyfingu, ekki miðun (fest); cache á skalaða sjónlínumaskanum í `render/lighting.py` (0.1–0.2 ms, tillaga P26, ekki þörf).
+- **Þekktar smáveilur sem standa:** Kaupaloki margfaldast með rúninni Fé (×1.875); Veiðistafur gerir ekkert með Slöngvu; Þjófastafur og drepinn Tilberi endurgreiða stolið lýsi tvisvar; atburður, bragur og húð Þorgeirsbola geta lent í sama bardagaherbergi (4.3% hæða); það er of öruggt að standa þétt upp við Þorgeirsbola (áhlaupin koma varla); opna kistan í Vopnakistunni les frekar sem kassi með gulli.
+
+**Hvað þú átt að prófa sjálf(ur)**, í þessari röð (nánar, bylgju fyrir bylgju, í „Þarf mannlega prófun (áfangi 2)“; listinn úr áfanga 1 hér að neðan gildir líka enn):
+
+1. **Spilaðu heilt run.** Er nýja efnið hæfilegt, of mikið eða of gjafmilt? Mælingin segir +28% silfur í sigur-runi og +10 til +30 lýsi á 1. hæð.
+2. **Læsileiki í bardaga.** Sjást rauðar viðvaranir alltaf í gegnum neista, bjarma, ösku og Myrkur Grýlu? Rautt má aldrei týnast.
+3. **Boss-bardagarnir þrír** sem sýning: innkoma, fasaskipti, endir.
+4. **Nýju verurnar.** Skilst reglan hjá Gluggagægi (horfðu á hann) og Útburði (fölblár hringur er ekki damage)? Er Þorgeirsboli of langur (220 HP, 308 á 3. hæð), og skilst skugginn í dyrunum sem „ósæranlegur meðan þú stendur fyrir utan“?
+5. **Myndavélin:** framsýnin (mest 24 px) og bakslagið. Screen shake 0% slekkur á bakslagi.
+6. **Hreyfimyndir í alvöru glugga:** lesa göngulotur og aðdragandi árása rétt á 60 FPS?
+7. **60 FPS á þinni fartölvu:** F3 í hörðum bardaga og `python main.py --benchmark`. Mælt á þróunarvélinni: 1.3–1.9 ms per ramma í venjulegri spilun og 5.7 ms í álagsprófinu.
+8. **Skjáirnir:** Stillingar (forskoðunin), Achievements (þekkjast táknin 16?), Tölfræði, Amma prjónar, Vopnakistan.
+9. **Tölurnar sem bíða:** ef leikurinn er of gjafmildur eru tillögurnar tilbúnar, með nákvæmum gildum, í „Þarf mannlega prófun (áfangi 2)“ (þær fara í kafla P28 aftast í `config.py`).
+
+**Hvernig á að skoða.**
+
+```
+.venv\Scripts\python main.py                                         leikurinn
+.venv\Scripts\python main.py --scenes build/screens/scenes/nu        allar 239 senurnar sem myndir
+.venv\Scripts\python main.py --no-addons                             leikurinn án viðbóta áfanga 2 (til samanburðar)
+```
+
+Fyrir- og eftir-myndir af sömu 51 senu (við `m9` á móti `v2`) eru í `build/screens/scenes/v1_vs_v2/`; myndir hvers áfanga í `build/screens/scenes/v1/` og `p1/`–`p6/`. Mælingar jafnvægis eru í `build/balance/` og afkasta í `build/p26/` (ekki í git).
+
+**Helstu ákvarðanir** (allar þrettán eru í „Ákvarðanir áfanga 2“):
+
+- A1: ekkert sem próf festa fjöldann á bætist við; nýtt efni er nýir flokkar við hliðina á þeim gömlu.
+- A2: sjónræn kerfi eru sjálfstæðar viðbætur (`solhvorf/addons/`), svo hver pakki er eigið commit sem má taka til baka; `--no-addons` slekkur á þeim öllum.
+- A9: Gluggagægir „hreyfist aðeins þegar enginn SÉR hann“ (fyrri regla gerði hann meinlausan).
+- A13: gallar og reglubrot sem mælingin fann voru lagaðir; talnastillingar bíða mannlegrar prófunar; próf sem eru til breytast ekki til að passa við efni.
+
 ### Áfangi 1 (M1–M9): lokið 26. nóvember 2026
 
 **Staða.** Öll níu milestone úr kafla 26 í DESIGN.md eru lokið, hvert með sjálfvirku hliði, commit, tagi (`m1`–`m9`) og push á private repo-ið. Engin þekkt vandamál eru skráð og ekkert próf er merkt `xfail`. 1339 próf eru græn (um tvær mínútur), `--smoke` skilar 0 í 1800 og 30000 skrefum og álagsprófið sýnir 4.80 ms meðalramma (mörk 16.6 ms).
@@ -62,7 +128,7 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 | Bylgja 4 (P16–P19, P24a) | lokið, tag `p4`: P16 `c3b61ec`, P17 `1edbcb6`, P18 `e8352a8`, P19 `2c95795`, P24a `0c8a1f7` (akkeri `13eeac4`, tengingar `85942e3`). Hlið: 1870 próf græn, `--smoke` 1800 og 30000 skila 0, benchmark 5.79 ms. Grunnlína næstu bylgju í `build/screens/scenes/p4/`. |
 | Bylgja 5 (P20, P21, P22, P24b) | lokið, tag `p5`: P20 `1d5cc12`, P21 `d410b47`, P22 `ccf5b70`, P24b `12ffc0d` (akkeri `93f8b0a`, tengingar og lagfæringar `9d90ad7`). Hlið: 2019 próf græn, `--smoke` 1800 og 30000 skila 0, benchmark 5.88 ms. Grunnlína næstu bylgju í `build/screens/scenes/p5/`. |
 | Bylgja 6 (P25, P26, P27, P28) | lokið, tag `p6`: P25 `4b9a816`, P26 `a498f2a`, P27 `70b4524`, P28 (lagfæringar eftir mælingu P27) `2796019` (akkeri `ba8af90`). Hlið: 2183 próf græn (453 s), `--smoke` 1800 og 30000 skila 0 (13 run, 9 dauðsföll, 3 sigrar), benchmark 5.71 ms (þrjár keyrslur: 5.75 / 5.71 / 5.70). Senusamanburður við `p5`: aðeins skjáir P25 (5) og Glóðagos-senurnar (3) breyttust af 250; 11 nýjar senur. Grunnlína í `build/screens/scenes/p6/`. |
-| Viðauki í DESIGN.md, lokaskýrsla, README, tag `v2` | ekki byrjað |
+| Viðauki í DESIGN.md, lokaskýrsla, README, tag `v2` | lokið: „G. Viðauki: Áfangi 2“ (kaflar 30–35) í DESIGN.md, lokaskýrsla efst í þessari skrá, README uppfært, tag `v2` |
 
 ### Ákvarðanir áfanga 2
 
@@ -84,7 +150,7 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 
 ### Tekið til baka
 
-*(ekkert enn)*
+Enginn pakki var tekinn til baka með `git revert`. Leiðréttingarumferðir: Útburður (P17) og Gluggagægir (P18) í bylgju 4 (ákvörðun A9); lagfæringar á galdrastöfum og fylgju fóru inn með samsetningu bylgju 5 (A11); í samsetningu bylgju 6 voru talnabreytingar og uppfærslur á prófum fyrri pakka teknar út áður en nokkuð var committað (A13).
 
 ### Þarf mannlega prófun (áfangi 2)
 
@@ -118,7 +184,7 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 
 ## Næsta skref
 
-M1–M9 eru lokið (tags `m1`–`m9`). **Áfangi 2** (fyrirmæli notandans í `goal.txt`) tekur við: uppfæra `CLAUDE.md`, úttekt með nafngreindum senum í `--smoke`, áætlunin `POLISH.md`, mest sex bylgjur af samhliða `coder`-agentum (útlit og animation, game feel, meira efni), tags `p1`…, lokaskýrsla áfanga 2 og tag `v2`. Staða áfanga 2 er í kaflanum „Áfangi 2“ þegar hann verður til, og áætlunin í `POLISH.md`.
+Áfanga 1 (tags `m1`–`m9`) og áfanga 2 (tags `p1`–`p6`, `v2`) er lokið; sjálfvirku keyrslunni er lokið. Næst er mannleg prófun: listinn í lokaskýrslu áfanga 2 efst í þessari skrá og „Þarf mannlega prófun (áfangi 2)“. Talnatillögur jafnvægismælingarinnar bíða þar ákvörðunar.
 
 ## Viðmið
 

@@ -179,6 +179,8 @@ V (P16–P19): hver ný vera hefur eina reglu úr þjóðtrú, gerir 1 eða 2 da
 | 5 | P20, P21 (Fylgja og Óskasteinn), P22, P24b (eftirfylgni áhrifa og ljóss); P23 fellur niður | `p5` | lokið: allir pakkar samþykktir; 2019 próf, benchmark 5.88 ms |
 | 6 | P25 (skjáirnir sem eftir eru), P26 (afköst), P27 (jafnvægi nýs efnis), P28 (lagfæringar eftir mælingu P27: fjórir gallar og laun Krumma) | `p6` | lokið: allir pakkar samþykktir (samsetning eftir eina leiðréttingu); 2183 próf, benchmark 5.71 ms |
 
+**Áætluninni er lokið** (tag `v2`): sex bylgjur, 28 pakkar, enginn tekinn til baka. Lokaskýrslan er efst í `PROGRESS.md` og allt sem bættist við er í „Viðauka: Áfangi 2“ í `DESIGN.md`.
+
 Pakkar í bylgjum 4–6 eru endurmetnir eftir hlið bylgju 3 (hvað er enn veikast á myndunum gengur fyrir nýju efni, því A og B eru ofar C); breytingar eru skráðar sem ákvarðanir í `PROGRESS.md`.
 
 ## 5. Ekki á dagskrá (og hvers vegna)

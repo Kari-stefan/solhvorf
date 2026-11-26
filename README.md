@@ -84,7 +84,7 @@ Leikurinn virkar án hljóðs: ef hljóðkortið svarar ekki heldur hann áfram 
 .venv\Scripts\python -m pytest -q
 ```
 
-Prófin (um 2000 í `tests/`, um átta mínútur) nota engan glugga og ekkert hljóðkort og skrifa aldrei í `save/`. Stakur hópur: `.venv\Scripts\python -m pytest -q tests/test_p16_events.py`. Hvert milestone í `DESIGN.md` (kafli 26) á sér „Done when“-viðmið; `PROGRESS.md` segir hvaða próf staðfestir hvert þeirra og hvað þarf að skoða í höndunum.
+Prófin (um 2200 í `tests/`, um átta mínútur) nota engan glugga og ekkert hljóðkort og skrifa aldrei í `save/`. Stakur hópur: `.venv\Scripts\python -m pytest -q tests/test_p16_events.py`. Hvert milestone í `DESIGN.md` (kafli 26) á sér „Done when“-viðmið; `PROGRESS.md` segir hvaða próf staðfestir hvert þeirra og hvað þarf að skoða í höndunum.
 
 ## Skipulag
 

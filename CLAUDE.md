@@ -2,7 +2,7 @@
 
 Top-down action roguelike í Python 3.12+ og pygame-ce. `DESIGN.md` er sannleikurinn um leikinn. Þessi skrá segir hver gerir hvað og hvernig unnið er án eftirlits.
 
-**Áfangi 1 (M1–M9) er lokið** (tag `m9`). **Áfangi 2 stendur yfir:** gera leikinn að miklu betri og flottari leik, í þessari forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Fyrirmæli notandans eru í `goal.txt`, áætlunin í `POLISH.md` og staðan í `PROGRESS.md` („Áfangi 2“). Keyrslunni lýkur þegar áfanga 2 er lokið (tag `v2`), ekki við M9.
+**Áfangi 1 (M1–M9) er lokið** (tag `m9`). **Áfanga 2 er lokið** (tag `v2`, 26. nóvember 2026): gera leikinn að miklu betri og flottari leik, í þessari forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Fyrirmæli notandans eru í `goal.txt`, áætlunin í `POLISH.md`, staðan og lokaskýrslan í `PROGRESS.md` og allt sem bættist við í „Viðauka: Áfangi 2“ í `DESIGN.md`. Reglurnar hér að neðan lýsa því hvernig áfangi 2 var unninn og gilda áfram ef haldið er áfram; næst er mannleg prófun (listinn efst í `PROGRESS.md`).
 
 ## Þessi keyrsla er sjálfvirk
 

@@ -60,6 +60,15 @@ Kaflar 1 (forsíða) og 2 (efnisyfirlit) eru þessi síða.
 - [28. Áhætta og forgangsröðun](#28-áhætta-og-forgangsröðun)
 - [29. Viðauki: orðalisti](#29-viðauki-orðalisti)
 
+**G. Viðauki: Áfangi 2**
+
+- [30. Yfirlit áfanga 2](#30-yfirlit-áfanga-2)
+- [31. Útlit og hreyfing (bylgja 1 og P24a)](#31-útlit-og-hreyfing-bylgja-1-og-p24a)
+- [32. Ljós, áhrif og tilfinning (bylgja 2 og P24b)](#32-ljós-áhrif-og-tilfinning-bylgja-2-og-p24b)
+- [33. Bossar sem atriði og skjáir (bylgja 3)](#33-bossar-sem-atriði-og-skjáir-bylgja-3)
+- [34. Nýtt efni (bylgjur 4 og 5)](#34-nýtt-efni-bylgjur-4-og-5)
+- [35. Skjáir, afköst og jafnvægi (bylgja 6)](#35-skjáir-afköst-og-jafnvægi-bylgja-6)
+
 ---
 
 # A. Yfirsýn
@@ -4165,3 +4174,202 @@ Allur texti leiksins og skjalsins er á íslensku, leikjahugtök á ensku og öl
 | Hraunhellar | `hraun` |
 | Íshellar | `is` |
 | Grýluhellir | `hellir` |
+
+---
+
+# G. Viðauki: Áfangi 2
+
+*Allt sem bættist við eftir M9, svo skjalið og leikurinn séu sammála. Kaflar 1–29 lýsa leiknum eins og hann var við tag `m9`; þessi viðauki lýsir því sem áfangi 2 lagði ofan á. Þar sem viðaukinn og eldri kaflar segja ólíkt um ÚTLIT ræður viðaukinn; reglur, tölur og gögn eldri kafla eru óbreytt nema annað sé tekið fram hér.*
+
+## 30. Yfirlit áfanga 2
+
+Markmið áfanga 2, í forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Unnið í sex bylgjum samhliða verkpakka (`POLISH.md`); staða og ákvarðanir í `PROGRESS.md`.
+
+**Í tölum** (við tag `v2`): 28 verkpakkar í 6 bylgjum, enginn tekinn til baka; 16 viðbætur í `solhvorf/addons/`; 136 grid í `EXTRA_SPRITES` (auk 31 í `SPRITES`); 239 nafngreindar senur fyrir `--scenes`; 2183 próf (1339 við `m9`), og engri prófunarskrá áfanga 1 var breytt; álagsprófið sýnir 5.71 ms meðalramma (4.80 ms við `m9`; mörk 16.6 ms).
+
+**Það sem áfangi 2 breytti EKKI** (próf festa það): vopnin fjögur, rúnirnar átján, achievements sextán, hljóðin 29 og lykkjurnar 4, agnaforskriftirnar 14, sprite-gridin 31 í `SPRITES`, herbergjategundirnar sjö og kortagerðin, óvinapool 2. og 3. hæðar, Bossarnir þrír (HP, mynstur, tímar), vistunarsniðið (`version` 1) og öll gildi í kafla 23. Nýtt efni er því nýir flokkar við hliðina á þeim gömlu, ekki fleiri rúnir eða vopn.
+
+### 30.1 Tækni sem bættist við
+
+| Hvað | Hvar | Lýsing |
+|---|---|---|
+| Viðbætur | `solhvorf/addons/` | Sjálfstæðar einingar sem `RunState` finnur sjálft (`discover`), hýsir (`AddonHost`) og kallar á í föstum krókum: `on_enter`, `on_floor`, `on_exit`, `update`, `update_always`, `modify_stat`, `add_lights`, `bake_floor`, `draw_floor`, `draw_over`, `draw_emissive`, `draw_screen`. Röð eftir `order`. Viðbætur nota aldrei `run.rng`. |
+| Teiknilög | `render/renderer.py` | gólfmynd hæðar (`run.floor_image`, afrit sem viðbætur baka á) → `draw_floor` → verur → `draw_over` → ljós → emissive (verur, áhrif, `draw_emissive`, agnir) → skölun ×2 → `draw_screen` → damage-tölur → HUD. |
+| Aukasprites | `sprites.py`, `EXTRA_SPRITES` | Sama textasnið og `SPRITES`, stærð frjáls; `AssetFactory.sprite(nafn, …, outline=True)` finnur nöfn í báðum. |
+| Hreyfimyndir | `render/anim.py` | Rammar búnir til úr myndunum sem eru til (fótaskipti, squash og stretch, halli, hala-bylgja, upplausn); stíll per tegund. |
+| Senur | `solhvorf/scenes/`, `--scenes DIR`, `--scenes-compare A B UT` | Nafngreindar senur með föstum seed (valmyndir, bardagar, Bossar, nýtt efni), yfirlitsblöð og ræmur; sama útgáfa gefur sömu bæti. |
+| Rofar | `main.py` | `--no-addons`, `--addons A,B` (til samanburðar og bilanaleitar). |
+| Atriði til viðbótar í `Lantern` | `entities/lantern.py` | `dim_for(mult, ms)`: tímabundin minnkun ljósradíuss; lægsti margfaldari gildir. |
+| Myndavél | `core/camera.py` | Framsýn (`set_look`) og bakslag (`kick`) sem aukaliðir í `offset()`. |
+
+## 31. Útlit og hreyfing (bylgja 1 og P24a)
+
+**Hreyfimyndir vera (P02).** Aðeins útlit: staða, hitbox og tímasetningar eru óbreytt; sjónræn hliðrun er mest 4 px; augu fylgja líkamanum; óupplýstur óvinur teiknar áfram ekkert nema augu.
+
+| Stíll | Tegundir | Hreyfing |
+|---|---|---|
+| ganga | Sunna, Útilegumaður, Stúfur, Ketkrókur, Kertasníkir, Hurðaskellir, Gluggagægir, Amma, Huldukonan (sjálfgefið) | Fætur lyftast til skiptis eftir vegalengd, hopp, halli í hreyfiátt |
+| svif | Draugur, Skotta, Sending | Sveimar upp og niður, faldurinn bylgjast |
+| skrið | Tilberi, Útburður | Lágt, teygist og dregst saman |
+| brokk | Nykur, Skuggabaldur, Jólakötturinn | Stökk með teygju |
+| stökk | Skoffín | Hopp |
+| þungt | Nátttröllið, Grýla, Haugbúi | Þung skref, hægur andardráttur |
+
+Stöður: birtist (sprettur upp á 240 ms), aðdragandi (hniprar sig og titrar æ hraðar), árás (teygist og stekkur 3 → 1 px fram), vankaður (riðar), flótti (skelfur), högg (kremst), dauði (kremst og leysist upp í fjórum þrepum). Sunna: göngulota eftir vegalengd, teygja í Dash, framstökk og bakslag í árás, fall á hliðina í dauða.
+
+**Dýpt og skraut hæða (P03, P24a).** Viðbótin `detail` bakar hverja hæð einu sinni (um 50–70 ms, enginn kostnaður per ramma): gólf sem hellur, hjarn eða troðin mold með samskeytum (eftir biome); troðnar slóðir milli dyra; veggir með framhlið (stuðlaberg, ísblokkir, hlaðið grjót og timbur), klettaáferð á toppi og skuggi á gólfi við veggi; skraut á veggjum og upp við norðurvegg sem lokar ekki leið; uppgangur með þrepum í byrjunarherbergi; rúnahringur í rúnaherbergi; ábreiður í kistuherbergi og búð; klóför í Elite-herbergi; sólarmerki og súlubrot í Boss-sal. Hættu-tile (sprungur, svell, bein) og dyr halda nákvæmlega sínum pixlum. Endurtakanlegt eftir seed og hæð.
+
+**Aðalvalmynd og viðmót (P04).** Norðurljós sem bylgjast, tindrandi stjörnur og stjörnuhrap, snjór í tveimur lögum, fjöll í þremur lögum, sól sem púlsar, titill með bjarma; hnappar renna inn. `draw_panel`, `Button`, `Slider` og `Toggle` hafa einn stíl (tvöfaldur rammi, hornskraut, fókusbjarmi), úr cache; spjöld undir 64 × 40 px halda einfalda útlitinu.
+
+**Baðstofan (P05).** Timburgólf, þiljaðir veggir, rekkjur, rokkur, hillur, borð, gluggi með norðurljósum, hlóðir með lifandi eldi, Amma sem prjónar og lítur upp innan 22 px, köttur við eldinn. Hvert keypt level af flík og hvert opið vopn sést í herberginu. Hnit Ömmu, kistu, dyra, elds og byrjunarstaðar eru óbreytt (kafli 6 og `HUB`).
+
+## 32. Ljós, áhrif og tilfinning (bylgja 2 og P24b)
+
+**Áhrifakerfi (P06, viðbótin `vfx`).** Poolað (256), atburðadrifið; glóandi áhrif á emissive, ryk og brot lýst af ljósi; frýs í hit stop; teiknar ekkert á ósýnilegu tile.
+
+| Atburður | Áhrif |
+|---|---|
+| Högg (`damage_dealt`) | Neistar í höggstefnu, hringur, höggstjarna; crit: stærra, gyllt, krossgeislar |
+| Sveifla, skot | Slóð eftir boganum; slóð á eftir skoti, neistar við vegg |
+| Dash, ganga | Rykský, rákir í stefnu; lítið ryk við skref |
+| Dauði óvinar | Svif: slæður sem stíga; aðrir: reykur og brot í litum verunnar; Elite: stærra með hring |
+| Blossi | Tvöföld höggbylgja að radíus Blossans, átta geislar |
+| Eldstæði | Kviknar: neistahringur og logatunga; slokknar: reykur |
+| Pickup, tunna, kista, rún | Glit og agnir; stafir og dropar; lok, ljósgeisli og mynt; hringur og neistar að Sunnu |
+| Herbergi hreinsað, hurðir læsast | Gyllt ljósbylgja að dyrum; rykgusa við dyr |
+| Boss | Fasaskipti: hringbylgjur; dauði: röð sprenginga |
+
+**Ljós og andrúmsloft (P07, `atmosphere`).** Þrepaskiptur bjarmi á lampa (fylgir lýsinu), eldstæðum, skotum, lýsi, rúnasteini og stiga (mest 24 í einu); lifandi logar; Hraunhellar: sprungur púlsa og gefa frá sér glóð; Íshellar: snjór í tveimur lögum, ísglampar, andardráttur; Grýluhellir: aska, sót og dauf glóð; ryk í ljósi lampans; undir 20 lýsi flöktir lampinn og sótar. Klippt við sjónlínu; `LightMap` og ambient ósnert.
+
+**Spor og ummerki (P08, `decals`).** Teiknuð einu sinni á gólfmynd hæðarinnar (mest 400 per hæð): aska, bein eða hrímblettur eftir óvin (eftir tegund), sviðahringur eftir Blossa, sót eftir sprengingar, stafir eftir tunnu, sprungur og grjót eftir árásir Bossa, klóför, rásir eftir áhlaup, spor Sunnu í snjó Íshella (9 px á milli) og Dash-rák. Hættu- og dyra-tile ósnert.
+
+**Myndavél (P09, `camfeel`).** Framsýn í miðunarátt: 0.15 × (miðun − staða), mest 24 px, tímafasti 120 ms; engin í læstum Boss-sal. Bakslag (dofnar á ~100 ms, mest 6 px, skalast með Screen shake): högg 2 px, crit 3, Sunna meiðist 4, Dash 2, sprenging og Elite 3, Boss 5.
+
+**HUD og skjááhrif (P10).** Kyrrstöðuútlit óbreytt; skammlífar hreyfingar: hjarta brotnar (380 ms), draugur á lýsisstiku (220 + 380 ms) og glampi við áfyllingu (420 ms), silfur telur upp (180–700 ms) með „+n“, slot blikkar síðustu 150 ms cooldowns, rún sprettur inn (420 ms), innsigli brotnar (450 ms), Boss-stika fyllist (900 ms) og sýnir seinkaðan skaða, borðar renna inn (180 ms). Kortið sýnir tákn séðra sérherbergja og núverandi herbergi púlsar. Skjár: stefnuroði við högg (400 ms) og hjartsláttur á jaðri við eitt líf.
+
+## 33. Bossar sem atriði og skjáir (bylgja 3)
+
+Aðeins teikning og áhrif: HP, mynstur, vægi, tímar, árásarform og reglur Bossanna (kafli 12) eru óbreytt.
+
+| Boss | Salur | Atriði |
+|---|---|---|
+| Nátttröllið (P11) | Beinahrúga, bæli, sprungur að miðju, stalaktítar, rifa í lofti | Innkoma sem klettamynd sem grjót hrynur af, augu kvikna við 1200 ms; hrammur með lyftingu og höggbylgju; grjót með vaxandi skugga; áhlaup með rykmekki; öskurbylgjur; **dagar uppi**: ljósgeisli um rifuna, steinn breiðist ofan frá; glóandi sprungur í 2. (3) og 3. fasa (8); dauði: molnar í grjóthrúgu sem situr eftir |
+| Jólakötturinn (P12) | Snjóskaflar, risaloppuför, klóruð ísblokk, frosnar flíkur, grýlukerti | Augu opnast og lokast í innkomu; utan ljóss: augnaslóð og blikk (hann sést áfram EKKI); stökkrák með klóm og snjógusu; klóblik; kuldabylgja í hvæsi; skuggaslæður; glansandi feldur í ljósi; ýfður feldur frá 2. fasa; dauði í skafrenningi |
+| Grýla (P13) | Risapottur sem kraumar, pokar, bein, sleifahengi, bæli Leppalúða, sólin í búri á norðurvegg | Rís úr gufunni (800–2800 ms); pokasveifla með þungum boga; ausur sem snúast; rykhringur í stappi; **Myrkrið**: dekking og fálmarar frá jöðrum, slökkt eldstæði kalla með púlsandi hring, hjúpur um Grýlu; hvert kveikt eldstæði hrekur fjórðung; með fjögur: gullið ljós og Grýla með hendur fyrir augum; dauði: sólin brýst út |
+
+**Umgjörð (P14, `boss_frame`).** Innkoma: letterbox (40 px), kastljós á Bossinn, skraut við nafnspjaldið. Fasaskipti: ljómi um Bossinn, rómversk tala (II, III) sem rís og dofnar (1600 ms). Dauði: heimurinn missir lit í slow motion, hvít ljósbylgja í lokin. **Sigurskjár:** himinn í lögum (nótt → fjólublár → rauðgulur → gullinn á 4000 ms), sól með geislum, ský, fjöll sem lýsast, bærinn með reyk, Sunna og Amma á hlaðinu, fuglar; yfirlit frá 3800 ms. **Game over:** lampinn flöktir og slokknar við 1700 ms, reykur, augu opnast í myrkrinu; yfirlit kemur inn lið fyrir lið.
+
+**Rúnaval, búð, pása (P15).** Rúnaspjöld snúast inn með 80 ms bili; rammi og glóandi tákn í lit rarity, ristur í bakgrunni, gullnir geislar á magnaðri rún; spjald í fókus lyftist 8 px. Búð: Huldukonan teiknuð stór, glóandi vörur, yfirstrikað verð ef silfur vantar. Pása: rúnalisti með táknum, kort í ramma með áttavita.
+
+## 34. Nýtt efni (bylgjur 4 og 5)
+
+Allar tölur eru í köflum pakkanna aftast í `config.py`, texti í `strings.py`, grid í `EXTRA_SPRITES`. Allt nýtt efni notar eigin slembiröð (úr seed og hæð), svo kortagerð og slembiröð spilunar eru óbreytt.
+
+### 34.1 Atburðir úr þjóðtrú (P16; `EVENTS`)
+
+Einn atburður á hæð, í einu bardagaherbergjanna (minnst 2 tiles frá dyrum, hlutum og miðju), nothæfur þegar herbergið er hreinsað. E opnar valspjald (`EventState`); Esc fer án vals. Röð atburðanna fimm er stokkuð per run, svo sami atburður kemur ekki tvisvar.
+
+| Atburður | Kostur | Kostar | Áhrif |
+|---|---|---|---|
+| **Álfasteinn** | Leggja silfur á steininn | 15 silfur | Blessun (1/3 hver): +2 líf, +40 lýsi, eða +15% damage út hæðina |
+| | Banka á steininn með vopninu | – | Bölvun: −25 lýsi og 2 Draugar (800 ms viðvörun) |
+| **Haugaeldur** | Grafa (2 s) | – | 30–45 silfur; 50%: Haugbúinn rís |
+| | Slökkva logann | 10 lýsi | 15 silfur |
+| **Krummi** | Gefa honum bita | 10 silfur | Kort hæðarinnar sýnt; hann launar með 5–9 silfri við það sem gerist fyrst: næsta herbergi hreinsast, Boss-bardagi hefst eða Sunna fer niður stigann |
+| | Reka hann burt | – | Hann eltir í fjarska (aðeins útlit) |
+| **Dvergasteinn** | Láta brýna vopnið | 25 silfur | +25% damage út hæðina |
+| | Biðja um lýsi | 15 silfur | +50 lýsi |
+| **Draugaljós** | Elta ljósið | – | 50%: felustaður (30 lýsi + 15 silfur); annars 3 Sendingar |
+| | Slökkva með Blossa / láta eiga sig | – | Ekkert |
+
+### 34.2 Nýjar verur
+
+Hver ný vera hefur eina reglu úr þjóðtrúnni, gerir 1 eða 2 damage og hefur viðvörun.
+
+| Vera | Regla | HP | Hraði | Damage | Hvar |
+|---|---|---|---|---|---|
+| **Útburður** (P17) | Vælið dofnar ljósið: fölblár hringur (r 72) í 900 ms, svo lampinn í 55% í 3 s (ekkert damage); bit 1 (400 ms) | 14 | 34 | 1 | 1. hæð, í pool (vægi 1, mest 2, threat 2) |
+| **Sending** (P17) | Finnur þig alltaf: fer í gegnum veggi; miðar innan 44 px, 450 ms línuviðvörun, stingur sér 64 px; hvílir 600 ms | 1 | 70 | 1 | Galdraveður og Draugaljós |
+| **Haugbúi** (P18) | Ver fé sitt: fer aldrei lengra en 96 px frá haugnum, snýr heim ef Sunna er fjær en 140 px (læknast 4/s); högg r 30 (900 ms); haugaeldur r 20 (800 ms, 1 damage) á 7 s fresti; Blossi slekkur loga hans | 90 | 30 | 2 | Kistuherbergi (50% hæða: haugur við kistuna, rís þegar hún er opnuð), Haugaeldur |
+| **Gluggagægir** (P18) | Hreyfist aðeins þegar enginn sér hann: stytta meðan hann er upplýstur OG Sunna miðar að honum (±75°); læðist á bak við hana (55 px/s, eftir 250 ms); hleypur í myrkri; árás innan 18 px (500 ms) | 40 | 120 | 1 | 3. hæð (70%), í horni eða á gangi, aldrei nær öðrum hlut en 2 tiles |
+
+**Galdraveður** (`GALDRAVEDUR`): á 2. og 3. hæð (60%), einu sinni, á gangi eftir tvö hreinsuð bardagaherbergi: borði, vindhviða og þrjár Sendingar í 140 px fjarlægð eftir 800 ms viðvörun. Þær leysast upp þegar Boss-bardagi hefst.
+
+### 34.3 Herbergisbragur (P19; `MOODS`)
+
+Eitt bardagaherbergi á hæð (75%) fær brag meðan bardaginn stendur; engin hætta fyrstu 2 s; ein hætta í einu.
+
+| Bragur | Biome | Hætta | Tölur |
+|---|---|---|---|
+| **Hrunhætta** | Hraunhellar | Dropasteinn fellur: rauð hringviðvörun (r 14) í 900 ms | á 2.5 s fresti (± 0.5); 1 damage á Sunnu, 20 á óvini; 60% á Sunnu, 20% á óvin |
+| **Skafrenningur** | Íshellar | Hviða úr einni af fjórum áttum: viðvörun 1000 ms (ekki rauð), hviða 1500 ms | á 6 s fresti (± 1); ýtir öllu 45 px/s (Sunnu tvöfalt á svelli); ekkert damage |
+| **Glóðagos** | Grýluhellir | 4–6 gígar gjósa til skiptis: rauð hringviðvörun (r 18) í 800 ms, eldsúla 300 ms; gígar lenda aldrei á né við (1 tile) dyr, eldstæði, tunnur eða aðra hluti | á 2 s fresti (± 0.3); 1 damage á Sunnu, 15 á óvini |
+
+### 34.4 Galdrastafir (P20; `STAVES`)
+
+Nýr flokkur safnanlegra hluta við hlið rúna (rúnirnar eru áfram átján). Varanleg áhrif út runið; ekkert vistað. Tákn stafanna eru teiknuð úr línum og hringjum í `STAVE_GLYPHS` (8 × 8 net) og sjást vinstra megin á skjánum fyrir neðan silfrið (22 × 22 px, frá (32, 140)).
+
+**Hvaðan:** þegar Elite hæðarinnar deyr, þegar Haugbúi deyr og þegar Þorgeirsboli deyr liggur eftir **Rauðskinnublað**. E opnar valskjá (`StaveChoiceState`) með tveimur stöfum sem Sunna á ekki; Esc geymir blaðið.
+
+| Stafur | Regla | Tala |
+|---|---|---|
+| **Kaupaloki** | Meira silfur | `silver_mult` × 1.25 |
+| **Veiðistafur** | Óvinir sleppa oftar lýsi | `drop_chance` + 0.12 |
+| **Ginfaxi** | Dash oftar | `dash_cd_mult` × 0.85 |
+| **Rosahringur minni** | Fyrsta höggið í hverjum bardaga er endurgoldið, líka banahögg | 1 per bardaga |
+| **Þjófastafur** | Stolið lýsi kemur strax aftur; þjófurinn glóir | × 1.0, 3000 ms |
+| **Draumstafur** | Leiðin að Boss-salnum sést á kortinu strax og í byrjun hverrar hæðar | – |
+
+### 34.5 Fundir: Fylgja og Óskasteinn (P21; `EVENTS_P21`)
+
+Annar hópur atburða: á hverri hæð er 50% líkur á „fundi“ í öðru bardagaherbergi en atburður hæðarinnar; hver fundur kemur mest einu sinni í runi.
+
+| Fundur | Kostur | Kostar | Áhrif |
+|---|---|---|---|
+| **Fylgja** (hvít tófa) | Rétta henni höndina | – | Hún fylgir Sunnu út hæðina |
+| | Gefa henni bita | 10 silfur | Hún fylgir út runið |
+| **Óskasteinn** | Óska þér ljóss / lífs / auðs | – | +60 lýsi, eða +2 líf (ekki við full líf), eða +35 silfur; aðeins ein ósk |
+
+**Fylgjan** er aðeins útlit og upplýsingar (enginn árekstur, ekki óvinur, lýsir ekkert upp): hún trítlar 18 px á eftir Sunnu og **sér það sem ljósið sér ekki**: þegar óupplýstur óvinur er innan 130 px snýr hún sér að þeim næsta og lítill bláhvítur bendir púlsar 14 px frá henni í þá átt (aldrei nær óvininum en 12 px: hún bendir, hún afhjúpar ekki). Hún hvæsir þegar Skuggabaldur nálgast og bíður við hliðið í Boss-bardaga.
+
+### 34.6 Þorgeirsboli (P22; `ENEMIES["thorgeirsboli"]`, `BOLI`)
+
+Valfrjáls áskorun á 2. og 3. hæð (50%): húð liggur í stærsta bardagaherberginu; þegar það er hreinsað má toga í hana (E). Þá kemur boli úr dimmasta horninu eftir 1200 ms viðvörun. Hurðir læsast ekki; hann fer aldrei út úr herberginu. **Það er aðeins hægt að meiða hann innan úr herberginu hans:** meðan Sunna er utan þess stendur hann við brúnina næst henni sem dökkur, hálfgegnsær skuggi með glóandi augu, tekur ekkert damage (högg gefa aðeins daufan neista) og læknast 3 HP/s; þegar hún stígur inn líða 400 ms (`reenter_ms`) áður en hann getur hafið áhlaup eða baul.
+
+| | Gildi |
+|---|---|
+| HP / hraði / radíus | 220 (× 1.4 per hæð) / 60 / 11 |
+| **Regla: húðslóðin** | Svæði (r 14, 2500 ms, mest 24) á 10 px fresti sem hægja á Sunnu um 40%; ekkert damage; Blossi brennir slóðina |
+| Áhlaup | Línuviðvörun 170 × 18 px í 800 ms, hlaup 230 px/s, 2 damage; á vegg: vankaður 1200 ms og tekur tvöfalt damage; á 2400 ms fresti |
+| Baul | Eftir 1.5 s innan 50 px: hringviðvörun (r 60) í 700 ms, 1 damage og 48 px bakslag |
+| Verðlaun | 40–60 silfur, hjarta (2 líf) og Rauðskinnublað |
+
+## 35. Skjáir, afköst og jafnvægi (bylgja 6)
+
+**Skjáirnir sem eftir voru (P25).** Hnit, raðir, textar og stýring eru óbreytt (kafli 14); aðeins teikningin breyttist. Sameiginlegt: titill með púlsandi bjarma og skrautlínu, dimma og ábending í einu lagi úr cache.
+
+| Skjár | Það sem bættist við |
+|---|---|
+| Achievements | 16 ólík tákn í dökkri skál; opið spjald: tákn í lit með ljóma, grænn rammi, dagsetning; læst: skuggamynd og daufur rammi; framvindustika við „n / N“; verðlaunapeningur við teljarann; glit á achievements sem opnuðust í dag |
+| Tölfræði | Vinstri dálkur í þremur köflum með táknum við lykiltölur; besti sigurtími og lengst náð í gulli; run-sagan sem raðir með vopnatákni og lituðu úrslitamerki (sigur gyllt, dauði rautt, hætt grátt) og skrunstiku |
+| Stillingar | Táknmynd við hverja línu, skilrúm milli hópanna hljóð / skjár / leikur, og lifandi forskoðun til hægri sem fylgir línunni í fókus (stikur sem hækka með sleðanum, nótur, skjár í glugga eða fullur, „12“ yfir draug, kassi sem hristist eftir Screen shake) |
+| Amma prjónar | Amma stór (×7) í stólnum með flöktandi eldbjarma, prjónarnir tifa og hnykillinn rúllar; mynd flíkur í hverri línu; level sem prjónaðar lykkjur; við kaup rennur garnþráður að nýju lykkjunni (720 ms); hak við „Fullt“ |
+| Vopnakistan | Opin kista með bjarma og neistum; hvert vopn á dökkri skál með ljóma í sínum lit; valið vopn með gylltum ramma og sól; læst vopn sem skuggamynd með hengilás (gylltur ef silfur dugar) og lítil mynd af Bossinum við skilyrðið; lásinn klofnar við kaup |
+
+**Afköst (P26).** Útlit er bæti-fyrir-bæti óbreytt (senusamanburður). Mælt með fastri atburðarás, 600 rammar eftir 60 ramma upphitun, miðgildi þriggja keyrslna á þróunarvélinni:
+
+| Atburðarás | Meðalrammi (ms) | 99. hundraðshlutamark (ms) | Viðbætur alls (ms) |
+|---|---|---|---|
+| Bardagi í Hraunhellum með Hrunhættu | 1.76 | 2.92 | 0.36 |
+| Bardagi í Íshellum með Skafrenningi | 1.70 | 2.95 | 0.42 |
+| Bardagi í Grýluhelli með Glóðagosi | 1.69 | 2.57 | 0.46 |
+| Nátttröllið / Jólakötturinn / Grýla í Myrkrinu | 1.44 / 1.57 / 1.86 | 2.43 / 3.17 / 2.87 | 0.34 / 0.45 / 0.67 |
+| Þorgeirsboli með slóð, fylgju og fjóra stafi | 1.29 | 2.21 | 0.30 |
+| Álagsprófið (150 óvinir) | 6.21 | 10.04 | 0.31 |
+| Baðstofan / aðalvalmyndin | 0.50 / 0.65 | 0.83 / 0.85 | – |
+
+Enginn rammi fór yfir 16.6 ms; hæðaskipti (bökun hæðar) taka 71–86 ms einu sinni. Öll cache viðbótanna hafa þak (`anim` 4096 rammar, bjarmar 192, myndir Bossa-atriða 512, strigar ummerkja 96 stærðir).
+
+**Jafnvægi nýs efnis (P27, P28).** Talning yfir 500 seeds × 3 hæðir (hrein föll leiksins) og spilun með bot (230 run). Tíðni á hæð: atburður 100%; fundur 44 / 52 / 39%; haugur við kistu 41 / 40 / 53%; bragur 74–75%; húð Þorgeirsbola 46% (2. og 3. hæð); Galdraveður 58%; Gluggagægir 72% (3. hæð). Að meðaltali 2.6 / 3.7 / 4.4 aukaatriði á hæð og 10.7 í runi (6–15); engin hæð er án nýs efnis. Nýja efnið eykur silfur í sigur-runi um það bil 28% með dæmigerðu vali (609 → 783). Lagfært eftir mælinguna: laun Krumma (5–9 í stað 20–30: kostur sem kostar silfur skilar aldrei meira silfri en hann kostar) og fjórir gallar (gígar Glóðagoss á hlutum, Gluggagægir ofan á atburði, Þorgeirsboli sem mátti drepa áhættulaust úr dyrunum, laun Krumma sem gátu tapast). Aðrar talnatillögur mælingarinnar bíða mannlegrar prófunar (`PROGRESS.md`).
+
+**Reglur sem próf festa um nýja efnið** (`tests/test_p27_balance.py`): hver ný vera og hver hætta gerir 1 eða 2 damage; hver árás og hætta hefur viðvörun ≥ 400 ms; bragur gefur enga hættu fyrstu 1500 ms hið minnsta (nú 2000 ms); allar líkur eru á bilinu 0–1; kostur sem kostar silfur skilar ekki meira silfri en hann kostar; pool 2. og 3. hæðar inniheldur enga nýja veru og Draugur hefur hæsta vægið á 1. hæð; enginn hlutur nýja efnisins lendir á dyrum né ofan á öðrum hlut.
