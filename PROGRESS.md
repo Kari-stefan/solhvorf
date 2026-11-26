@@ -56,8 +56,9 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 | Úttektartól: `--scenes` (46 senur með föstum seed, yfirlitsblöð, ræmur, `--scenes-compare`) | lokið (1357 próf græn; grunnlína í `build/screens/scenes/v1/`) |
 | Úttekt (senumyndir bornar saman við mockup og góðan pixel-art leik) | lokið: níu veikleikar U1–U9 í `POLISH.md`, kafla 1 |
 | `POLISH.md` skrifað og committað | lokið: 28 pakkar í 6 bylgjum |
-| Bylgja 1 (P01–P05) | í vinnslu: P01 lokið og committað (`8747c85`; 0 senur breyttust, 1381 próf, benchmark 4.79 ms); P02 (hreyfimyndir), P03 (dýpt og skraut), P04 (aðalvalmynd og stíll), P05 (baðstofan) í gangi samhliða hjá fjórum `coder`-agentum. Næst: bíða eftir öllum fjórum, samsetning (grid P03 og P05 í `sprites.py`), hlið, commit per pakka, tag `p1`. |
-| Bylgja 2–6 | ekki byrjað |
+| Bylgja 1 (P01–P05) | lokið, tag `p1`: P01 `8747c85`, P02 `8e8c6b8`, P03 `48cfb19`, P04 `108a523`, P05 `5a6a81e`. Hlið: 1470 próf græn, `--smoke` 1800 og 30000 skila 0, benchmark 5.38 ms (grunnlína 4.80). Allar 51 senumynd breyttust; fyrir- og eftir-myndir í `build/screens/scenes/w1_cmp/`. |
+| Bylgja 2 (P06–P10) | í vinnslu: fimm `coder`-agentar samhliða |
+| Bylgja 3–6 | ekki byrjað |
 | Viðauki í DESIGN.md, lokaskýrsla, README, tag `v2` | ekki byrjað |
 
 ### Ákvarðanir áfanga 2
@@ -68,12 +69,15 @@ Fyrirmæli: `goal.txt`. Reglur: `CLAUDE.md`. Áætlun og úttekt: `POLISH.md`. M
 | A2 | Hvernig taka má einn pakka til baka með `git revert` þegar margir pakkar þurfa sömu skrár. | Sjónræn kerfi eru sjálfstæðar einingar sem leikurinn finnur sjálfur (viðbætur), svo pakki er oftast aðeins nýjar skrár. Breytingar á sameiginlegar skrár (`config.py`, `strings.py`, `sprites.py`) fara í merkta kafla hvers pakka með föstum akkerislínum á milli, settar inn af einum `coder` í lok bylgju, pakka fyrir pakka, og committaðar með sínum pakka. | Regla 5 í „MARGIR AGENTAR“ í `goal.txt`. |
 | A3 | Rofinn fyrir senumyndir. | `--scenes DIR` (og `--scenes-compare A B UT`), sem felur í sér headless eins og `--smoke`, í stað þess að hlaða fleiri hlutverkum á `--smoke N`. Senur eru í `solhvorf/scenes/` og nýir pakkar bæta við senum með nýrri skrá. | `goal.txt` biður um nafngreindar senur með föstum seed sem eru sambærilegar fyrir og eftir; sérstakur rofi heldur `--smoke` (bot) og senum (fastar uppstillingar) aðskildum. |
 | A4 | P01 (viðbætur, teiknilög, aukasprites) er undirstaða sem P03 og P05 skrifa á móti; samhliða smíði hefði þýtt að þeir skrifuðu á móti viðmóti sem er ekki til. | P01 er unnið fyrst af einum agent og yfirfarið (allar senur verða að vera óbreyttar án viðbóta). Samhliða hluti bylgju 1 er P02–P05 (fjórir agentar í einu skilaboði). Nýir rofar: `--no-addons` og `--addons A,B`, svo hægt sé að bera saman með og án hverrar viðbótar. | Rétt viðmót skiptir meira máli en 20 mínútur; allar seinni bylgjur byggja á því. |
+| A5 | Yfirferð bylgju 1 (fyrir- og eftir-myndir). | Allir fjórir pakkar samþykktir: baðstofan (P05) og veggir og gólf hæðanna (P03) eru stærstu stökkin; aðalvalmyndin (P04) hreyfist og viðmótið hefur einn stíl; verur hreyfast (P02), lágstemmt í ×2 en sýnilegt. Samsetning: grid P03 (9) og P05 (41) fóru í `EXTRA_SPRITES`; Jólakötturinn og blindað Skoffín fengu fulla hreyfimynd. Kortið í HUD fékk skrautramma frá P04 og heldur honum. Geymt til seinni bylgna (P25): gólfblettir P03 lesast sem felulitir á stórum flötum og hliðarveggir eru þunnir; titilbjarminn er þykkur; Sunna getur gengið yfir húsgögn í baðstofunni (enginn árekstur); brokk Nykurs les veikt; hnappar bregðast ekki við vali. | Viðmið pakkanna í `POLISH.md`; regla 7 í `CLAUDE.md`. |
 
 ### Tekið til baka
 
 *(ekkert enn)*
 
 ### Þarf mannlega prófun (áfangi 2)
+
+- **Bylgja 1.** Hreyfing vera í alvöru glugga: les göngulota Sunnu sem ganga, og aðdragandi óvina sem viðvörun? (ræmur: `python main.py --scenes build/screens/scenes/x --scene sunna_anim_strip --scene enemy_windup_strip`). Baðstofan: er hún hlýleg, og truflar það að Sunna gengur yfir húsgögn? Aðalvalmyndin: hraði norðurljósa og snjós, bjarmi titils. Hæðirnar: sjást óvinir og rauðar viðvaranir jafn vel á nýja gólfinu í öllum þremur biome?
 
 *(fyllt út eftir hverja bylgju)*
 

@@ -172,8 +172,8 @@ V (P16–P19): hver ný vera hefur eina reglu úr þjóðtrú, gerir 1 eða 2 da
 
 | Bylgja | Pakkar | Tag | Staða |
 |---|---|---|---|
-| 1 | P01, P02, P03, P04, P05 | `p1` | í vinnslu: P01 lokið (`8747c85`); P02–P05 í gangi samhliða |
-| 2 | P06, P07, P08, P09, P10 | `p2` | ekki byrjað |
+| 1 | P01, P02, P03, P04, P05 | `p1` | lokið: allir pakkar samþykktir; 1470 próf, benchmark 5.38 ms |
+| 2 | P06, P07, P08, P09, P10 | `p2` | í vinnslu |
 | 3 | P11, P12, P13, P14, P15 | `p3` | ekki byrjað |
 | 4 | P16, P17, P18, P19 | `p4` | ekki byrjað |
 | 5 | P20, P21, P22, P23, P24 | `p5` | ekki byrjað |
