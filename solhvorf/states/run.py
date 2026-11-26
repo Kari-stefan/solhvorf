@@ -2196,7 +2196,13 @@ class RunState(GameState):
                                          b.pos.y + BRAZIER_FLAME_OFFSET[1]), dt, key=b)
         biome = self.ctx.biome
         ps.emit_rate("ambient", (ox, oy), dt, color=biome.particle_color,
-                     area=(ox, oy, VIEW[0], VIEW[1]), drift=ambient_drift(biome.id))
+                     area=(ox, oy, VIEW[0], VIEW[1]), drift=ambient_drift(biome.id),
+                     accept=self._ambient_ok)       # ── V12 ──
+
+    # ── V12 ──
+    def _ambient_ok(self, x, y):
+        """V12: ambient-ögn verður aðeins til á tile sem Sunna hefur séð."""
+        return (int(x) // TILE, int(y) // TILE) in self.floor.seen
 
     def _remove_dead(self):
         if all(e.alive for e in self.entities):
