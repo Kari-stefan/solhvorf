@@ -508,6 +508,95 @@ BOOT = {
 
 # ── Áfangi 2 · P16 ──
 
+# P16 · atburðir úr þjóðtrú (world/events.py)
+EVENT_TEXT = {
+    "alfasteinn": {
+        "title": "Álfasteinn",
+        "prompt": "[E] Skoða steininn",
+        "lines": ("Stór steinn stendur einn í hellinum og blátt ljós skín úr glugga á honum.",
+                  "Þar býr huldufólk, og það man bæði gjafir og móðganir."),
+        "options": {"offer": "Leggja silfur á steininn",
+                    "knock": "Banka á steininn með vopninu",
+                    "leave": "Láta steininn í friði"},
+        "results": {"offer_heal": "Hlý hönd strýkur þér um vangann: +{n} líf.",
+                    "offer_oil": "Lampinn fyllist af sjálfu sér: +{n} lýsi.",
+                    "offer_light": "Álfaljós leggst á vopnið: +{n}% damage á þessari hæð.",
+                    "knock": "Ljósið slokknar og lampinn dofnar: −{n} lýsi. Eitthvað kemur!",
+                    "leave": "Þú gengur hljóðlega framhjá. Einhver kinkar kolli í glugganum."},
+    },
+    "haugaeldur": {
+        "title": "Haugaeldur",
+        "prompt": "[E] Skoða hauginn",
+        "lines": ("Blár logi flöktir yfir grasi grónum haugi.",
+                  "Þar sem haugaeldur brennur er fé í jörðu, en haugbúinn sefur laust."),
+        "options": {"dig": "Grafa eftir fénu",
+                    "douse": "Slökkva logann með lýsi",
+                    "leave": "Ganga burt"},
+        "results": {"dig_safe": "Þú finnur {n} silfur. Haugurinn þegir.",
+                    "dig_wake": "Þú finnur {n} silfur, en moldin rifnar: haugbúinn rís!",
+                    "douse": "Loginn deyr. Í öskunni liggja {n} silfur og haugbúinn sefur.",
+                    "leave": "Þú lætur hinn dauða eiga sitt."},
+    },
+    "krummi": {
+        "title": "Krummi",
+        "prompt": "[E] Gefa krumma gaum",
+        "lines": ("Hrafn situr á steini, hallar undir flatt og krunkar.",
+                  "„Guð launar fyrir hrafninn,“ sagði amma alltaf."),
+        "options": {"feed": "Gefa honum bita",
+                    "shoo": "Reka hann burt"},
+        "results": {"feed": "Krummi flýgur upp og sýnir þér alla hæðina. Hann gleymir þér ekki.",
+                    "shoo": "Krummi flýgur á næsta stein og fylgist með þér úr fjarska."},
+    },
+    "dvergasteinn": {
+        "title": "Dvergasteinn",
+        "prompt": "[E] Tala við dverginn",
+        "lines": ("Dvergur gægist út úr klettinum með hamar og steðja.",
+                  "Dvergar smíða betur en nokkur maður, en vinna aldrei fyrir ekki neitt."),
+        "options": {"sharpen": "Láta brýna vopnið",
+                    "oil": "Biðja um lýsi",
+                    "leave": "Kveðja"},
+        "results": {"sharpen": "Neistar fljúga. Vopnið bítur betur: +{n}% damage á þessari hæð.",
+                    "oil": "Dvergurinn hellir á lampann: +{n} lýsi.",
+                    "leave": "Dvergurinn tautar eitthvað og hverfur inn í steininn."},
+    },
+    "draugaljos": {
+        "title": "Draugaljós",
+        "prompt": "[E] Skoða ljósið",
+        "lines": ("Hrævareldur svífur yfir gólfinu og bíður.",
+                  "Sá sem eltir draugaljós ratar stundum á fé, en oftar í opinn dauðann."),
+        "options": {"follow": "Elta ljósið",
+                    "flare": "Slökkva á því með Blossa",
+                    "leave": "Láta það eiga sig"},
+        "results": {"follow_stash": "Ljósið leiðir þig að felustað: lýsi og silfur!",
+                    "follow_ambush": "Ljósið hverfur og eitthvað kemur úr myrkrinu!",
+                    "flare": "Ljósið springur í neista og er horfið.",
+                    "leave": "Ljósið dofnar og svífur burt."},
+    },
+    "ui": {
+        "hint": "[1]–[{n}] velja · [Esc] fara",
+        "continue": "[Enter] Halda áfram",
+        "cost_silver": "{n} silfur",
+        "cost_oil": "{n} lýsi",
+        "digging": "Þú grefur …",
+    },
+    "banners": {
+        "blessing": "Huldufólkið blessar þig.",
+        "curse": "Huldufólkið reiðist!",
+        "haugbui": "Haugbúinn rís!",
+        "ambush": "Fyrirsát!",
+        "crow": "Krummi launar fyrir sig.",
+        "sharpen": "Vopnið er brýnt.",
+    },
+}
+
+PROMPTS.update({
+    "event_alfasteinn": "[E] Skoða steininn",
+    "event_haugaeldur": "[E] Skoða hauginn",
+    "event_krummi": "[E] Gefa krumma gaum",
+    "event_dvergasteinn": "[E] Tala við dverginn",
+    "event_draugaljos": "[E] Skoða ljósið",
+})
+
 # ── Áfangi 2 · P17 ──
 
 # ── Áfangi 2 · P18 ──

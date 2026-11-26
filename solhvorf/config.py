@@ -856,6 +856,52 @@ OUTLINE = "#0B0C12"
 
 # ── Áfangi 2 · P16 ──
 
+# P16 · atburðir úr þjóðtrú (world/events.py)
+EVENTS = {
+    "order": ("alfasteinn", "haugaeldur", "krummi", "dvergasteinn", "draugaljos"),
+    "room_types": ("combat",),          # atburðurinn stendur í bardagaherbergi
+    "seed_salt": 0x5E7E16,              # eigin slembiröð atburða (ekki run.rng)
+    "min_gap_tiles": 2,                 # minnst 2 tiles frá dyrum, eldstæðum, tunnum, hlutum
+    "center_gap_tiles": 2,              # og frá miðju herbergis (verðlaun hreinsaðs herbergis)
+    "wall_gap_tiles": 1,                # allir 8 nágrannar eru gólf (hluturinn snertir ekki vegg)
+    "spawn_warn_ms": 800,               # viðvörun á undan óvinum (eins og WAVES["telegraph_ms"])
+    "spawn_dist": (40, 96),             # óvinir birtast í þessari fjarlægð frá Sunnu (px)
+    "spawn_stagger_ms": 120,            # bil milli viðvarana þegar fleiri en einn birtist
+    "light_radius": 30,                 # dauft ljós hlutarins (aðeins útlit, telur ekki í is_lit)
+    "alfasteinn": {
+        "options": ("offer", "knock", "leave"),
+        "offer": {"cost_silver": 15, "blessings": ("heal", "oil", "light"),
+                  "heal": 2, "oil": 40, "damage_bonus": 0.15},
+        "knock": {"lose_oil": 25, "spawn": "draugur", "count": 2},
+        "leave": {},
+    },
+    "haugaeldur": {
+        "options": ("dig", "douse", "leave"),
+        "dig": {"dig_ms": 2000, "silver": (30, 45), "wake_chance": 0.5,
+                "spawn": "haugbui", "fallback": "draugur", "fallback_elite": True},
+        "douse": {"cost_oil": 10, "silver": 15},
+        "leave": {},
+    },
+    "krummi": {
+        "options": ("feed", "shoo"),
+        "feed": {"cost_silver": 10, "reveal": True, "reward": (20, 30)},
+        "shoo": {"follow": True},
+    },
+    "dvergasteinn": {
+        "options": ("sharpen", "oil", "leave"),
+        "sharpen": {"cost_silver": 25, "damage_bonus": 0.25},
+        "oil": {"cost_silver": 15, "oil": 50},
+        "leave": {},
+    },
+    "draugaljos": {
+        "options": ("follow", "flare", "leave"),
+        "follow": {"stash_chance": 0.5, "oil": 30, "silver": 15, "spawn": "sending",
+                   "fallback": "draugur", "count": 3, "float_ms": 1400, "float_px": (40, 72)},
+        "flare": {},
+        "leave": {},
+    },
+}
+
 # ── Áfangi 2 · P17 ──
 
 # ── Áfangi 2 · P18 ──
