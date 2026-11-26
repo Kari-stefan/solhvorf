@@ -610,6 +610,15 @@ BANNERS.update({
 
 # ── Áfangi 2 · P18 ──
 
+# P18 · Haugbúi og Gluggagægir
+ENEMY_NAMES.update({
+    "haugbui": "Haugbúi",
+    "gluggagaegir": "Gluggagægir",
+})
+BANNERS.update({
+    "haugbui": "Haugbúinn vaknar.",
+})
+
 # ── Áfangi 2 · P19 ──
 
 # ── Áfangi 2 · lok bylgju 4 ──

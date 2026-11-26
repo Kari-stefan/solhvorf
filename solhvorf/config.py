@@ -939,6 +939,46 @@ GALDRAVEDUR = {
 
 # ── Áfangi 2 · P18 ──
 
+# P18 · Haugbúi og Gluggagægir (entities/enemies/haugbui.py, gluggagaegir.py) og
+# reimleikar þeirra (addons/haunts.py)
+ENEMIES.update({
+    "haugbui": {
+        "cls": "Haugbui", "biome": 1, "hp": 90,
+        "speed": 30, "damage": 2, "radius": 9,
+        "threat": 0, "silver": (20, 30), "size": 24,
+        "windup_ms": 900, "hit_range": 30,
+        "active_ms": 120, "recover_ms": 800,
+        "leash": 96, "return_dist": 140,
+        "heal_per_s": 4, "home_eps": 3,
+        "flame_first_ms": 2500, "flame_cd_ms": 7000,
+        "flame_range": 150, "flame_windup_ms": 800,
+        "flame_radius": 20, "flame_damage": 1,
+        "flame_active_ms": 150,
+    },
+    "gluggagaegir": {
+        "cls": "Gluggagaegir", "biome": 3, "hp": 40,
+        "speed": 120, "damage": 1, "radius": 6,
+        "threat": 0, "silver": (4, 8), "size": 16,
+        "windup_ms": 500, "hit_range": 18,
+        "active_ms": 100, "recover_ms": 600,
+        "wake_dist": 160,
+        "see_half_angle": 75, "sneak_speed": 55,
+        "unfreeze_ms": 250,
+    },
+})
+
+HAUNTS = {
+    "salt_haug": 0x48A06B, "salt_glugg": 0x61E66A,
+    "seed_mul": 1000003, "floor_mul": 7919,
+    "haug_chance": 0.5, "haug_dx": 44, "haug_dy": -6,
+    "haug_clear": (16, 10),          # hálf breidd og hæð haugsins (px): tiles undir eru gólf
+    "rise_ms": 800,
+    "glugg_biome": 3, "glugg_chance": 0.7, "glugg_corridor_chance": 0.3,
+    "glugg_door_gap": 3,             # tiles frá dyrum á gangi
+    "light_radius": 44, "light_color": (60, 110, 230),
+    "flame_dy": -12,                 # logi yfir miðju haugsins (px)
+}
+
 # ── Áfangi 2 · P19 ──
 
 # ── Áfangi 2 · lok bylgju 4 ──

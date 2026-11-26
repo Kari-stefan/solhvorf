@@ -54,6 +54,7 @@ STYLES = {
     "gryla": HEAVY,
     "utburdur": CRAWL,          # áfangi 2, P17
     "sending": HOVER,           # áfangi 2, P17
+    "haugbui": HEAVY,           # áfangi 2, P18
 }
 DEFAULT_STYLE = WALK
 
