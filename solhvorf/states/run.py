@@ -28,8 +28,14 @@ Innkomur sem má sleppa eru í meta (vistast). abandon(): run_ended("abandoned")
 `test_room=True` heldur prufuherbergi M1: Floor(24, 16) með 20 × 12 tiles af
 gólfi í (2, 2)–(21, 13), 2 tiles af vegg allt í kring og þremur 2 × 2
 súlum; engin þoka, ekkert minimap og enginn stigi.
+
+v3 · V02: `enter` opnar EventScope á game.events og `exit` lokar honum, svo ekkert sem
+gerðist áskrifandi í runinu (t.d. Boss sem dó ekki) heldur RunState á lífi;
+`gc.collect()` í lok `exit` og `load_floor` (aðeins í glugga og smoke). Varðhundurinn
+(world/watchdog.py) leysir bardaga sem geta ekki klárast.
 """
 
+import gc
 import math
 import random
 
@@ -71,6 +77,7 @@ from ..world.fov import Fov
 from ..world.generator import FloorGenerator
 from ..world.run_context import SEALS_REQUIRED, RunContext
 from ..world.spawner import WaveDirector
+from ..world.watchdog import FightWatchdog
 from .base import GameState
 
 # ── Prufuherbergi (M1), í tiles ──
@@ -445,6 +452,9 @@ class RunState(GameState):
         self.floor_image = None
         self._floor_image_of = None     # hæðin sem floor_image á við
         self._defer_floor_hooks = False
+        # v3 · V02: áskriftir runsins (EventScope) og varðhundurinn
+        self._event_scope = None
+        self.watchdog = FightWatchdog(self)
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -459,6 +469,13 @@ class RunState(GameState):
     def enter(self, seed=None, test_room=False, biome_index=1, weapon=None,
               addon_classes=None, **kwargs):
         """`addon_classes` (aðeins próf): viðbótaklasar í stað discover()/select()."""
+        if self.game is not None:
+            # v3 · V02: allt sem gerist áskrifandi í runinu lendir í scope runsins
+            # (sé runið opnað aftur án exit er gamla scope-inu lokað fyrst).
+            old_scope = getattr(self, "_event_scope", None)
+            if old_scope is not None:
+                old_scope.close()
+            self._event_scope = self.game.events.scope()
         seed = WORLD["fallback_seed"] if seed is None else int(seed)
         self.addons = AddonHost(self, classes=())
         meta = getattr(self.game, "meta", None)
@@ -518,9 +535,23 @@ class RunState(GameState):
         self.ctx.rune_manager.clear()
         if self.hud is not None:
             self.hud.close()
+        scope = getattr(self, "_event_scope", None)
+        if scope is not None:           # v3 · V02: allar áskriftir runsins fara
+            scope.close()
+            self._event_scope = None
         if self.game is not None:
             self.game.events.unsubscribe_owner(self)
             self.game.events.clear()
+        self._collect_garbage()
+
+    def _collect_garbage(self):
+        """v3 · V02: gc.collect() í lok exit og load_floor (fade felur tímann), aðeins í
+        glugga og smoke; próf án glugga borga það ekki."""
+        game = self.game
+        if game is None:
+            return
+        if not getattr(game, "headless", True) or getattr(game, "smoke", False):
+            gc.collect()
 
     def _subscribe(self, bus):
         bus.unsubscribe_owner(self)
@@ -542,6 +573,7 @@ class RunState(GameState):
         bus.subscribe("daybreak", self._on_daybreak, owner=self)
         bus.subscribe("projectile_exploded", self._on_projectile_exploded, owner=self)
         bus.subscribe("settings_changed", self._on_settings_changed, owner=self)
+        self.watchdog.bind(bus)             # v3 · V02: framvinda bardaga
 
     @property
     def _bus(self):
@@ -643,6 +675,7 @@ class RunState(GameState):
         self._intro_rng = random.Random(mix_seed(self.ctx.seed, self.ctx.biome_index)
                                         ^ INTRO_SEED_SALT)
         self._hall_barrel_ms = 0.0
+        self.watchdog.reset()               # v3 · V02: ný hæð
 
     def _start_player(self, pos):
         """Sunna er búin til einu sinni í runi (fyrsta hæð); á næstu hæðum fylgir sami
@@ -787,6 +820,7 @@ class RunState(GameState):
         if self._bus is not None:
             self._bus.emit("floor_entered", biome=ctx.biome.id)
         self._floor_hooks()
+        self._collect_garbage()             # v3 · V02: gamla hæðin fer (undir fade)
 
     def _floor_hooks(self):
         """Lok hæðar (load_floor og prufuherbergið): nýtt afrit gólfmyndarinnar í
@@ -1226,6 +1260,7 @@ class RunState(GameState):
                     self._emit("room_entered", room_type=room.type, index=room.index)
         room = self.room
         self._check_boss_fight()
+        self.watchdog.update(dt)            # v3 · V02: bardagi sem getur ekki klárast
         director = self.director
         if director.active:
             waves_left = len(director.waves)

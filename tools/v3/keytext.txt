@@ -1,0 +1,101 @@
+ENG  ACHIEVEMENTS.solstice.condition: Sigraðu Grýlu og kláraðu run.   <- ['run']
+ENG  ACHIEVEMENTS.untouched.condition: Sigraðu Boss án þess að missa líf.   <- ['Boss']
+ENG  ACHIEVEMENTS.last_drop.condition: Sigraðu Boss með 5 lýsi eða minna eftir.   <- ['Boss']
+ENG  ACHIEVEMENTS.master.condition: Kláraðu run með hverju vopnanna fjögurra.   <- ['run']
+ENG  ACHIEVEMENTS.before_dawn.condition: Kláraðu run á innan við 15:00.   <- ['run']
+ENG  ACHIEVEMENTS.knitting.condition: Kauptu öll level af öllum flíkum.   <- ['level']
+ENG  ACHIEVEMENTS.dancer.condition: Dash-aðu í gegnum 100 árásir með i-frames (samtals).   <- ['Dash', 'i-frames']
+KEY  ACHIEVEMENTS_SCREEN.hint: [Esc] loka
+KEY  AMMA.hint: [W/S] velja · [Enter] kaupa · [Esc] loka
+KEY  EVENT_TEXT.alfasteinn.prompt: [E] Skoða steininn
+ENG  EVENT_TEXT.alfasteinn.results.offer_light: Álfaljós leggst á vopnið: +{n}% damage á þessari hæð.   <- ['damage']
+KEY  EVENT_TEXT.haugaeldur.prompt: [E] Skoða hauginn
+KEY  EVENT_TEXT.krummi.prompt: [E] Gefa krumma gaum
+KEY  EVENT_TEXT.dvergasteinn.prompt: [E] Tala við dverginn
+ENG  EVENT_TEXT.dvergasteinn.results.sharpen: Neistar fljúga. Vopnið bítur betur: +{n}% damage á þessari hæð.   <- ['damage']
+KEY  EVENT_TEXT.draugaljos.prompt: [E] Skoða ljósið
+KEY  EVENT_TEXT.ui.hint: [1]–[{n}] velja · [Esc] fara
+KEY  EVENT_TEXT.ui.continue: [Enter] Halda áfram
+KEY  EVENT_TEXT_P21.fylgja.prompt: [E] Krjúpa hjá tófunni
+KEY  EVENT_TEXT_P21.oskasteinn.prompt: [E] Taka steininn
+ENG  GAME_OVER.kills: Kills   <- ['Kills']
+ENG  GAME_OVER.damage: Damage   <- ['Damage']
+ENG  GAME_OVER.seed: seed {seed}   <- ['seed']
+ENG  GARMENT_EFFECTS.vettlingar: +4% damage á level   <- ['damage', 'level']
+ENG  GARMENT_EFFECTS.hufa: Lýsi brennur 5% hægar á level   <- ['level']
+ENG  GARMENT_EFFECTS.skor: Dash cooldown 5% styttra á level   <- ['Dash', 'cooldown', 'level']
+ENG  GARMENT_EFFECTS.sokkar: +3% hraði á level   <- ['level']
+ENG  GARMENT_EFFECTS.trefill: +10% silfur á level   <- ['level']
+ENG  GARMENT_EFFECTS.peysa: +1 hámarkslíf á level   <- ['level']
+KEY  HINTS.move: WASD: hreyfa
+KEY  HINTS.attack: LMB: árás
+KEY  HINTS.dash: Bil: Dash
+ENG  HINTS.dash: Bil: Dash   <- ['Dash']
+KEY  HINTS.barrel: E: taka lýsi
+KEY  HINTS.brazier: E: kveikja ({cost} lýsi)
+KEY  HINTS.flare: Q: Blossi ({cost} lýsi)
+KEY  HUD.slot_lmb: LMB
+KEY  HUD.slot_rmb: RMB
+KEY  HUD.slot_flare: Q
+KEY  HUD.slot_dash: BIL
+ENG  HUD.boss_phase_name: {title}: {phase}   <- ['phase']
+ENG  MENU.achievements: Achievements   <- ['Achievements']
+KEY  MERCHANT.hint: [W/S] velja · [Enter] kaupa · [Esc] loka
+ENG  PAUSE.run_info: {floor}. hæð · {time} · seed {seed}   <- ['seed']
+KEY  PROMPTS.stairs: [E] Niður á næstu hæð
+KEY  PROMPTS.brazier: [E] Kveikja ({cost} lýsi)
+KEY  PROMPTS.barrel: [E] Taka lýsi
+KEY  PROMPTS.chest: [E] Opna kistu
+KEY  PROMPTS.rune_stone: [E] Lesa rúnir
+KEY  PROMPTS.merchant: [E] Versla
+KEY  PROMPTS.amma: [E] Tala við Ömmu
+KEY  PROMPTS.weapon_chest: [E] Opna vopnakistuna
+KEY  PROMPTS.door: [E] Út í nóttina
+KEY  PROMPTS.event_alfasteinn: [E] Skoða steininn
+KEY  PROMPTS.event_haugaeldur: [E] Skoða hauginn
+KEY  PROMPTS.event_krummi: [E] Gefa krumma gaum
+KEY  PROMPTS.event_dvergasteinn: [E] Tala við dverginn
+KEY  PROMPTS.event_draugaljos: [E] Skoða ljósið
+KEY  PROMPTS.stave_page: [E] Lesa Rauðskinnublaðið
+KEY  PROMPTS.event_fylgja: [E] Krjúpa hjá tófunni
+KEY  PROMPTS.event_oskasteinn: [E] Taka steininn
+KEY  PROMPTS.boli_hide: [E] Toga í húðina
+ENG  ROOM_TYPES.elite: Elite   <- ['Elite']
+ENG  ROOM_TYPES.boss: Boss-salur   <- ['Boss']
+ENG  RUNES.kaun.effect: 20% líkur á crit sem tvöfaldar damage.   <- ['crit', 'damage']
+ENG  RUNES.hagall.effect: Dash skilur eftir haglél: 12 damage á alla innan 24 px frá upphafsstað.   <- ['Dash', 'damage']
+ENG  RUNES.naud.effect: Við 2 líf eða minna: +30% damage og +15% hraði.   <- ['damage']
+ENG  RUNES.tyr.effect: +20% melee damage.   <- ['damage', 'melee']
+ENG  RUNES.logur.effect: Dash cooldown 30% styttra.   <- ['Dash', 'cooldown']
+KEY  RUNES.yr.effect: Sérárásir (RMB) kosta 30% minna lýsi og skot fljúga 25% hraðar.
+ENG  RUNES.aegishjalmur.effect: Eftir Blossa flýja óvinir innan 80 px í 3000 ms og Blossi cooldown er 2000 ms.   <- ['cooldown']
+KEY  RUNE_CHOICE.pick: [{n}]
+KEY  RUNE_CHOICE.skip:  · [Esc] sleppa
+KEY  SETTINGS.hint: [W/S] velja · [A/D] breyta · [Esc] loka
+ENG  SETTINGS.fullscreen: Fullscreen   <- ['Fullscreen']
+ENG  SETTINGS.vsync: VSync   <- ['VSync']
+ENG  SETTINGS.damage_numbers: Damage numbers   <- ['Damage']
+ENG  SETTINGS.show_fps: FPS   <- ['FPS']
+ENG  SETTINGS.screen_shake: Screen shake   <- ['Screen shake']
+ENG  STATS_LABELS.runs_started: Runs hafin   <- ['Runs']
+ENG  STATS_LABELS.runs_won: Runs unnin   <- ['Runs']
+ENG  STATS_LABELS.kills_by_enemy: Kills per óvinategund   <- ['Kills']
+ENG  STATS_LABELS.bosses_defeated: Bosses sigraðir (per Boss)   <- ['Boss', 'Bosses']
+ENG  STATS_LABELS.damage_dealt: Damage gert   <- ['Damage']
+ENG  STATS_LABELS.dashes: Dash samtals   <- ['Dash']
+ENG  STATS_LABELS.iframe_dodges: Árásir forðaðar með i-frames   <- ['i-frames']
+ENG  STATS_LABELS.dark_kills: Kills utan ljóss   <- ['Kills']
+ENG  STATS_LABELS.runs_by_weapon: Runs per vopn   <- ['Runs']
+ENG  STATS_SCREEN.history: Síðustu runs   <- ['runs']
+ENG  STATS_SCREEN.empty: Engin run enn.   <- ['run']
+KEY  STATS_SCREEN.hint: [W/S] skruna · [Esc] loka
+ENG  STAVE_TEXT.ginfaxi.effect: Dash cooldown {pct}% styttra.   <- ['Dash', 'cooldown']
+ENG  STAVE_TEXT.ginfaxi.banner: Ginfaxi: hraðara Dash.   <- ['Dash']
+ENG  STAVE_TEXT.draumstafur.effect: Leiðin að Boss-salnum sést strax á kortinu, og á hverri nýrri hæð.   <- ['Boss']
+KEY  STAVE_TEXT.ui.pick: [{n}]
+KEY  STAVE_TEXT.ui.pick_suffix:  eða A / D og Enter
+KEY  STAVE_TEXT.ui.skip:  · Esc: geyma blaðið
+ENG  TOAST.title: Achievement opnað   <- ['Achievement']
+KEY  WEAPON_CHEST.hint: [W/S] velja · [Enter] velja eða kaupa · [Esc] loka
+ENG  WEAPON_STYLES.sax: Hraði: þriggja högga combo upp við óvininn.   <- ['combo']
+leikmannsstrengir 433; med takkaheiti 49; med enskum leikjahugtokum 51

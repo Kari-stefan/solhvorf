@@ -763,3 +763,16 @@ BANNERS.update({
 # ── Áfangi 2 · P28 ──
 
 # ── Áfangi 2 · lok bylgju 6 ──
+
+# ══ v3 ══ Nýtt efni v3 fer í kafla síns pakka hér fyrir neðan (PLAN-V3.md).
+
+# ── v3 · V02 ──
+
+# V02 · lekinn og varðhundurinn (core/events.py, world/watchdog.py)
+BANNERS.update({
+    "watchdog": "Eitthvað flýr út í myrkrið.",
+})
+SMOKE_REPORT.update({
+    "live_runs": "Lifandi RunState: {runs} · hlustendur: {listeners}",
+    "watchdog": "inngrip varðhunds: {n}",
+})

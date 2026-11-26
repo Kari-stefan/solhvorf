@@ -1,0 +1,925 @@
+{
+ "freq": {
+  "1": {
+   "floors": 500,
+   "event:dvergasteinn": 107,
+   "mood:hrun": 372,
+   "event:draugaljos": 93,
+   "encounter_planned:fylgja": 109,
+   "encounter:fylgja": 109,
+   "event:krummi": 88,
+   "haug": 204,
+   "encounter_planned:oskasteinn": 112,
+   "encounter:oskasteinn": 112,
+   "event:alfasteinn": 109,
+   "event:haugaeldur": 103
+  },
+  "2": {
+   "floors": 500,
+   "event:haugaeldur": 100,
+   "encounter_planned:fylgja": 133,
+   "encounter:fylgja": 133,
+   "boli_hide": 232,
+   "galdravedur_armed": 290,
+   "event:alfasteinn": 96,
+   "mood:skafrenningur": 376,
+   "event:draugaljos": 107,
+   "event:dvergasteinn": 87,
+   "haug": 199,
+   "encounter_planned:oskasteinn": 129,
+   "encounter:oskasteinn": 129,
+   "event:krummi": 110,
+   "boli_roll_but_no_spot": 6
+  },
+  "3": {
+   "floors": 500,
+   "event:draugaljos": 89,
+   "gluggagaegir": 359,
+   "mood:glodagos": 370,
+   "craters_sum": 1773,
+   "boli_hide": 232,
+   "event:krummi": 121,
+   "galdravedur_armed": 291,
+   "event:haugaeldur": 98,
+   "encounter_planned:oskasteinn": 101,
+   "encounter:oskasteinn": 101,
+   "haug": 265,
+   "boli_roll_but_no_spot": 6,
+   "event:dvergasteinn": 100,
+   "event:alfasteinn": 92,
+   "encounter_planned:fylgja": 93,
+   "encounter:fylgja": 93
+  }
+ },
+ "extras_dist": {
+  "1": {
+   "1": 32,
+   "2": 201,
+   "3": 205,
+   "4": 62
+  },
+  "2": {
+   "1": 10,
+   "2": 56,
+   "3": 141,
+   "4": 172,
+   "5": 100,
+   "6": 21
+  },
+  "3": {
+   "1": 2,
+   "2": 25,
+   "3": 83,
+   "4": 154,
+   "5": 143,
+   "6": 72,
+   "7": 21
+  }
+ },
+ "empty_floor": {},
+ "run_extras": {
+  "6": 2,
+  "7": 8,
+  "8": 44,
+  "9": 72,
+  "10": 102,
+  "11": 106,
+  "12": 81,
+  "13": 57,
+  "14": 20,
+  "15": 8
+ },
+ "room_stack": {
+  "1|boli": 237,
+  "1|encounter": 497,
+  "1|event": 1085,
+  "1|glugg": 108,
+  "1|mood": 637,
+  "2|boli+encounter": 36,
+  "2|boli+event": 81,
+  "2|boli+glugg": 17,
+  "2|boli+mood": 52,
+  "2|encounter+glugg": 17,
+  "2|encounter+mood": 99,
+  "2|event+glugg": 57,
+  "2|event+mood": 243,
+  "2|glugg+mood": 28,
+  "3|boli+encounter+glugg": 3,
+  "3|boli+encounter+mood": 13,
+  "3|boli+event+glugg": 2,
+  "3|boli+event+mood": 21,
+  "3|boli+glugg+mood": 2,
+  "3|encounter+glugg+mood": 12,
+  "3|event+glugg+mood": 11
+ },
+ "room_stack_examples": {
+  "boli+glugg+mood": [
+   [
+    1,
+    3,
+    9
+   ],
+   [
+    141,
+    3,
+    6
+   ]
+  ],
+  "event+mood": [
+   [
+    2,
+    2,
+    7
+   ],
+   [
+    3,
+    1,
+    4
+   ],
+   [
+    4,
+    1,
+    6
+   ]
+  ],
+  "boli+encounter": [
+   [
+    2,
+    2,
+    1
+   ],
+   [
+    31,
+    3,
+    7
+   ],
+   [
+    43,
+    2,
+    9
+   ]
+  ],
+  "boli+event": [
+   [
+    3,
+    2,
+    4
+   ],
+   [
+    10,
+    3,
+    6
+   ],
+   [
+    21,
+    2,
+    5
+   ]
+  ],
+  "boli+event+mood": [
+   [
+    5,
+    2,
+    8
+   ],
+   [
+    24,
+    2,
+    8
+   ],
+   [
+    46,
+    3,
+    5
+   ]
+  ],
+  "event+glugg": [
+   [
+    8,
+    3,
+    8
+   ],
+   [
+    24,
+    3,
+    8
+   ],
+   [
+    27,
+    3,
+    4
+   ]
+  ],
+  "encounter+mood": [
+   [
+    10,
+    2,
+    6
+   ],
+   [
+    22,
+    3,
+    5
+   ],
+   [
+    26,
+    2,
+    8
+   ]
+  ],
+  "glugg+mood": [
+   [
+    11,
+    3,
+    7
+   ],
+   [
+    31,
+    3,
+    9
+   ],
+   [
+    111,
+    3,
+    1
+   ]
+  ],
+  "boli+mood": [
+   [
+    13,
+    2,
+    3
+   ],
+   [
+    15,
+    2,
+    8
+   ],
+   [
+    27,
+    3,
+    6
+   ]
+  ],
+  "boli+encounter+mood": [
+   [
+    29,
+    2,
+    5
+   ],
+   [
+    133,
+    3,
+    8
+   ],
+   [
+    150,
+    2,
+    9
+   ]
+  ],
+  "boli+glugg": [
+   [
+    29,
+    3,
+    5
+   ],
+   [
+    77,
+    3,
+    6
+   ],
+   [
+    107,
+    3,
+    4
+   ]
+  ],
+  "event+glugg+mood": [
+   [
+    33,
+    3,
+    8
+   ],
+   [
+    75,
+    3,
+    9
+   ],
+   [
+    131,
+    3,
+    7
+   ]
+  ],
+  "boli+encounter+glugg": [
+   [
+    38,
+    3,
+    9
+   ],
+   [
+    314,
+    3,
+    6
+   ],
+   [
+    457,
+    3,
+    7
+   ]
+  ],
+  "encounter+glugg+mood": [
+   [
+    60,
+    3,
+    4
+   ],
+   [
+    69,
+    3,
+    4
+   ],
+   [
+    88,
+    3,
+    6
+   ]
+  ],
+  "boli+event+glugg": [
+   [
+    92,
+    3,
+    3
+   ],
+   [
+    486,
+    3,
+    4
+   ]
+  ],
+  "encounter+glugg": [
+   [
+    96,
+    3,
+    9
+   ],
+   [
+    130,
+    3,
+    6
+   ],
+   [
+    143,
+    3,
+    5
+   ]
+  ]
+ },
+ "hard_collisions": {
+  "boli_hide|crater": 8,
+  "event|crater": 8,
+  "crater|barrel": 7,
+  "gluggagaegir|crater": 3,
+  "event|gluggagaegir": 1,
+  "encounter|crater": 2
+ },
+ "hard_examples": [
+  {
+   "seed": 1,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    52,
+    6
+   ]
+  },
+  {
+   "seed": 23,
+   "floor": 3,
+   "a": "event:dvergasteinn",
+   "b": "crater",
+   "tile": [
+    72,
+    24
+   ]
+  },
+  {
+   "seed": 36,
+   "floor": 3,
+   "a": "crater",
+   "b": "barrel",
+   "tile": [
+    21,
+    29
+   ]
+  },
+  {
+   "seed": 50,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    68,
+    23
+   ]
+  },
+  {
+   "seed": 60,
+   "floor": 3,
+   "a": "crater",
+   "b": "barrel",
+   "tile": [
+    66,
+    26
+   ]
+  },
+  {
+   "seed": 67,
+   "floor": 3,
+   "a": "crater",
+   "b": "barrel",
+   "tile": [
+    19,
+    44
+   ]
+  },
+  {
+   "seed": 73,
+   "floor": 3,
+   "a": "event:alfasteinn",
+   "b": "crater",
+   "tile": [
+    66,
+    4
+   ]
+  },
+  {
+   "seed": 96,
+   "floor": 3,
+   "a": "event:draugaljos",
+   "b": "crater",
+   "tile": [
+    39,
+    23
+   ]
+  },
+  {
+   "seed": 107,
+   "floor": 3,
+   "a": "event:krummi",
+   "b": "crater",
+   "tile": [
+    40,
+    24
+   ]
+  },
+  {
+   "seed": 108,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    68,
+    4
+   ]
+  },
+  {
+   "seed": 129,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    32,
+    24
+   ]
+  },
+  {
+   "seed": 141,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    58,
+    25
+   ]
+  },
+  {
+   "seed": 154,
+   "floor": 3,
+   "a": "crater",
+   "b": "barrel",
+   "tile": [
+    20,
+    38
+   ]
+  },
+  {
+   "seed": 175,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    72,
+    11
+   ]
+  },
+  {
+   "seed": 207,
+   "floor": 3,
+   "a": "event:haugaeldur",
+   "b": "crater",
+   "tile": [
+    39,
+    10
+   ]
+  },
+  {
+   "seed": 222,
+   "floor": 3,
+   "a": "boli_hide",
+   "b": "crater",
+   "tile": [
+    37,
+    3
+   ]
+  },
+  {
+   "seed": 225,
+   "floor": 3,
+   "a": "event:haugaeldur",
+   "b": "crater",
+   "tile": [
+    25,
+    39
+   ]
+  },
+  {
+   "seed": 229,
+   "floor": 3,
+   "a": "gluggagaegir",
+   "b": "crater",
+   "tile": [
+    30,
+    31
+   ]
+  },
+  {
+   "seed": 247,
+   "floor": 3,
+   "a": "gluggagaegir",
+   "b": "crater",
+   "tile": [
+    55,
+    27
+   ]
+  },
+  {
+   "seed": 251,
+   "floor": 3,
+   "a": "event:draugaljos",
+   "b": "crater",
+   "tile": [
+    13,
+    39
+   ]
+  }
+ ],
+ "near": {
+  "gluggagaegir|crater": 21,
+  "event|crater": 51,
+  "encounter|crater": 21,
+  "event|gluggagaegir": 5,
+  "boli_hide|crater": 25,
+  "encounter|gluggagaegir": 3,
+  "gluggagaegir|boli_hide": 1
+ },
+ "n_seeds": 500,
+ "economy": {
+  "option_values": {
+   "alfasteinn": {
+    "offer": {
+     "silver": -15,
+     "oil": 13.333333333333334,
+     "hp": 0.6666666666666666,
+     "note": "1/3 líf +2, 1/3 lýsi +40, 1/3 +15% damage út hæðina"
+    },
+    "knock": {
+     "silver": 3.0,
+     "oil": -25,
+     "hp": 0.0,
+     "note": "2 Draugar (silfur þeirra)"
+    },
+    "leave": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "haugaeldur": {
+    "dig": {
+     "silver": 50.0,
+     "oil": 0.0,
+     "hp": 0.0,
+     "note": "30–45 + 50% Haugbúi (20–30 silfur, Rauðskinnublað)"
+    },
+    "douse": {
+     "silver": 15,
+     "oil": -10,
+     "hp": 0.0
+    },
+    "leave": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "krummi": {
+    "feed": {
+     "silver": 15.0,
+     "oil": 0.0,
+     "hp": 0.0,
+     "note": "−10 strax, 20–30 við næstu hreinsun (× silfurmargfaldari)"
+    },
+    "shoo": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "dvergasteinn": {
+    "sharpen": {
+     "silver": -25,
+     "oil": 0.0,
+     "hp": 0.0,
+     "note": "+25% damage út hæðina"
+    },
+    "oil": {
+     "silver": -15,
+     "oil": 50,
+     "hp": 0.0
+    },
+    "leave": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "draugaljos": {
+    "follow": {
+     "silver": 8.25,
+     "oil": 15.0,
+     "hp": 0.0,
+     "note": "50% lýsi 30 + silfur 15, 50% 3 Sendingar"
+    },
+    "flare": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0,
+     "note": "kostar ekkert"
+    },
+    "leave": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "fylgja": {
+    "hand": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0,
+     "note": "aðeins útlit/bendir"
+    },
+    "bite": {
+     "silver": -10,
+     "oil": 0.0,
+     "hp": 0.0
+    },
+    "leave": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   },
+   "oskasteinn": {
+    "light": {
+     "silver": 0.0,
+     "oil": 60,
+     "hp": 0.0
+    },
+    "life": {
+     "silver": 0.0,
+     "oil": 0.0,
+     "hp": 2
+    },
+    "wealth": {
+     "silver": 35,
+     "oil": 0.0,
+     "hp": 0.0
+    }
+   }
+  },
+  "waves": {
+   "pool": {
+    "1": {
+     "enemies": 26.87,
+     "enemy_silver": 66.02,
+     "utburdur_per_floor": 2.038,
+     "combat_fights_with_utburdur": {
+      "0": 0.606,
+      "1": 0.333,
+      "2": 0.062
+     }
+    },
+    "2": {
+     "enemies": 29.49,
+     "enemy_silver": 103.03,
+     "utburdur_per_floor": 0.0,
+     "combat_fights_with_utburdur": {
+      "0": 1.0
+     }
+    },
+    "3": {
+     "enemies": 40.24,
+     "enemy_silver": 119.56,
+     "utburdur_per_floor": 0.0,
+     "combat_fights_with_utburdur": {
+      "0": 1.0
+     }
+    }
+   },
+   "pool_no_utburdur": {
+    "1": {
+     "enemies": 27.98,
+     "enemy_silver": 69.02,
+     "utburdur_per_floor": 0.0,
+     "combat_fights_with_utburdur": {
+      "0": 1.0
+     }
+    },
+    "2": {
+     "enemies": 29.49,
+     "enemy_silver": 103.03,
+     "utburdur_per_floor": 0.0,
+     "combat_fights_with_utburdur": {
+      "0": 1.0
+     }
+    },
+    "3": {
+     "enemies": 40.24,
+     "enemy_silver": 119.59,
+     "utburdur_per_floor": 0.0,
+     "combat_fights_with_utburdur": {
+      "0": 1.0
+     }
+    }
+   }
+  },
+  "baseline_silver_per_floor": {
+   "1": {
+    "enemies+elite": 66.0,
+    "chest": 25.0,
+    "room_rewards": 3.4,
+    "boss": 40,
+    "total": 134.4
+   },
+   "2": {
+    "enemies+elite": 103.0,
+    "chest": 25.0,
+    "room_rewards": 5.2,
+    "boss": 60,
+    "total": 193.2
+   },
+   "3": {
+    "enemies+elite": 119.6,
+    "chest": 25.0,
+    "room_rewards": 7.0,
+    "boss": 80,
+    "total": 231.6
+   }
+  },
+  "new_content": {
+   "best": {
+    "per_floor": {
+     "1": {
+      "silver": 33.17,
+      "oil": 29.84,
+      "hp": 0.59
+     },
+     "2": {
+      "silver": 58.69,
+      "oil": 29.95,
+      "hp": 1.57
+     },
+     "3": {
+      "silver": 64.15,
+      "oil": 27.24,
+      "hp": 1.45
+     }
+    },
+    "kaupaloki_got_on_floor": {
+     "2": 195,
+     "3": 63,
+     "1": 237,
+     "None": 5
+    },
+    "kaupaloki_extra_silver_per_victory_run": 86.0
+   },
+   "typical": {
+    "per_floor": {
+     "1": {
+      "silver": 18.67,
+      "oil": 10.18,
+      "hp": 0.29
+     },
+     "2": {
+      "silver": 44.87,
+      "oil": 10.93,
+      "hp": 1.23
+     },
+     "3": {
+      "silver": 51.13,
+      "oil": 9.16,
+      "hp": 1.19
+     }
+    },
+    "kaupaloki_got_on_floor": {
+     "2": 174,
+     "3": 142,
+     "1": 121,
+     "None": 63
+    },
+    "kaupaloki_extra_silver_per_victory_run": 59.2
+   },
+   "worst": {
+    "per_floor": {
+     "1": {
+      "silver": -10.8,
+      "oil": -7.51,
+      "hp": 0.0
+     },
+     "2": {
+      "silver": -9.02,
+      "oil": -6.8,
+      "hp": 0.0
+     },
+     "3": {
+      "silver": -4.44,
+      "oil": -6.56,
+      "hp": 0.0
+     }
+    },
+    "kaupaloki_got_on_floor": {
+     "3": 98,
+     "2": 79,
+     "1": 82,
+     "None": 241
+    },
+    "kaupaloki_extra_silver_per_victory_run": 34.5
+   }
+  },
+  "baseline_run": {
+   "victory": 609.2,
+   "death_mid_floor2": 231.0
+  },
+  "summary": {
+   "best": {
+    "victory_total": 851.2,
+    "victory_delta_pct": 39.7,
+    "runs_to_2460_victory": 2.89,
+    "death2_total": 293.5,
+    "runs_to_2460_death2": 8.38,
+    "floor1_oil": 29.84,
+    "floor1_hp": 0.59
+   },
+   "typical": {
+    "victory_total": 783.1,
+    "victory_delta_pct": 28.5,
+    "runs_to_2460_victory": 3.14,
+    "death2_total": 272.1,
+    "runs_to_2460_death2": 9.04,
+    "floor1_oil": 10.18,
+    "floor1_hp": 0.29
+   },
+   "worst": {
+    "victory_total": 619.4,
+    "victory_delta_pct": 1.7,
+    "runs_to_2460_victory": 3.97,
+    "death2_total": 215.7,
+    "runs_to_2460_death2": 11.41,
+    "floor1_oil": -7.51,
+    "floor1_hp": 0.0
+   },
+   "baseline": {
+    "runs_to_2460_victory": 4.04,
+    "runs_to_2460_death2": 10.65
+   }
+  }
+ },
+ "verify": {
+  "checked": 30,
+  "mismatches": []
+ }
+}

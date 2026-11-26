@@ -1,0 +1,11 @@
+CRITICAL: You are using the SDL disk i/o audio driver!
+CRITICAL:  Writing to file [C:\Users\karis\lokaverk\build\v3\b\cap\stereo.raw].
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.6)
+mixer: (22050, -16, 2)
+build + mono->stereo allra 33: 404 ms
+þar af umbreyting: 3.2 ms (smíði 384 ms)
+lengd rune í steríó-mixer: 0.500 s (á að vera 0.5)
+set_volume(1.0, 1.0): toppur vinstri 12600, hægri 12600, hlutfall 1.00
+set_volume(1.0, 0.2): toppur vinstri 12600, hægri 2520, hlutfall 0.20
+set_volume(0.2, 1.0): toppur vinstri 2520, hægri 12600, hlutfall 5.00
+set_volume(0.5, 0.5): toppur vinstri 6275, hægri 6275, hlutfall 1.00

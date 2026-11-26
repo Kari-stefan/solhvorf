@@ -1,0 +1,11 @@
+CRITICAL: You are using the SDL disk i/o audio driver!
+CRITICAL:  Writing to file [C:\Users\karis\lokaverk\build\v3\b\cap\queue_test.raw].
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.6)
+mixer: (22050, -16, 1) driver: disk
+röð A+B+C tók 1.53 s (ætti 1.5)
+upptekin sýni: 137728 = 6.25 s
+samskeyti A|B: stærsta skref +-40 sýni = 1500 (venjulegt hámark 1503), núll-sýni +-600: 1
+samskeyti B|C: stærsta skref +-40 sýni = 1500 (venjulegt hámark 1503), núll-sýni +-600: 1
+eftir 3 x N sýni: hæsta gildi næstu 1500 sýna = 0 (0 = tónninn endaði nákvæmlega á réttu sýni)
+smellir: 40 atvik; pör á sama sýni (summa klemmd): 40; stakir (rásir ekki samstilltar): 0
+bil milli atvika (sýni): [2048, 2560] -> upphaf hljóðs er stillt á 512 sýna biðminni: True

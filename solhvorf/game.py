@@ -1,9 +1,11 @@
 """Game: gluggi, þjónustur og fixed-timestep lykkja (kafli 22)."""
 
+import gc
 import math
 import os
 import random
 import time
+import weakref
 
 import pygame
 
@@ -216,7 +218,7 @@ class Game:
             seed = WORLD["fallback_seed"]
             self.start_run()
             bot = SmokeBot(seed)
-            last_hub = None
+            last_hub = None             # v3 · V02: weakref, svo gamla baðstofan haldist ekki
             for i in range(int(smoke_steps)):
                 if not self.running or len(self.stack) == 0:
                     self.running = True
@@ -225,8 +227,8 @@ class Game:
                 if (i + 1) % SMOKE_SKIP_STEPS == 0:
                     self.smoke_tick()
                 top = self.stack.top
-                if isinstance(top, HubState) and top is not last_hub:
-                    last_hub = top
+                if isinstance(top, HubState) and (last_hub is None or last_hub() is not top):
+                    last_hub = weakref.ref(top)
                     self.smoke_stats["hub_visits"] += 1
                 # Yfirlag eða opið spjald í baðstofunni: botinn má ýta á Esc.
                 overlay = top is not None and (getattr(top, "is_overlay", False)
@@ -430,7 +432,8 @@ class Game:
                  "boss_defeated": {b: 0 for b in SMOKE_BOSSES},
                  "weapon_runs": {w: 0 for w in SMOKE_WEAPON_CYCLE},
                  "hub_visits": 0,
-                 "mode_runs": {m: 0 for m in SMOKE_MODES}}
+                 "mode_runs": {m: 0 for m in SMOKE_MODES},
+                 "watchdog": 0}         # v3 · V02: inngrip varðhundsins
         self.smoke_stats = stats
 
         def run_started(weapon=None, **_):
@@ -453,12 +456,16 @@ class Game:
         def boss_defeated(boss_id=None, **_):
             stats["boss_defeated"][boss_id] = stats["boss_defeated"].get(boss_id, 0) + 1
 
+        def watchdog(**_):
+            stats["watchdog"] += 1
+
         bus = self.events
         bus.subscribe("run_started", run_started, owner=self)
         bus.subscribe("run_ended", run_ended, owner=self)
         bus.subscribe("room_cleared", room_cleared, owner=self)
         bus.subscribe("boss_started", boss_started, owner=self)
         bus.subscribe("boss_defeated", boss_defeated, owner=self)
+        bus.subscribe("watchdog", watchdog, owner=self)
 
     def smoke_report_lines(self):
         """Ein lína per atriði (--smoke-report); tómt ef ekki var keyrt smoke."""
@@ -484,6 +491,10 @@ class Game:
         lines.append(R["sounds_loaded"].format(n=len(self.audio.sounds)))
         lines.append(R["sounds_played"].format(n=sum(1 for v in counts.values() if v > 0),
                                                total=sum(counts.values())))
+        # v3 · V02: lifandi RunState og hlustendur (eftir gc.collect()) og inngrip varðhunds
+        lines.append(R["live_runs"].format(runs=live_run_states(),
+                                           listeners=self.events.listener_count()))
+        lines.append(R["watchdog"].format(n=stats.get("watchdog", 0)))
         return lines
 
     def new_seed(self):
@@ -510,6 +521,13 @@ class Game:
         if folder:
             os.makedirs(folder, exist_ok=True)
         pygame.image.save(self.screen, path)
+
+
+def live_run_states():
+    """v3 · V02: fjöldi RunState-hluta sem lifa eftir gc.collect() (lekamæling)."""
+    from .states.run import RunState
+    gc.collect()
+    return sum(1 for o in gc.get_objects() if isinstance(o, RunState))
 
 
 def benchmark_result(times, counts):

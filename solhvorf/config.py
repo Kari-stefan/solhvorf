@@ -8,7 +8,7 @@ og sprites í sprites.py."""
 
 # ── Almennt ────────────────────────────────────────
 TITLE = "SÓLHVÖRF"
-VERSION = "1.0"
+VERSION = "2.3"
 DEBUG = False
 SAVE_PATH = "save/save.json"
 SAVE_VERSION = 1
@@ -1219,4 +1219,17 @@ SOFTLIGHT = {
     "sight_fade_ms": 400,       # dofnun með fjarlægð kveikt/slökkt (inn og út úr Boss-sal)
     "teleport_tiles": 2,        # Sunna færð lengra en þetta (Chebyshev) milli sjónlína:
                                 # maskinn smellur strax (engin dofnun úr gamla staðnum)
+}
+
+# ══ v3 ══ Nýtt efni v3 fer í kafla síns pakka hér fyrir neðan (PLAN-V3.md).
+
+# ── v3 · V02 ──
+
+# V02 · varðhundurinn (world/watchdog.py): bardagi sem getur ekki klárast kostar mest 40 s
+WATCHDOG = {
+    "check_ms": 1000,           # athugað á þessum fresti (leiktími)
+    "warn_s": 20,               # án framvindu: verur utan herbergis fluttar og merktar á kortinu
+    "resolve_s": 40,            # án framvindu: verur bardagans hverfa án herfangs
+    "boss_lost_s": 15,          # Boss utan salar eða óskynjanlegur svona lengi: í miðju salarins
+    "boss_margin_px": 16,       # salurinn (hall_rect_px) stækkaður um þetta
 }

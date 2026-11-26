@@ -1,0 +1,29 @@
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.6)
+  4000 runs   1 floors   3 ws  118 commit  106 MB  gc_objs  26437  listeners 58  live {'RunState': 0, 'Floor': 1, 'LightMap': 1, 'HUD': 0, 'Addon': 0, 'HubState': 1}
+     module caches: total 25.3 MB | states.game_over._GO_CACHE=8.8MB/16 surf/len 1; addons.decals._POOL=7.4MB/113 surf/len 91; addons.show_gryla._CACHE=4.7MB/218 surf/len 212; states.rune_choice._CARD_CACHE=1.7MB/4 surf/len 4; states.rune_choice._SHARED=1.3MB/3 surf/len 3; render.anim._frames=0.7MB/137 surf/len 20; addons.atmosphere._HALOS=0.7MB/69 surf/len 69
+     assets 0.3 MB/105  renderer 2.0 MB/107  game.fx 7.0 MB/2
+  8000 runs   4 floors   6 ws  157 commit  143 MB  gc_objs  28108  listeners 144  live {'RunState': 1, 'Floor': 2, 'LightMap': 2, 'HUD': 1, 'Addon': 16, 'HubState': 1}
+     module caches: total 28.0 MB | states.victory._SHARED=8.9MB/25 surf/len 1; states.game_over._GO_CACHE=8.8MB/16 surf/len 1; addons.show_gryla._CACHE=4.7MB/261 surf/len 255; states.rune_choice._CARD_CACHE=1.7MB/4 surf/len 4; states.rune_choice._SHARED=1.3MB/3 surf/len 3; render.anim._frames=1.0MB/308 surf/len 49; addons.decals._POOL=0.8MB/119 surf/len 96
+     assets 0.3 MB/137  renderer 2.1 MB/139  game.fx 7.0 MB/2
+ 12000 runs   5 floors   8 ws  179 commit  165 MB  gc_objs  28443  listeners 144  live {'RunState': 1, 'Floor': 2, 'LightMap': 2, 'HUD': 1, 'Addon': 16, 'HubState': 1}
+     module caches: total 28.6 MB | states.victory._SHARED=8.9MB/25 surf/len 1; states.game_over._GO_CACHE=8.8MB/16 surf/len 1; addons.show_gryla._CACHE=4.7MB/261 surf/len 255; states.rune_choice._CARD_CACHE=1.7MB/4 surf/len 4; render.anim._frames=1.3MB/456 surf/len 69; states.rune_choice._SHARED=1.3MB/3 surf/len 3; addons.atmosphere._HALOS=1.0MB/114 surf/len 114
+     assets 0.4 MB/164  renderer 2.1 MB/166  game.fx 7.0 MB/2
+ 16000 runs   7 floors  10 ws  161 commit  148 MB  gc_objs  28715  listeners 144  live {'RunState': 1, 'Floor': 2, 'LightMap': 2, 'HUD': 1, 'Addon': 16, 'HubState': 1}
+     module caches: total 30.6 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; addons.show_gryla._CACHE=4.7MB/270 surf/len 264; states.rune_choice._CARD_CACHE=1.7MB/4 surf/len 4; render.anim._frames=1.6MB/628 surf/len 95; states.rune_choice._SHARED=1.3MB/3 surf/len 3; addons.decals._POOL=1.1MB/120 surf/len 96
+     assets 0.4 MB/191  renderer 2.2 MB/193  game.fx 7.0 MB/2
+ 20000 runs   8 floors  13 ws  223 commit  210 MB  gc_objs  29889  listeners 145  live {'RunState': 2, 'Floor': 3, 'LightMap': 3, 'HUD': 2, 'Addon': 32, 'HubState': 1}
+     module caches: total 33.5 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; addons.show_gryla._CACHE=4.7MB/271 surf/len 265; states.rune_choice._CARD_CACHE=3.0MB/7 surf/len 7; render.anim._frames=1.7MB/649 surf/len 97; states.rune_choice._SHARED=1.7MB/4 surf/len 4; addons.decals._POOL=1.5MB/119 surf/len 96
+     assets 0.4 MB/192  renderer 2.2 MB/194  game.fx 7.0 MB/2
+ 24000 runs  10 floors  15 ws  242 commit  230 MB  gc_objs  30374  listeners 145  live {'RunState': 2, 'Floor': 3, 'LightMap': 3, 'HUD': 2, 'Addon': 32, 'HubState': 1}
+     module caches: total 42.0 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; states.main_menu._LAYERS=7.1MB/6 surf/len 1; addons.show_gryla._CACHE=4.7MB/272 surf/len 266; states.rune_choice._CARD_CACHE=3.0MB/7 surf/len 7; addons.decals._POOL=2.5MB/119 surf/len 96; render.anim._frames=1.9MB/724 surf/len 105
+     assets 0.5 MB/206  renderer 2.2 MB/208  game.fx 7.0 MB/2
+ 28000 runs  12 floors  18 ws  305 commit  295 MB  gc_objs  31723  listeners 146  live {'RunState': 3, 'Floor': 4, 'LightMap': 4, 'HUD': 3, 'Addon': 48, 'HubState': 1}
+     module caches: total 42.0 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; states.main_menu._LAYERS=7.1MB/6 surf/len 1; addons.show_gryla._CACHE=4.7MB/272 surf/len 266; states.rune_choice._CARD_CACHE=3.9MB/9 surf/len 9; render.anim._frames=2.1MB/799 surf/len 112; states.rune_choice._SHARED=1.7MB/4 surf/len 4
+     assets 0.5 MB/209  renderer 2.2 MB/211  game.fx 7.0 MB/2
+ 32000 runs  14 floors  21 ws  358 commit  348 MB  gc_objs  32627  listeners 147  live {'RunState': 4, 'Floor': 5, 'LightMap': 5, 'HUD': 4, 'Addon': 64, 'HubState': 1}
+     module caches: total 47.1 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; states.main_menu._LAYERS=7.1MB/6 surf/len 1; states.rune_choice._SHARED=5.3MB/6 surf/len 6; states.rune_choice._CARD_CACHE=4.8MB/11 surf/len 11; addons.show_gryla._CACHE=4.7MB/272 surf/len 266; render.anim._frames=2.2MB/824 surf/len 118
+     assets 0.5 MB/214  renderer 2.3 MB/216  game.fx 7.0 MB/2
+ 36000 runs  14 floors  22 ws  347 commit  336 MB  gc_objs  31673  listeners 61  live {'RunState': 3, 'Floor': 4, 'LightMap': 4, 'HUD': 3, 'Addon': 48, 'HubState': 1}
+     module caches: total 47.8 MB | states.game_over._GO_CACHE=9.0MB/55 surf/len 25; states.victory._SHARED=8.9MB/25 surf/len 1; states.main_menu._LAYERS=7.1MB/6 surf/len 1; states.rune_choice._SHARED=5.3MB/6 surf/len 6; states.rune_choice._CARD_CACHE=5.2MB/12 surf/len 12; addons.show_gryla._CACHE=4.7MB/272 surf/len 266; render.anim._frames=2.5MB/918 surf/len 130
+     assets 0.5 MB/219  renderer 2.3 MB/221  game.fx 7.0 MB/2
+exit=0

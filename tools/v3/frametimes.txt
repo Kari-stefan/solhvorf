@@ -1,0 +1,42 @@
+mem python start       ws/peak/commit MB: 14 14 8
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.6)
+mem after imports      ws/peak/commit MB: 29 29 19
+import pygame 0.069 s, import solhvorf 0.032 s, Game() 0.132 s
+mem after Game()       ws/peak/commit MB: 49 49 34
+boot: 0.432 s over 64 frames (max frame 109.7 ms)
+mem after boot         ws/peak/commit MB: 62 97 47
+mem after 9000 steps   ws/peak/commit MB: 309 311 301
+frames 9000  total 25.89 s  mean 2.770  p50 2.340  p95 6.234  p99 10.771  p99.9 14.975  max 160.04 ms
+frames > 8.3 ms: 263   > 16.6 ms: 8   > 33.3 ms: 5
+worst frames (index, ms, state on top after frame):
+       0    19.19  RunState
+     899    14.87  RunState
+     976    14.98  RunState
+    1349   160.04  RunState
+    2298    12.93  RunState
+    2307    13.54  RunState
+    2309    12.90  RunState
+    2490    14.72  RuneChoiceState
+    2699   130.74  RunState
+    3599    20.81  RunState
+    3639    13.00  RunState
+    3698    12.23  RunState
+    3702    12.96  RunState
+    3864    38.27  HubState
+    4346    12.77  RunState
+    5893    35.65  HubState
+    7249    12.22  RunState
+    7250    12.44  RunState
+    7263    12.62  RunState
+    7270    12.16  RunState
+    7275    13.05  RunState
+    7288    12.18  RunState
+    7294    14.46  RunState
+    7501    35.88  VictoryState
+    7527    31.44  HubState
+  GameOverState          n=   23 mean 1.909 p95 5.144 max 7.86
+  HubState               n=  713 mean 1.017 p95 2.133 max 38.27
+  RunState               n= 8125 mean 2.922 p95 6.701 max 160.04
+  RuneChoiceState        n=  113 mean 2.944 p95 3.857 max 14.72
+  VictoryState           n=   26 mean 3.283 p95 5.972 max 35.88
+exit=0

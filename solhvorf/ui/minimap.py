@@ -9,6 +9,9 @@ world/ og config, ekki úr states/.
 Elite, Boss; stigi í Boss-sal eftir sigur) á báðum kortum. Fái `draw_small`
 klukku (`t`, s) púlsar núverandi herbergi hægt og nýséð herbergi dofna inn; án
 `t` er kortið kyrrt. Ekkert er teiknað utan ramma litla kortsins.
+
+v3 · V02: `marks` (heimshnit, sjálfgefið tómt) eru verur sem varðhundurinn merkir;
+þær teiknast sem 2 × 2 px punktar í COLORS["danger"] á litla kortinu, innan klippingar.
 """
 
 import math
@@ -30,6 +33,7 @@ REVEAL_MS = 400                 # nýséð herbergi dofnar inn úr spjaldlit
 ICON_PX_DIV = 2                 # pixill tákns = max(1, scale // 2): 1, 2 og 4 px
 ICON_MARGIN = 2                 # táknið teiknast aðeins ef herbergið rúmar það + spássíu
 ICON_CACHE_MAX = 128            # tákn í cache (litir breytast meðan herbergi dofnar inn)
+MARK_PX = 2                     # v3 · V02: merki varðhundsins, 2 × 2 px
 ICONS = {                       # 5 × 5 tákn sérherbergja („#“ = pixill í lit tegundar)
     "chest": ("     ",
               "#####",
@@ -82,6 +86,7 @@ class Minimap:
         self._seen_at = {}              # herbergi (index) → t (s) þegar það sást, eða None
         self._stairs_floor = None       # id hæðar þar sem stigi er í Boss-sal
         self._stairs_pending = False
+        self.marks = []                 # v3 · V02: heimshnit vera sem varðhundurinn merkir
 
     # ── Hjálparföll ───────────────────────────────
     @staticmethod
@@ -205,6 +210,18 @@ class Minimap:
                          dot.inflate(2 * DOT_BORDER_PX, 2 * DOT_BORDER_PX))
         pygame.draw.rect(surf, pygame.Color(COLORS["lamp"]), dot)
 
+    def _draw_marks(self, surf, ox, oy, scale):
+        """v3 · V02: merki varðhundsins (2 × 2 px í COLORS["danger"])."""
+        marks = self.marks
+        if not marks:
+            return
+        color = pygame.Color(COLORS["danger"])
+        half = MARK_PX // 2
+        for wx, wy in marks:
+            x = ox + int(wx / TILE * scale)
+            y = oy + int(wy / TILE * scale)
+            surf.fill(color, (x - half, y - half, MARK_PX, MARK_PX))
+
     # ── Lítið kort (HUD-eining 4) ─────────────────
     def draw_small(self, surf, floor, player_pos, reveal_all=False, t=None):
         rect = self.small_rect()
@@ -219,6 +236,7 @@ class Minimap:
         self._bind_stairs(floor)
         try:
             self._draw_rooms(surf, floor, player_pos, ox, oy, MINIMAP_SCALE, reveal_all, t)
+            self._draw_marks(surf, ox, oy, MINIMAP_SCALE)
             self._draw_dot(surf, player_pos, ox, oy, MINIMAP_SCALE)
         finally:
             surf.set_clip(old_clip)
