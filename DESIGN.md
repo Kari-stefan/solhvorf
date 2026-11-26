@@ -68,6 +68,7 @@ Kaflar 1 (forsíða) og 2 (efnisyfirlit) eru þessi síða.
 - [33. Bossar sem atriði og skjáir (bylgja 3)](#33-bossar-sem-atriði-og-skjáir-bylgja-3)
 - [34. Nýtt efni (bylgjur 4 og 5)](#34-nýtt-efni-bylgjur-4-og-5)
 - [35. Skjáir, afköst og jafnvægi (bylgja 6)](#35-skjáir-afköst-og-jafnvægi-bylgja-6)
+- [36. Mjúkt myrkur (P30, eftir v2)](#36-mjúkt-myrkur-p30-eftir-v2)
 
 ---
 
@@ -4373,3 +4374,17 @@ Enginn rammi fór yfir 16.6 ms; hæðaskipti (bökun hæðar) taka 71–86 ms ei
 **Jafnvægi nýs efnis (P27, P28).** Talning yfir 500 seeds × 3 hæðir (hrein föll leiksins) og spilun með bot (230 run). Tíðni á hæð: atburður 100%; fundur 44 / 52 / 39%; haugur við kistu 41 / 40 / 53%; bragur 74–75%; húð Þorgeirsbola 46% (2. og 3. hæð); Galdraveður 58%; Gluggagægir 72% (3. hæð). Að meðaltali 2.6 / 3.7 / 4.4 aukaatriði á hæð og 10.7 í runi (6–15); engin hæð er án nýs efnis. Nýja efnið eykur silfur í sigur-runi um það bil 28% með dæmigerðu vali (609 → 783). Lagfært eftir mælinguna: laun Krumma (5–9 í stað 20–30: kostur sem kostar silfur skilar aldrei meira silfri en hann kostar) og fjórir gallar (gígar Glóðagoss á hlutum, Gluggagægir ofan á atburði, Þorgeirsboli sem mátti drepa áhættulaust úr dyrunum, laun Krumma sem gátu tapast). Aðrar talnatillögur mælingarinnar bíða mannlegrar prófunar (`PROGRESS.md`).
 
 **Reglur sem próf festa um nýja efnið** (`tests/test_p27_balance.py`): hver ný vera og hver hætta gerir 1 eða 2 damage; hver árás og hætta hefur viðvörun ≥ 400 ms; bragur gefur enga hættu fyrstu 1500 ms hið minnsta (nú 2000 ms); allar líkur eru á bilinu 0–1; kostur sem kostar silfur skilar ekki meira silfri en hann kostar; pool 2. og 3. hæðar inniheldur enga nýja veru og Draugur hefur hæsta vægið á 1. hæð; enginn hlutur nýja efnisins lendir á dyrum né ofan á öðrum hlut.
+
+## 36. Mjúkt myrkur (P30, eftir `v2`)
+
+Eftir fyrstu spilun var teikningu myrkursins breytt; rökfræði ljóssins (kafli 8: `is_lit`, sjónlína, hvað hefur sést) er óbreytt.
+
+| Hvað | Áður | Nú |
+|---|---|---|
+| Brún sjónlínumaskans | harðir 16 px kubbar (32 px á skjá) | mjúkur halli, um 12 px milli sýnilegs og séðs og 6–8 px að óséðu; horn rúnnuð. Miðja hvers tile heldur nákvæmlega fyrra gildi (ambient, hálft ambient, svart) |
+| Ljós eldstæða sem er klippt við tiles | hörð kubbabrún | sama mýking |
+| Mörk sýnilegs og séðs í 12 tiles fjarlægð | tröppuð hringbrún sem fylgdi Sunnu | ambient sýnilegra tiles dofnar með fjarlægð: fullt innan 60% sjónradíussins (`sight_full`), hálft við radíusinn, svo engin brún sést. Engin dofnun í Boss-sal |
+| Þegar Sunna stígur á nýtt tile | maskinn smellur | rennur á 160 ms (`fade_ms`); fyrsta sjónlína hæðar og stökk lengra en 2 tiles smella |
+| Glóandi áhrif (`atmosphere`) | klippt við kubbamaska | klippt við mjúka maskann, innan sýnilegra tiles |
+
+Tölurnar eru í `SOFTLIGHT` í `config.py`. Kostnaður: `LightMap.render` 0,33 ms á göngu (var 0,24) og 0,14 ms í kyrrstöðu (var 0,23, því mýkti maskinn er geymdur). Lögun skugganna fylgir áfram tile-netinu, því sjónlínan er reiknuð á tiles (kafli 13).
