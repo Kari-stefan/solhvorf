@@ -43,7 +43,7 @@ from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX
 from ..config import (COLORS, ELITE, ENEMIES, FEEL, FIXED_DT, FLARE, HALL_BARREL_S, LAMP,
                       PALETTE, PARTICLES, PLAYER, POOLS, RUNE_OFFERS, SILVER, SLOWMO,
-                      SCALE, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
+                      SCALE, SOFTLIGHT, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
 from ..core.pool import ObjectPool
@@ -377,6 +377,8 @@ class RunState(GameState):
         self.test_room = False
         self.seed = WORLD["fallback_seed"]
         self._last_tile = None
+        self._sight_tile = None         # P30: tile síðustu sjónlínu (stökk = engin dofnun)
+        self._sight_px = None           # P30: sjónradíus í px fyrir dofnun með fjarlægð
         self._pending_next_floor = False
         self._pending_victory = False
         self.lightmap = None
@@ -1884,6 +1886,13 @@ class RunState(GameState):
         if hall is not None and hall.contains_tile(tx, ty):
             radius = hall.w + hall.h        # salurinn er einn skjár: allur sýnilegur
         visible = Fov.compute(floor, tx, ty, radius)
+        # P30: dofnun með fjarlægð fylgir sama radíus (engin í Boss-sal); stökk lengra
+        # en teleport_tiles (put_player, F5/F10) smellur maskanum strax.
+        self._sight_px = None if radius != WORLD["fov_tiles"] else radius * TILE
+        prev = self._sight_tile
+        self._sight_tile = tile
+        snap = prev is None or (max(abs(tx - prev[0]), abs(ty - prev[1]))
+                                > SOFTLIGHT["teleport_tiles"])
         self.visible = visible
         floor.seen |= visible
         for room in floor.rooms:
@@ -1892,7 +1901,7 @@ class RunState(GameState):
                 room.state = "active"
         self.flow.compute(floor, tx, ty)
         if self.lightmap is not None:
-            self.lightmap.set_visibility(floor, visible, floor.seen)
+            self.lightmap.set_visibility(floor, visible, floor.seen, snap=snap)
 
     def _collect_lights(self, alpha=None):
         """Byggir ljósalistann: lampinn, eldstæði, Blossar og sprungur (kafli 15).
@@ -2099,6 +2108,8 @@ class RunState(GameState):
             self.blasts = [bl for bl in self.blasts if bl.alive]
         self.camera.update(dt)
         self.camera.follow(player.pos)
+        if self.lightmap is not None:
+            self.lightmap.update(dt)        # P30: sjónlínan rennur (óskalaður tími)
         if self.hud is not None:
             self.hud.update(dt)
         self.fx.update(dt)
@@ -2160,6 +2171,7 @@ class RunState(GameState):
             self._collect_lights(alpha)
             addons.add_lights(self.lightmap)    # viðbætur á eftir ljósum leiksins
             lightmap = self.lightmap
+            lightmap.set_sight(self.player.render_pos(alpha), self._sight_px)    # P30
         floor_image = self.floor_image if self._floor_image_of is self.floor else None
         self.game.renderer.draw_world(surf, self.floor, self.entities,
                                       self.camera, alpha, lightmap=lightmap,

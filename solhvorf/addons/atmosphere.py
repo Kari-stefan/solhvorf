@@ -754,7 +754,15 @@ class AtmosphereAddon(Addon):
         surf.blit(layer, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
 
     def _apply_mask(self, layer, lm, ox, oy):
-        """Margfaldar lagið með sjónlínumaskanum (sýnileg tiles hvít, annað svart)."""
+        """Margfaldar lagið með sjónlínumaskanum (sýnileg tiles hvít, annað svart).
+        P30: mjúki maskinn úr LightMap (sóttur, ekki endurreiknaður), sú útgáfa hans sem
+        er núll utan sýnilegra tiles: glóðin dofnar mjúklega inn að brúninni."""
+        soft = getattr(lm, "soft_visibility_inner", None)
+        if soft is not None:
+            got = soft((ox, oy))
+            if got is not None:
+                layer.blit(got[0], got[1], special_flags=pygame.BLEND_RGB_MULT)
+                return
         tx0, ty0 = ox // TILE, oy // TILE
         scaled = self._scaled
         vis, ref = lm._vis_mask, lm._vis_ref

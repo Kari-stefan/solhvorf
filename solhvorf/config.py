@@ -1204,3 +1204,19 @@ EVENTS["krummi"]["feed"]["reward"] = (5, 9)               # var (20, 30): kostur
 ENEMIES["thorgeirsboli"]["reenter_ms"] = 400              # nýtt: bið eftir að Sunna stígur inn í herbergið hans
 
 # ── Áfangi 2 · lok bylgju 6 ──
+
+# ── Áfangi 2 · P30 ──
+
+# P30 · mjúkt myrkur (render/lighting.py): sjónlínumaskinn verður mjúkur í rúmi og tíma.
+# Rökfræðin (is_lit, Fov, floor.seen) er óbreytt; þetta er aðeins teikning.
+SOFTLIGHT = {
+    "cell_px": 4,               # maskinn er mýktur í 4 px reitum (4 × 4 á tile) og skalaður
+                                # mjúkt upp; 3 × 3 reita box: brúnin nær 5–6 px inn í tile og
+                                # pixlar 6–10 í hverju tile (miðjan) halda nákvæmu gildi
+    "fade_ms": 160,             # ný sjónlína rennur úr gamla maskanum í þann nýja
+    "sight_full": 0.6,          # fullt ambient innan þessa hluta sjónradíussins ...
+                                # ... og hálft ambient við sjónradíusinn (sýnilegt = séð þar)
+    "sight_fade_ms": 400,       # dofnun með fjarlægð kveikt/slökkt (inn og út úr Boss-sal)
+    "teleport_tiles": 2,        # Sunna færð lengra en þetta (Chebyshev) milli sjónlína:
+                                # maskinn smellur strax (engin dofnun úr gamla staðnum)
+}
