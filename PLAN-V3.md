@@ -4308,6 +4308,8 @@ Pakkar sem eru hvorki á skurðarlistanum né á listanum „aldrei skorið“ e
 
 ## 10. Ákvarðanir sem þú þarft að taka
 
+**Svör notanda (26. nóvember 2026):** „samþykkt. Haltu áfram og kláraðu allt en ekki pæla í kennaranum eða að skila neitt og ekki stoppa neitt og ekki gera exe“. Þar með: 1 já, en ekkert afhent (engin zip-skrá); 2 C; 3 **nei**: engin stopp, keyrslan er sjálfvirk frá bylgju 0 til 10; 4 **nei**: enginn `.exe` (V31 smíðar `pyproject.toml`, `python -m solhvorf` og `--selfcheck`, en ekki PyInstaller, `tools/build_exe.py`, `.venv-build` né `requirements-build.txt`; liðurinn um `.exe` í hliðinu fellur út); 5 private, en engin Release (ekkert afhent); 6 ekkert nafn; 7 já; 8 drög; 9 Skammdegi. Hönnunarskjal kennarans er ekki snert í v3 (V50 smíðar enga v3-útgáfu þess).
+
 Níu spurningar, hver með tillögu minni. Þú getur svarað með einu orði við hverja, eða „samþykkt“ við allar: þá gilda tillögurnar. Ekkert svar stöðvar sjálfvirku keyrsluna.
 
 | # | Spurning | Tillaga mín | Svar |

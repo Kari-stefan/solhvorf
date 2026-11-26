@@ -109,7 +109,31 @@ Fyrir- og eftir-myndir af sömu 51 senu (við `m9` á móti `v2`) eru í `build/
 
 **Þekkt frávik sem ekki eru vandamál:** stapp Grýlu nær 117 px en ekki 120 (virkur tími × hraði í config; config ekki breytt). Hljóðin `snuff`, `petrify` og `boss_phase` spilast ekki í `--smoke` (botinn drepur Bossa beint) en eru prófuð í einingaprófum.
 
-## Áætlun v3 (aðeins áætlun, ekki hafin)
+## v3 (í gangi)
+
+Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram og kláraðu allt en ekki pæla í kennaranum eða að skila neitt og ekki stoppa neitt og ekki gera exe“. Svörin eru skráð efst í 10. kafla áætlunarinnar. Keyrslan er sjálfvirk frá bylgju 0 til 10, án stoppa; enginn `.exe`, engin afhending, hönnunarskjal kennarans ósnert.
+
+**Minnið:** þessi kafli. Í upphafi lotu og eftir samþjöppun: lestu töfluna hér og haltu áfram frá fyrsta ókláraða pakka. Pakkalýsingarnar eru í 6. kafla `PLAN-V3.md`; reglurnar í `CLAUDE.md`.
+
+| Bylgja | Pakkar | Staða | Commit / tag |
+|---|---|---|---|
+| 0 | V01, V02, V12 | ekki hafin | |
+| 1 | V03, V04, V05, V06, V07 | | |
+| 2 | V08, V09, V10, V11 | | |
+| 3 | V13, V14, V15, V16, V17 | | |
+| 4 | V18, V19, V20, V21, V22 | | |
+| 5 | V23, V24, V25, V26, V27 | | |
+| 6 | V28, V29, V30, V31, V32 | | |
+| 7 | V33, V34, V36, V37 | | |
+| 8 | V35, V38, V39, V40, V42 | | |
+| 9 | V41, V43, V44, V45, V46 | | |
+| 10 | V47, V48, V49, V50 | | |
+
+**Ákvarðanir v3** (V-númer = ákvörðun aðallotu í framkvæmd; ákvarðanir áætlunarinnar eru í 3. kafla hennar):
+
+**Tekið til baka:** (ekkert enn)
+
+### Áætlun v3 (hvernig hún varð til)
 
 Fyrirmæli notandans 26. nóvember 2026: mjög ítarleg áætlun um að breyta leiknum úr skólaverkefni í fullbúinn leik; í lotunni var AÐEINS skipulagt og engum kóða leiksins breytt. Niðurstaðan er `PLAN-V3.md`: 50 verkpakkar (V01–V50) í 11 bylgjum (0–10) og þremur áföngum (A „Traustur“ `v3-alpha`, B „Djúpur“ `v3-beta`, C „Fágaður“ `v3`), og níu ákvarðanir sem notandinn svarar (10. kafli).
 

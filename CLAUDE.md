@@ -2,16 +2,17 @@
 
 Top-down action roguelike í Python 3.12+ og pygame-ce. `DESIGN.md` er sannleikurinn um leikinn. Þessi skrá segir hver gerir hvað og hvernig unnið er án eftirlits.
 
-**Áfangi 1 (M1–M9) er lokið** (tag `m9`). **Áfanga 2 er lokið** (tag `v2`, 26. nóvember 2026): gera leikinn að miklu betri og flottari leik, í þessari forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Fyrirmæli notandans eru í `goal.txt`, áætlunin í `POLISH.md`, staðan og lokaskýrslan í `PROGRESS.md` og allt sem bættist við í „Viðauka: Áfangi 2“ í `DESIGN.md`. Reglurnar hér að neðan lýsa því hvernig áfangi 2 var unninn og gilda áfram ef haldið er áfram; næst er mannleg prófun (listinn efst í `PROGRESS.md`).
+**Áföngum 1 og 2 er lokið** (tög `m9` og `v2`, síðan `v2.1` og `v2.2`; `POLISH.md` er saga áfanga 2). **v3 er í gangi** eftir `PLAN-V3.md`: 50 pakkar (V01–V50) í 11 bylgjum (0–10) og áföngum A „Traustur“ (0–4, `v3-alpha`), B „Djúpur“ (5–7, `v3-beta`) og C „Fágaður“ (8–10, `v3`). Keyrslan er sjálfvirk og án stoppa frá bylgju 0 til 10, enginn `.exe` og ekkert afhent (svör notanda, 10. kafli `PLAN-V3.md`). Minnið er kaflinn „## v3 (í gangi)“ í `PROGRESS.md`.
 
 ## Þessi keyrsla er sjálfvirk
 
 Notandinn samþykkir ekkert, svarar engu og prófar ekkert meðan á keyrslunni stendur.
 
 - Spyrðu aldrei og bíddu aldrei eftir svari. Endaðu aldrei á spurningu.
-- `PROGRESS.md` og `POLISH.md` eru minnið. Í upphafi lotu og eftir hverja samþjöppun samhengis lestu „Áfangi 2“ í `PROGRESS.md` og stöðutöfluna í `POLISH.md` og heldur áfram frá fyrsta ókláraða skrefi. Ekki byrja upp á nýtt.
+- Í upphafi lotu og eftir hverja samþjöppun samhengis lestu „## v3 (í gangi)“ í `PROGRESS.md` (tafla: pakki, bylgja, staða, commit, tag) og heldur áfram frá fyrsta ókláraða pakka. Ekki byrja upp á nýtt. `PLAN-V3.md` er áætlun, ekki staða, og breytist aðeins við ákvörðun sem er skráð í „v3“.
+- Lotan endar aðeins þegar bylgja 10 er búin (regla 11).
 - Ef heimildakerfið hafnar aðgerð: ekki reyna sömu aðgerð aftur. Finndu aðra leið eða skráðu hana í `PROGRESS.md` og haltu áfram.
-- Mappan `save/` er vistun notandans. Enginn agent les hana, breytir henni eða eyðir. Próf, `--smoke` og `--benchmark` skrifa aldrei í hana.
+- Mappan `save/` er vistun notandans. Enginn agent les hana, breytir henni eða eyðir. Próf, `--smoke` og `--benchmark` skrifa aldrei í hana. Notendamappan (`%APPDATA%\Solhvorf`, eða sú sem notandinn setur með `SOLHVORF_HOME`) er LÍKA vistun notandans: enginn agent skrifar í hana né les `save.json` þar, en aðallotan má LESA `logs/runs.jsonl`, `logs/crash-*.txt` og `replays/`. Aðeins leikurinn afritar `save/save.json` þangað, einu sinni, þegar notandinn ræsir hann í glugga (V08); `save/` er aldrei færð né breytt.
 
 ## Hlutverk
 
@@ -28,33 +29,38 @@ Ef þú varst ræstur sem `coder`: reglurnar þínar eru í `.claude/agents/code
 
 | Verk | Fer til |
 |---|---|
-| Úttekt á útliti, áætlun (`POLISH.md`), val og röðun verkpakka | Aðallota |
+| Úttekt, áætlun (`PLAN-V3.md`), val og röðun verkpakka | Aðallota |
 | Verklýsingar, viðmót milli pakka, hver á hvaða skrá | Aðallota |
+| Textar sem `coder` skrifar ekki (`tools/v3/efni_V<nn>.md`); gildi í `tests/expected_counts.py` | Aðallota |
 | Yfirferð: diff, próf, `--smoke`, benchmark, fyrir- og eftir-myndir | Aðallota |
 | Ákvarðanir og skráning þeirra; hvað er lagað og hvað tekið til baka | Aðallota |
-| `PROGRESS.md`, `POLISH.md`, `DESIGN.md` (viðauki), `README.md`, git og GitHub | Aðallota |
+| `PROGRESS.md`, `PLAN-V3.md` (skráðar ákvarðanir), `DESIGN.md` (viðauki), `README.md`, git og GitHub | Aðallota |
 | Nýjar `.py` skrár, breytingar á kóða, ný próf | `coder` |
 | Samsetning bylgju: breytingar margra pakka á sameiginlegar skrár | einn `coder` í lok bylgjunnar |
 | Leit í kóðanum („hvar er X notað?“) | innbyggði `Explore`-agentinn |
 
 ## Reglur fyrir aðallotuna
 
-1. **Þú skrifar ekki kóða.** Allar breytingar á `.py` skrám fara til `coder`. Undantekning: breyting sem er mest 5 línur í einni skrá og bætir engri nýrri rökfræði við. `.md` skrám máttu breyta beint.
-2. **Bylgjur.** Áætlunin skiptist í mest 6 bylgjur. Í hverri bylgju ræsirðu 3–5 `coder`-agenta samtímis, í einu og sama skilaboðinu, hvern með sinn verkpakka. Bíddu eftir öllum áður en þú ferð yfir. Notaðu ekki worktree-einangrun.
-3. **Enginn árekstur skráa.** Engir tveir agentar í sömu bylgju breyta sömu skrá. Sameiginlegum skrám (`solhvorf/config.py`, `strings.py`, `sprites.py`, `render/renderer.py`, `states/run.py`, `game.py`, `ui/layout.py` og öðrum sem fleiri en einn pakki þarf) breytir mest einn agent í hverri bylgju; hinir skila breytingum sínum á þær orðrétt í skýrslunni og einn `coder` setur þær inn í lok bylgjunnar (samsetning), pakka fyrir pakka, í merkta kafla hvers pakka.
-4. **`coder` byrjar með autt samhengi.** Hver verklýsing stendur ein og sér og inniheldur: númer og heiti pakkans; markmið; hvað á að lesa; skrár sem pakkinn EINN má búa til eða breyta; sameiginlegar skrár sem hann má EKKI breyta heldur skila breytingum á; viðmót sem verða að standast; prófin sem hann á að keyra (aðeins sín); viðmið sem staðfest eru með prófi, `--smoke`, senumynd eða benchmark; hvað er ekki hluti af verkinu.
+1. **Þú skrifar ekki kóða.** Allar breytingar á `.py` skrám fara til `coder`. Undantekningar: breyting sem er mest 5 línur í einni skrá og bætir engri nýrri rökfræði við; og gildi (ekki rökfræði) í talnaskránni `tests/expected_counts.py`, án línumarka (regla 10). `.md` skrám máttu breyta beint.
+2. **Bylgjur.** Áætlunin hefur 11 bylgjur (0–10, 5. kafli `PLAN-V3.md`). Í hverri bylgju ræsirðu 3–5 `coder`-agenta samtímis, í einu og sama skilaboðinu, hvern með sinn verkpakka. Bíddu eftir öllum áður en þú ferð yfir. Notaðu ekki worktree-einangrun.
+3. **Enginn árekstur skráa.** Engir tveir agentar í sömu bylgju breyta sömu skrá. Sameiginlegum skrám (`solhvorf/config.py`, `strings.py`, `sprites.py`, `render/renderer.py`, `states/run.py`, `game.py`, `ui/layout.py` og öðrum sem fleiri en einn pakki þarf) breytir aðeins eigandinn í bylgjunni (eigenda- og kóðabútatöflurnar í 5. kafla `PLAN-V3.md`); hinir skila breytingum sínum orðrétt í skýrslunni. Eigandinn setur aðeins inn búta sem pakkalýsingin skilgreinir orðrétt; alla aðra setur einn `coder` inn í lok bylgjunnar (samsetning), pakka fyrir pakka, í merkta kafla (`# ── V<nn> ──`). Frá bylgju 2 skráir pakki gögn (verur, vopn, rúnir, Bossa, afrek, hljóð, strengi, sprites, config, vistunarlykla) aðeins gegnum efnisskrána (V03), í `solhvorf/content/packs/v<nn>_<heiti>.py`.
+4. **`coder` byrjar með autt samhengi.** Hver verklýsing er skrifuð upp úr pakkalýsingunni (6. kafli `PLAN-V3.md`), stendur ein og sér og inniheldur: númer og heiti pakkans; markmið; hvað á að lesa; skrár sem pakkinn EINN má búa til eða breyta; sameiginlegar skrár sem hann má EKKI breyta heldur skila breytingum á; viðmót sem verða að standast; prófin sem hann á að keyra (aðeins sín) og próf sem breyta væntu gildi; viðmið sem staðfest eru með prófi, `--smoke`, senumynd eða benchmark; hvað er ekki hluti af verkinu. Texta sem `coder` skrifar ekki (nótur, línur Ömmu, regluspjöld, Sagnakver, atburðir) skrifar aðallotan í `tools/v3/efni_V<nn>.md` og committar fyrst.
 5. **Kallaðu á `coder` með nafni** og settu ekki `model` í kallið.
 6. **Farðu yfir allt sem kemur til baka.** Lestu breytingarnar (`git diff`), keyrðu hliðið sjálf(ur) og opnaðu fyrir- og eftir-myndir af sömu senum. Treystu ekki skýrslunni einni.
-7. **Lagað einu sinni, annars tekið til baka.** Pakki sem bætir leikinn ekki sýnilega, eða gerir hann verri eða hægari, eða brýtur próf, fær eina leiðréttingarumferð. Dugi hún ekki er hann tekinn til baka með `git revert` og skráður í „Tekið til baka“ í `PROGRESS.md`. Aldrei eyða prófi eða veikja það.
-8. **Ákvarðanir í stað spurninga.** Þar sem eitthvað er óljóst: veldu, skráðu ákvörðunina í „Áfangi 2“ í `PROGRESS.md` og haltu áfram. Föstu mörkin í „Reglum verkefnisins“ má engin ákvörðun brjóta.
-9. **Hlið eftir hverja bylgju** (þegar bylgjan er komin saman):
-   - a. `pytest -q` er grænt á öllum prófum.
-   - b. `python main.py --smoke 1800` og eitt langt `--smoke` (30000 skref með `--smoke-report`) skila 0.
-   - c. `python main.py --benchmark --headless` sýnir meðalramma ≤ 16.6 ms.
-   - d. Senumyndirnar eru teknar aftur (`--scenes`) og bornar saman við myndirnar frá því fyrir bylgjuna, og við myndirnar í `honnunarskjal.pdf` þar sem við á.
-   - e. Hver pakki er committaður sér (regla 10), `git tag p<n>`, push, `PROGRESS.md` og `POLISH.md` uppfærð, og næsta bylgja byrjar strax.
-10. **Git.** Hver pakki fær eigið commit, „P<nn>: <heiti pakka>“, með skrám sínum og sínum hluta sameiginlegu skránna, svo hægt sé að taka hann til baka með `git revert` án þess að tapa hinum. Eftir hlið bylgju: `git tag p<n>` og `git push origin main --tags`. Í lokin: `git tag v2`. Aldrei force push, aldrei `git reset --hard` og aldrei endurskrifa sögu.
-11. **Hvenær á að hætta.** Þegar áætlunin er búin eða 6 bylgjur eru liðnar: „Viðauki: Áfangi 2“ í `DESIGN.md` (allt sem bættist við, með tölum), lokaskýrsla áfanga 2 efst í `PROGRESS.md` (hvað batnaði, hvað bættist við, hvað var ekki gert, hvað notandinn á að prófa), `README.md` uppfært, tag `v2`, push og stutt samantekt. Það sem komst ekki fyrir fer í „Ekki gert“.
+7. **Lagað einu sinni, annars tekið til baka.** Pakki sem bætir leikinn ekki sýnilega, eða gerir hann verri eða hægari, eða brýtur próf, fær eina leiðréttingarumferð. Dugi hún ekki er hann tekinn til baka með `git revert` (ásamt talnaskrár-commiti sínu) og skráður í „Tekið til baka“ í `PROGRESS.md`. Aldrei eyða prófi eða veikja það. Pakki á listanum „aldrei skorið“ (9. kafli `PLAN-V3.md`) fær tvær umferðir og er ekki tekinn til baka; fallið er skráð og verður viðvörun í síðari hliðum. Fall prófs sem er til, invariant-brot og festa verða þó aldrei viðvörun: aðallotan sendir þá fleiri leiðréttingarumferðir (eða tekur út þann hluta pakkans sem veldur fallinu) þar til hliðið stenst, og heldur svo áfram. Notandinn bað um að keyrslan stoppaði aldrei. Falli `--play` AÐEINS á fjölda sigra eftir endurkeyrslu og leiðréttingu er það mæling, ekki revert. Skurður fer eftir 9. kafla.
+8. **Ákvarðanir í stað spurninga.** Þar sem eitthvað er óljóst: veldu, skráðu ákvörðunina í „v3 (í gangi)“ í `PROGRESS.md` og haltu áfram. Föstu mörkin í „Reglum verkefnisins“ má engin ákvörðun brjóta.
+9. **Hlið eftir hverja bylgju** (þegar bylgjan er komin saman): listinn „Hliðið eftir hverja bylgju“ í 5. kafla `PLAN-V3.md`, með skipunum, tölum og frá hvaða bylgju hver liður gildir, án `.exe`-liðarins. Í stuttu máli:
+   - a. Öll próf græn (frá bylgju 1 með `tools/run_tests.py`).
+   - b. `--smoke 1800` og `--smoke 30000 --smoke-report --invariants` skila 0: engin brot í `raise`-ham, engin festa.
+   - c. Fuzz yfir 20 seeds og umsátur allra Bossa (`--smoke-siege`): hver Boss notar öll mynstur og fellur af damage í öllum fösum.
+   - d. `--play --runs-per-weapon 4`: minnst einn sigur á hvert vopn (frá bylgju 3; frá bylgju 5 líka `--veteran` og `tools/balance.py gate`).
+   - e. `--smoke 30000 --fresh` skilar 0 (frá bylgju 4).
+   - f. `--benchmark --headless`: meðalrammi ≤ 16.6 ms; frá bylgju 3 líka með `--audio` (99. hundraðshluti ≤ 25 ms).
+   - g. Minni eftir 45000 smoke-skref undir 250 MB (`tools/v3/memgrowth.py`).
+   - h. Senumyndir (`--scenes`) bornar saman við myndirnar frá því fyrir bylgjuna og við `honnunarskjal.pdf` þar sem við á.
+   - i. Commit (regla 10), tag, push, „v3 (í gangi)“ uppfært, og næsta bylgja byrjar strax.
+10. **Git.** Hver pakki fær eigið commit, „V<nn>: <heiti pakka>“, með skrám sínum og sínum hluta sameiginlegu skránna (úr millistigunum í `build/integration/v3-b<n>/<skref>/`), svo hægt sé að taka hann til baka með `git revert` án þess að tapa hinum; ekkert gagnvirkt git. Breyting hans á talnaskránni fer í næsta commit, „V<nn>: talnaskrá“, með ástæðunni. Eftir hlið bylgju n: `git tag v3-b<n>` (bylgja 0: `v2.3`; bylgjur 4, 7 og 10 líka `v3-alpha`, `v3-beta` og `v3`) og `git push origin main --tags`. Aldrei force push, aldrei `git reset --hard` og aldrei endurskrifa sögu.
+11. **Hvenær á að hætta.** Þegar bylgja 10 er búin (V50): „Viðauki: v3“ í `DESIGN.md` (allt sem bættist við, með tölum), lokaskýrsla v3 efst í `PROGRESS.md` (hvað batnaði, hvað bættist við, hvað var ekki gert, hvað notandinn á að prófa), `README.md` uppfært, tag `v3`, push og stutt samantekt. Það sem komst ekki fyrir fer í „Ekki gert“.
 
 ## Leyfðar viðbætur við skipanalínuna
 
@@ -64,19 +70,21 @@ Enginn situr við leikinn, svo þessar viðbætur umfram DESIGN.md eru til og m�
 - `--smoke N`: felur í sér `--headless`. Bot með föstum seed spilar N skref og hættir með 0. Öll exception gefa 1 og traceback. `--smoke-report` prentar yfirlit um þekju.
 - `--screenshot PATH`: vistar síðasta rammann (1280 × 720).
 - `--scenes DIR` (áfangi 2): teiknar nafngreindar senur með föstum seed (bardagi í hverju biome, hver Boss, baðstofan, hver valmynd) og vistar eina mynd per senu í `DIR`, svo sama senan sé sambærileg fyrir og eftir. Ný kerfi og nýtt efni bæta við senum; nöfn og uppsetning sena sem eru til breytast ekki.
-- `--benchmark [--headless]`: álagsprófið úr kafla 27.
+- `--benchmark [--headless] [--audio]`: álagsprófið úr kafla 27; `--audio` (V15): mixer og tónlist virk.
+- v3: `--invariants`, `--smoke-seed`, `--smoke-siege` og `--smoke-nodraw` (V06); `--play` með `--skill`, `--weapon`, `--garments`, `--seed-base`, `--play-report`, `--min-wins`, `--runs-per-weapon` og `--veteran` (V17) og `--boss` (V34); `--fresh` (V21); `--skammdegi N` (V26); `--audio-dump` (V07); `--selfcheck` og `--report PATH` (V31); `--practice` (V49); `--replay` (V44); `python -m solhvorf` (V31).
+- Umhverfisbreytur: `SOLHVORF_HOME` (V08), `SOLHVORF_CRASH_TEST` (V18, aðeins í glugga), `SOLHVORF_NO_RECORD` (V44), `SOLHVORF_OVERRIDES` (V47).
 
-Skjámyndir fara í `build/screens/` (í `.gitignore`). Keyrðu ALDREI `python main.py` án `--smoke`, `--scenes` eða `--benchmark --headless`: leikurinn opnar annars glugga og lýkur aldrei. Settu tímamörk á allar keyrslur.
+Skjámyndir fara í `build/screens/` (í `.gitignore`). Keyrðu ALDREI `python main.py` (né `python -m solhvorf`) án `--smoke`, `--scenes`, `--benchmark --headless` (líka með `--audio`) eða headless-rofanna `--selfcheck`, `--audio-dump`, `--play` og `--replay … --headless`: leikurinn opnar annars glugga og lýkur aldrei. Settu tímamörk á allar keyrslur.
 
-## `PROGRESS.md` og `POLISH.md`
+## `PROGRESS.md` og `PLAN-V3.md`
 
-`PROGRESS.md` geymir lokaskýrslur (efst), stöðu M1–M9, viðmið, ákvarðanir áfanga 1 og kaflann **„Áfangi 2“**: staða hverrar bylgju og hvers pakka, ákvarðanir, það sem var tekið til baka og það sem þarf mannlega prófun.
+`PROGRESS.md` geymir lokaskýrslur (efst), sögu M1–M9 og áfanga 2 og kaflann **„## v3 (í gangi)“**: töfluna, ákvarðanir v3, það sem var tekið til baka, viðvaranir hliða og það sem þarf mannlega prófun.
 
-`POLISH.md` er áætlun áfanga 2: úttektin (hvað er veikast), númeraðir verkpakkar (markmið, skrár sem pakkinn einn má breyta, viðmið sem hægt er að staðfesta) og bylgjurnar. Hún er committuð áður en vinnan byrjar og stöðutaflan í henni uppfærð eftir hverja bylgju.
+`PLAN-V3.md`: ákvarðanir (3. kafli), sameiginleg tækni (4.), bylgjur, eigendur og hlið (5.), pakkar (6.), talnaskrá (7.), skurður (9.), svör notanda (10.). `POLISH.md` breytist ekki.
 
 ## Myndir í `honnunarskjal.pdf`
 
-Myndirnar eru mockup: leikurinn á að líta svona út eða betur. Í áfanga 2 eru þær gólfið, ekki markið: markið er fullunninn pixel-art indie-leikur. Rastermyndirnar eru til sem PNG í `build/pdf/` (Read getur ekki teiknað PDF-síður).
+Myndirnar eru mockup: leikurinn á að líta svona út eða betur. Í áfanga 2 eru þær gólfið, ekki markið: markið er fullunninn pixel-art indie-leikur. Rastermyndirnar eru til sem PNG í `build/pdf/` (Read getur ekki teiknað PDF-síður). Senur nýrra pakka heita `solhvorf/scenes/v<nn>_<heiti>.py`.
 
 | Hvað myndin sýnir | Mynd | Bls. | Skrá í `build/pdf/` |
 |---|---|---|---|
@@ -90,30 +98,34 @@ Myndirnar eru mockup: leikurinn á að líta svona út eða betur. Í áfanga 2 
 
 Föst mörk. Þau gilda fyrir alla, líka `coder`, og engin ákvörðun má brjóta þau.
 
-- **Aðeins pygame-ce og pytest.** Aldrei bæta við safni (dependency).
+- **Aðeins pygame-ce og pytest.** Aldrei bæta við safni (dependency). `setuptools` í `pyproject.toml` (V31) er aðeins smíðabakendi fyrir `pip install .`, ekki keyrt í hliðinu. Enginn `.exe` í v3 (ekkert PyInstaller).
 - **Engar mynda- eða hljóðskrár:** öll grafík, allar hreyfimyndir og öll hljóð verða til í kóða. Leikurinn virkar án hljóðs.
 - **60 FPS á venjulegri fartölvu.** `--benchmark --headless` verður að sýna meðalramma ≤ 16.6 ms. Það sem kostar of mikið er einfaldað eða tekið út. Ekkert má úthluta nýjum yfirborðum (`Surface`) í hverjum ramma að óþörfu: teiknað er einu sinni í cache og blittað.
-- **Öll próf sem eru til haldast græn og engu er eytt eða það veikt.** Ef nýtt efni rekst á próf sem er til er EFNINU breytt, ekki prófinu. Ný kerfi og nýtt efni fá próf.
+- **Öll próf sem eru til haldast græn og engu er eytt eða það veikt.** Hvenær vænt gildi má breytast stendur í „Það sem prófin festa“; annars er EFNINU breytt, ekki prófinu. Ný kerfi og nýtt efni fá próf.
 - **Reglur hönnunarinnar haldast:** ljósið er kjarninn; hver árás hefur viðvörun (telegraph); rautt þýðir hætta; óvinir gera 1 eða 2 damage.
-- **Útlitið helst samstætt:** pixel art, sama paletta (`PALETTE`; nýja stafi má bæta við), ný sprites sem textagrid á sama sniði og þau sem eru til. Heimurinn er teiknaður í 640 × 360 og skalaður ×2: engin sléttuð (antialiased) form í heiminum.
-- **Nýtt efni fylgir sömu mynstrum og það sem fyrir er:** tölur sem stýra spilun í `solhvorf/config.py`, íslenskur texti í `solhvorf/strings.py`, sprite-grid í `solhvorf/sprites.py`, einn klasi á veru. Hver ný vera fær eitt einkenni úr þjóðtrúnni sem reglu sína. Nöfn í kóða eru á ensku eða íslensku án séríslenskra stafa.
-- **`config.py` og `sprites.py` má stækka** en gildum og gridum sem eru til (kaflar 23 og 15 í DESIGN.md) er ekki breytt. Nýtt fer í merkta kafla aftast í skránum („Áfangi 2 · pakki NN“).
-- **Eiginleikar og efni umfram DESIGN.md eru leyfð** innan þessara marka og áætlunarinnar í `POLISH.md`. Allt sem bætist við er skráð í „Viðauka: Áfangi 2“ í DESIGN.md í lokin.
-- **Vistunarsniðið helst óbreytt** (`version` 1; próf festa það). Nýtt efni í áfanga 2 geymir ekkert nýtt í `save.json`. Reynist breyting óhjákvæmileg hækkar `version` og eldri skrár eru uppfærðar sjálfkrafa, og ákvörðunin er skráð.
-- Ekkert er lesið, skrifað eða keyrt utan verkefnismöppunnar, nema `pip install` í `.venv`. Einnota skriftur og myndir fara í `build/` (ekki eyða möppum þar; búðu til nýjar).
-- Repo-ið á GitHub er private. Ekki breyta sýnileika þess og ekki commita lykilorð, tokens eða `save/`. Aldrei force push.
-- `honnunarskjal.pdf` er aðeins sjónræn viðmiðun. Ef því og DESIGN.md ber ekki saman ræður DESIGN.md.
+- **Útlitið helst samstætt:** pixel art, sama paletta (`PALETTE`; nýja stafi má bæta við), ný sprites sem textagrid á sama sniði og þau sem eru til. Heimurinn er teiknaður í 640 × 360 og skalaður ×2: engin sléttuð (antialiased) form í heiminum. Frá bylgju 3 líka í viðmótinu: allur texti í pixel-letri V13 á 2 px neti.
+- **Nýtt efni fylgir sömu mynstrum og það sem fyrir er:** tölur sem stýra spilun í `config`, íslenskur texti í `strings`, sprite-grid á sniði `sprites.py`, einn klasi á veru (frá bylgju 2 skráð með `reg.config`, `reg.strings`, `reg.sprites` …). Hver ný vera fær eitt einkenni úr þjóðtrúnni sem reglu sína, og hver ný vera og Boss regluspjald (`card=(titill, lína)`, V10). Nöfn í kóða eru á ensku eða íslensku án séríslenskra stafa.
+- **`config.py`, `strings.py` og `sprites.py`:** nýtt fer í efnisskrána (í bylgjum 0 og 1 í merktan kafla aftast, `# ── V<nn> ──`). Gildum og gridum sem eru til (kaflar 23 og 15 í DESIGN.md) er aðeins breytt þar sem `PLAN-V3.md` segir (t.d. `VERSION` og `SAVE_VERSION`); sjálfgefið `fullscreen` í vistun helst `False`, og tölur sem stýra spilun í v2 bíða mannlegrar spilunar (S7).
+- **Eiginleikar og efni umfram DESIGN.md eru leyfð** innan þessara marka og `PLAN-V3.md`, líka ný hljóð-id, vopn, rúnir, Bossar og afrek. Allt sem bætist við er skráð í „Viðauka: v3“ í DESIGN.md í lokin.
+- **Vistunin fer í `version` 2, einu sinni** (V08), með sjálfvirkri uppfærslu og afriti (`save.v1.bak.json`). Nýir lyklar með `reg.save_default`, lagfæringar eldri vistana með `reg.save_upgrade`; engin önnur útgáfuhækkun, og eftir bylgju 2 breytir enginn pakki `meta/save.py`.
+- Ekkert er lesið, skrifað eða keyrt utan verkefnismöppunnar, nema `pip install` í `.venv`. Það gildir um agenta, próf, `--smoke`, `--scenes`, `--benchmark` og `--selfcheck` (headless vistar í minni; próf setja `SOLHVORF_HOME` á `build/test_home/<pid>`). Undantekningar: lestur aðallotunnar í notendamöppunni (að ofan), og leikurinn sjálfur þegar notandinn keyrir hann. Einnota skriftur og myndir fara í `build/` (ekki eyða möppum þar; búðu til nýjar).
+- Repo-ið á GitHub er private. Ekki breyta sýnileika þess og ekki commita lykilorð, tokens eða `save/`. Aldrei force push. Engin Release og engin zip-skrá. Enginn agent setur nafn notandans neins staðar.
+- `honnunarskjal.pdf` er aðeins sjónræn viðmiðun. Ef því og DESIGN.md ber ekki saman ræður DESIGN.md. Hönnunarskjal kennarans (`SOLHVORF-honnunarskjal.pdf`, `tools/teacher_doc/`) er ekki snert í v3 (nema ein lína V23 í `facts.py`, svo prófin haldist græn) og er ekki í hliðinu.
 
 ## Það sem prófin festa
 
-Þetta má ekki breytast, því próf sem eru til bera það saman nákvæmlega. Nýtt efni er hannað í kringum það.
+Prófin bera saman nákvæmlega, og tvennt er ólíkt:
 
-- `SPRITES` í `sprites.py`: nákvæmlega 31 lykill í sömu röð. Ný grid (hreyfimyndarammar, skraut, nýjar verur) fara í AÐRA dict í sömu skrá og eru ekki hluti af `BootState`-listanum.
-- `PARTICLES` í config og `PRESETS` í `render/particles.py`: nákvæmlega 14. Dash sendir nákvæmlega `PARTICLES["dash"]["count"]` agnir. Ný áhrif nota annað kerfi eða forskriftirnar 14 með öðrum lit, fjölda eða svæði.
-- Hljóð: nákvæmlega 29 `SOUND_IDS` og 4 `LOOP_IDS` (33 hlaðin). Atburðir sem þegar hafa hljóð spila nákvæmlega eitt. Engin ný hljóð-id; nýir atburðir mega spila hljóð sem eru til.
-- `WEAPONS`: nákvæmlega 4 og `combat/weapons.py` skilgreinir nákvæmlega 5 klasa; heildarkostnaður 2460. `RUNES`: nákvæmlega 18. Achievements: 16. Tölfræði: 20 lyklar. Run-saga: 11 lyklar. Stillingar: 9 lyklar og línur. `SAVE_VERSION` er 1. Sjálfgildi vistunar hefur nákvæmlega þrjá Bossa.
+### Hegðun sem á að haldast
+
+Þetta má ekki breytast (sjá þó lokamálsgrein kaflans). Nýtt efni er hannað í kringum það. Undantekning: Skammdegi á stigi ≥ 1 (V26) breytir budget, pool, HP Bossa og hraða í myrkri; föstu reglurnar gilda á stigi 0, sem er allt sem prófin sem eru til keyra.
+
+- `SPRITES` í `sprites.py`: nákvæmlega 31 lykill í sömu röð. Ný grid (hreyfimyndarammar, skraut, nýjar verur) fara í `EXTRA_SPRITES` (frá bylgju 2 gegnum efnisskrána) og eru ekki hluti af `BootState`-listanum.
+- Dash sendir nákvæmlega `PARTICLES["dash"]["count"]` agnir.
+- Hljóð: atburðir sem þegar hafa hljóð spila nákvæmlega eitt. Smíði allra hljóða við ræsingu tekur undir 3 s (tónlist er ekki smíðuð við ræsingu).
+- `combat/weapons.py` skilgreinir sömu fimm klasa; ný vopn eru í eigin einingu.
 - Kortagerð: 7 herbergjategundir; 10 herbergi á hæð, 4 bardagaherbergi, eitt af hverri sértegund; dyr 2 tiles; Boss-salur 26 × 16; stólpar aðeins í bardagaherbergjum; tunnur 3–4; tile-reglur hvers biome; sama seed gefur sömu hæð. `FloorGenerator` og slembiröð hans er ekki breytt.
-- Óvinir: pool 2. og 3. hæðar eru nákvæmlega eins og þeir eru; á 1. hæð er Draugur algengastur og pool verður að geta eytt budget 4 nákvæmlega. HP, hraði og damage vera sem eru til. Elite hverrar hæðar. Mest 14 á lífi í bardaga. Bossar: HP, þröskuldar, mynstur og vægi; Boss sleppir einu silfri.
+- Óvinir: á 1. hæð er Draugur algengastur og pool verður að geta eytt budget 4 nákvæmlega. HP, hraði og damage vera sem eru til. Elite hverrar hæðar. Mest 14 á lífi í bardaga. Bossarnir þrír: HP, þröskuldar, mynstur og vægi; Boss sleppir einu silfri.
 - Einn `Chest`, einn `RuneStone` og einn `Npc` á hæð (líka undirklasar); enginn `Stairs` við hleðslu. Verðlaun eru aðeins `oil`, `heart`, `silver`.
 - Óupplýstur óvinur teiknar EKKERT á aðallagið (ekki heldur skugga) og aðeins augnapixla á emissive-lagið; sama gildir um Jólaköttinn.
 - `floor_surface`: venjulegt gólf-tile hefur nákvæmlega tvo liti, svell tvo, bein 12 pixla, fjarlægir veggir eru alveg svartir. Skraut og dýpt fer í ANNAÐ lag ofan á.
@@ -121,18 +133,29 @@ Föst mörk. Þau gilda fyrir alla, líka `coder`, og engin ákvörðun má brj�
 - Game feel: hit stop 40 / 90 / 60 / 100 / 70 ms; damage-tölur 20 px á 600 ms.
 - Viðmót: rammar í `ui/layout.py` og þessi svæði á skjánum: HUD-einingarnar (hjörtu, lýsisstika, silfur, slots, rúnir, innsigli, kort), Boss-stikuræman (x 400–880, y 632–682 er svört án Boss), borða- og ábendingakassarnir (tómir þegar ekkert er sýnt, og breytast ekki með tíma), toast, kortið teiknar ekkert utan ramma síns. Valmyndir: 5 hnappar í aðalvalmynd og 4 í pásu í fastri röð; raðir og hnit spjalda. Fastir íslenskir textar í HUD, borðum og ábendingum.
 - Sunna: hraði 90 px/s, Dash 64 px, i-frames, 6 líf. Útlit hennar og hreyfimyndir eru EKKI fest.
-- Smoke: endurtakanleiki (sama skrefatala gefur sömu atburðarás) og 20000 skrefa þekjuprófið (allir þrír Bossar hafnir og sigraðir, sigur, dauði). Efni sem breytir slembiröð leiksins, lengir hæðir eða gerir þær erfiðari getur fellt þau: keyrðu þau.
+- Smoke: endurtakanleiki (sama skrefatala gefur sömu atburðarás) og 20000 skrefa þekjuprófið (allir þrír Bossar hafnir og sigraðir, sigur, dauði); hlið á efni eru AF í `--smoke` (S5). Efni sem breytir slembiröð leiksins, lengir hæðir eða gerir þær erfiðari getur fellt þau: keyrðu þau.
+
+### Fjöldi og snið sem breytast aðeins í talnaskránni
+
+Frá V05 (bylgja 1) eru tölurnar sem próf festa um fjölda og snið í `tests/expected_counts.py` (7.1 í `PLAN-V3.md`); prófin bera áfram saman nákvæmlega en lesa töluna þaðan. Aðeins aðallotan breytir skránni, þegar hönnunin breytist samkvæmt áætluninni, í commiti „V<nn>: talnaskrá“ beint á eftir commiti pakkans. Lyklarnir (gildin standa í skránni):
+
+- Breytast í v3: `mixer_channels`, `mixer_format`, `save_version`, `achievements`, `achievement_ids`, `settings_defaults`, `sounds`, `sound_ids`, `loops`, `loop_ids`, `runes`, `runes_half`, `weapons`, `total_cost`, `pools`, `boss_ids`, `events`, `history_keys`, `particles`, `addon_names`.
+- Óbreyttir: `sprites` (31), `stat_keys`, `staves`, `garment_levels`, `garment_cost`, `biomes`, `room_types`, `rooms`, `combat_rooms`, `menu_buttons`, `pause_buttons`, `minimap_icon_rooms`, `settings`.
+- `test_migrate_0_to_1_function` stendur óbreytt og les ekki úr talnaskránni.
+
+**Vænt gildi hegðunarprófs** má aðeins breytast þegar pakki breytir hegðuninni berum orðum og nefnir prófið, gamla og nýja gildið og ástæðuna í pakkalýsingunni („Próf sem breyta væntu gildi“). `coder` pakkans breytir prófinu sjálfu, í commiti pakkans, og það er nefnt í commit-skilaboðunum. Öll önnur próf: EFNINU er breytt, ekki prófinu. Aldrei eytt, aldrei `skip`/`xfail`, aldrei „að minnsta kosti“ í stað nákvæms samanburðar.
 
 ## Vinna í bylgju (fyrir `coder`)
 
-Í áfanga 2 vinna 3–5 `coder`-agentar samtímis í sömu möppu. Þess vegna:
+Í v3 vinna 3–5 `coder`-agentar samtímis í sömu möppu. Þess vegna:
 
 1. Þú breytir AÐEINS skránum sem verklýsingin þín telur upp. Skrár annarra pakka og sameiginlegar skrár snertirðu ekki, þótt eitthvað í þeim sé bilað: segðu frá því í skýrslunni.
-2. Breytingar sem pakkinn þinn þarf á sameiginlegum skrám skilarðu í skýrslunni sem nákvæmum kóðabútum (skrá, hvar, hvað), nema verklýsingin segi að þú eigir skrána í þessari bylgju. Kóðinn þinn verður að virka og prófast ÁN þeirra þar til samsetningin fer fram (t.d. með sjálfgildum í eigin einingu sem samsetningin færir í `config.py`).
-3. Þú keyrir aðeins prófin sem verklýsingin nefnir (`python -m pytest -q tests/<skrá>`), ekki öll prófin, og ekki `--smoke` né `--benchmark` nema verklýsingin biðji um það: aðrir agentar eru að breyta skrám á sama tíma, svo heildarkeyrslur eru marklausar og hægja á öllum. Þetta gengur framar lið 5 í `coder.md`. Öll prófin, `--smoke` og benchmark eru keyrð einu sinni þegar bylgjan er komin saman.
+2. Breytingar sem pakkinn þinn þarf á sameiginlegum skrám skilarðu í skýrslunni sem nákvæmum kóðabútum (skrá, hvar, hvað), nema verklýsingin segi að þú eigir skrána í þessari bylgju. Kóðinn þinn verður að virka og prófast ÁN þeirra þar til samsetningin fer fram (t.d. með sjálfgildum í eigin einingu sem samsetningin færir í `config.py`). Próf sem þurfa bútana merkirðu í skýrslunni; þau eru keyrð eftir samsetningu.
+3. Þú keyrir aðeins prófunarskrá pakkans og prófin sem verklýsingin nefnir (`python -m pytest -q <skrár>`), ekki öll prófin, og ekki `--smoke` né `--benchmark` nema verklýsingin biðji um það: aðrir agentar eru að breyta skrám á sama tíma, svo heildarkeyrslur eru marklausar og hægja á öllum. `tools/run_tests.py --fast` keyrir aðeins samsetningar-`coder` í lok bylgju. Öll prófin, `--smoke` og benchmark eru keyrð einu sinni þegar bylgjan er komin saman.
 4. Ef innflutningur eða próf bilar skyndilega vegna skrár sem þú átt ekki: bíddu í mínútu og reyndu aftur; annar agent er líklega í miðri breytingu. Ef það lagast ekki: segðu frá því, ekki laga skrána.
-5. Ný próf fara í nýja prófunarskrá pakkans (`tests/test_p<nn>_<heiti>.py`), ekki í prófunarskrár sem eru til.
+5. Ný próf fara í nýja prófunarskrá pakkans (`tests/test_v<nn>_<heiti>.py`), ekki í prófunarskrár sem eru til; senur í `solhvorf/scenes/v<nn>_<heiti>.py`; efni (frá bylgju 2) í `solhvorf/content/packs/v<nn>_<heiti>.py`. Væntu gildi prófs sem er til breytirðu aðeins ef verklýsingin nefnir það undir „Próf sem breyta væntu gildi“, og `tests/expected_counts.py` aldrei eftir V05.
 6. Engar git-skipanir sem breyta repo-inu. Aðallotan sér um commit, tag og push.
+7. Samsetningar-`coder` setur bútana inn pakka fyrir pakka, hvern í merktan kafla (`# ── V<nn> ──`), og afritar sameiginlegu skrárnar eftir hvern pakka í `build/integration/v3-b<n>/<skref>/`.
 
 ## Skipanir
 
@@ -140,10 +163,17 @@ Notaðu alltaf Python úr `.venv` (`.venv/bin/python`, á Windows `.venv\Scripts
 
 ```
 python -m pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest -q
-python -m pytest -q tests/test_p01_anim.py
+python -m pytest -q tests/test_v<nn>_<heiti>.py
+python tools/run_tests.py [--jobs 6] [--fast]
 python main.py --smoke 1800 --screenshot build/screens/x.png
-python main.py --smoke 30000 --smoke-report
+python main.py --smoke 30000 --smoke-report --invariants
+python tools/fuzz.py --seeds 20 --steps 6000
+python main.py --smoke 36000 --smoke-siege --smoke-report --invariants
+python main.py --play --runs-per-weapon 4 --skill godur --weapon all --garments all --min-wins 1 --play-report
+python tools/balance.py gate
+python main.py --smoke 30000 --fresh
+python tools/v3/memgrowth.py
 python main.py --scenes build/screens/scenes
-python main.py --benchmark --headless
+python main.py --benchmark --headless [--audio]
+python -m solhvorf --selfcheck
 ```
