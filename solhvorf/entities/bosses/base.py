@@ -25,11 +25,17 @@ import pygame
 from pygame.math import Vector2
 
 from ...config import BOSSES, SILVER
+from ...render import anim
 from ..actor import Actor
 from ..enemies.base import Enemy
 from ..entity import Entity
 
 TRANSITION_BLINK_HZ = 8         # hvíta útgáfan til skiptis í transition (sinnum á sekúndu)
+# ── Hreyfimyndir (áfangi 2, P02), aðeins útlit ──
+BIG_SPRITE_PX = 40              # sprite ≥ 40 px: tvöfaldar kremjur og teygjur
+QUAKE_MS = 40                   # skjálfti í fasaskiptum: ±QUAKE_PX á 40 ms fresti
+QUAKE_PX = 2
+DEATH_SHAKE_UNTIL = 0.5         # hrunið skelfur fyrri helming dauðans
 _TIMER_EPS_MS = 1e-6
 
 
@@ -314,6 +320,63 @@ class Boss(Enemy):
             return False
         half_period = 1000.0 / (2 * TRANSITION_BLINK_HZ)
         return int(self.fsm.time_ms // half_period) % 2 == 0
+
+    # ── Hreyfimyndir (P02) ────────────────────────
+    def anim_big(self):
+        return 2 if self.anim_size() >= BIG_SPRITE_PX else 1
+
+    def attack_direction(self):
+        """Stefnan sem Bossinn þenst í: áhlaupsstefna í áhlaupi/stökki, annars að Sunnu."""
+        if self.pattern in ("charge", "pounce"):
+            d = getattr(self, f"{self.pattern}_dir", None)
+            if d is not None and Vector2(d).length_squared() > 0:
+                return Vector2(d)
+        p = self.player
+        if p is not None and (p.pos - self.pos).length_squared() > 0:
+            return p.pos - self.pos
+        return Vector2(self.facing, 0)
+
+    def anim_pose(self):
+        if Entity.assets is None or not self.sprite:
+            return anim.NEUTRAL
+        if getattr(self, "daybreak", False):
+            return anim.NEUTRAL             # dagaður uppi: steinn hreyfist ekki
+        if self.dead:
+            t = self.death_ms / max(1.0, float(self.cfg["death_ms"]))
+            pose = anim.death_pose(t, self.anim_size(), self.anim_big())
+            if t < DEATH_SHAKE_UNTIL:
+                pose = pose.shifted(dx=anim.shiver_dx(self.death_ms))
+        else:
+            pose = self.anim_state_pose()
+        if self.anim_rigid():
+            return anim.Pose(dy=pose.dy)
+        return pose
+
+    def anim_state_pose(self):
+        big = self.anim_big()
+        style = anim.style_of(self.sprite)
+        mdx = self.pos.x - self.prev_pos.x
+        base = anim.locomotion(style, self.moving, self.anim_dist, self.anim_ms, mdx,
+                               heavy=True)
+        state = self.fsm.state
+        ms = self.fsm.time_ms
+        if state == "transition":
+            q = QUAKE_PX if int(ms // QUAKE_MS) % 2 else -QUAKE_PX
+            pose = base._replace(dh=-big, lift=0, spread=0, lean=0, dx=q)
+        elif state == "telegraph":
+            pose = anim.windup_pose(ms, self.tele_ms, big=big, base=base)
+        elif state == "active":
+            d = self.attack_direction()
+            pose = anim.attack_pose((d.x, d.y), ms, big=big, base=base)
+        elif state == "recover":
+            pose = anim.recover_pose(ms, base, big)
+        elif state in ("dazed", "stunned") or getattr(self, "dazed", False):
+            pose = anim.wobble_pose(self.anim_ms, base)
+        else:
+            pose = base
+        if self.hit_flash_ms > 0 and state != "transition":
+            pose = anim.hit_pose(pose)
+        return pose
 
     def sprite_image(self):
         white = self.hit_flash_ms > 0 or self.transition_white()

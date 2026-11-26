@@ -8,6 +8,7 @@ from pygame.math import Vector2
 
 from ..combat.collision import move_circle
 from ..config import FIXED_DT, FLARE, PLAYER
+from ..render import anim
 from ..world.floor import T_ICE
 from .actor import _TIMER_EPS, Actor, tick as _tick
 from .entity import Entity
@@ -28,6 +29,14 @@ _ICE_STOP_EPS = 1e-9         # hraði (px/s) undir þessu telst kyrr á svelli
 
 # ── Staðan "attack" (mynd 6), ekki í config.py ──
 ATTACK_STATE_MS = 120       # frá því árás hefst; hreyfing er ekki læst á meðan
+
+# ── Hreyfimyndir Sunnu (áfangi 2, P02), aðeins útlit ──
+DEATH_BUCKLE_MS = 100       # dauði: kiknar í hnjánum ...
+DEATH_TILT_MS = 200         # ... hallar 45° ...
+DEATH_FADE_FROM_MS = 500    # ... liggur á hliðinni og dofnar frá 500 ms
+DEATH_FADE_MS = 1000        # á 1000 ms
+DEATH_MIN_ALPHA = 90        # niður í þetta alpha (hverfur ekki alveg)
+HOOK_TREMBLE_MS = 60
 
 
 def source_id_of(source):
@@ -66,6 +75,7 @@ class Player(Actor):
         self.ice_vel = Vector2(0, 0)    # gönguhraði (px/s) sem svellið ber áfram
         self.hooked_by = None       # vera sem heldur Sunnu í stöðunni "hooked" (Ketkrókur)
         self.hook_root_ms = None    # None meðan dregið er; svo festutíminn sem eftir er
+        self.dead_anim_ms = 0.0     # tími frá dauða (aðeins hreyfimynd)
 
     # ── Eiginleikar ───────────────────────────────
     @property
@@ -256,6 +266,7 @@ class Player(Actor):
         if hook is not None and hook(self):
             return                      # rúnin Maður: Sunna deyr ekki
         super().die(source)
+        self.dead_anim_ms = 0.0
         self.hooked_by = None
         self.hook_root_ms = None
         self.state = "dead"
@@ -351,6 +362,7 @@ class Player(Actor):
             # Dauð Sunna stendur kyrr: hvorki ganga, Dash, knockback né Blossi.
             Entity.update(self, dt)
             step_ms = dt * 1000.0
+            self.dead_anim_ms += step_ms
             self.hit_flash_ms = _tick(self.hit_flash_ms, step_ms)
             self.velocity = Vector2(0, 0)
             self.moving = False
@@ -411,20 +423,66 @@ class Player(Actor):
         self.velocity = moved / dt if dt > 0 else Vector2(0, 0)
         self.moving = moved.length_squared() > 1e-12
 
+    # ── Hreyfimyndir (P02) ────────────────────────
+    def anim_pose(self):
+        """Staða hreyfimyndar Sunnu (render.anim.Pose): göngulota eftir vegalengd,
+        andardráttur, Dash-teygja, framstökk í árás, kremja við högg, fall í dauða."""
+        if self.dead:
+            ms = self.dead_anim_ms
+            if ms < DEATH_BUCKLE_MS:
+                return anim.Pose(dh=-2, dw=1)
+            turn = 1 if self.facing >= 0 else -1
+            if ms < DEATH_TILT_MS:
+                return anim.Pose(rot=turn)
+            return anim.Pose(rot=2 * turn)
+        if self.state == "dash":
+            d = self.dash_dir
+            dw, dh = (3, -2) if abs(d.x) >= abs(d.y) else (-1, 2)
+            return anim.Pose(dw=dw, dh=dh, lean=anim.sign(d.x))
+        if self.state == "hooked":
+            src = self.hooked_by
+            dx = getattr(src, "pos", self.pos).x - self.pos.x if src is not None else 0
+            q = 1 if int(self.anim_ms // HOOK_TREMBLE_MS) % 2 else -1
+            return anim.Pose(lean=anim.sign(dx), dh=-1, dx=q)
+        mdx = self.velocity.x
+        pose = anim.locomotion(anim.style_of(self.sprite), self.moving, self.anim_dist,
+                               self.anim_ms, mdx)
+        if self.state == "attack":
+            d = Vector2(self.aim) - self.pos
+            if d.length_squared() <= 0:
+                d = Vector2(self.facing, 0)
+            elapsed = ATTACK_STATE_MS - self.attack_ms
+            recoil = elapsed >= ATTACK_STATE_MS * 0.6
+            pose = anim.attack_pose((d.x, d.y), elapsed * 1.0, base=pose, recoil=recoil)
+            if not recoil:
+                pose = pose._replace(dw=min(pose.dw, 1), dh=max(pose.dh, -1))
+        if self.hit_flash_ms > 0:
+            pose = anim.hit_pose(pose)._replace(dx=-self.facing)
+        return pose
+
+    def death_alpha(self):
+        if not self.dead or self.dead_anim_ms <= DEATH_FADE_FROM_MS:
+            return 255
+        t = min(1.0, (self.dead_anim_ms - DEATH_FADE_FROM_MS) / DEATH_FADE_MS)
+        return int(round(255 - (255 - DEATH_MIN_ALPHA) * t))
+
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, cam, alpha):
-        if self.sprite and Entity.assets is not None:
-            for pos, facing, age in self.afterimages:
-                a = int(AFTERIMAGE_ALPHA * (1.0 - age / AFTERIMAGE_MS))
-                if a <= 0:
-                    continue
-                img = Entity.assets.sprite(self.sprite, flip=facing == -1).copy()
-                img.set_alpha(a)
-                sx, sy = round(pos.x) - cam[0], round(pos.y) - cam[1]
-                surf.blit(img, self.sprite_topleft(img, sx, sy))
-        if self.hurt_blink_hidden:
-            if self.sprite and Entity.assets is not None:
-                sx, sy = self.screen_pos(cam, alpha)
-                self.draw_shadow(surf, sx, sy)
+        if not self.sprite or Entity.assets is None:
             return
-        super().draw(surf, cam, alpha)
+        for pos, facing, age in self.afterimages:
+            a = int(AFTERIMAGE_ALPHA * (1.0 - age / AFTERIMAGE_MS))
+            if a <= 0:
+                continue
+            img = Entity.assets.sprite(self.sprite, flip=facing == -1)
+            sx, sy = round(pos.x) - cam[0], round(pos.y) - cam[1]
+            Entity.blit_alpha(surf, img, self.sprite_topleft(img, sx, sy), a)
+        sx, sy = self.screen_pos(cam, alpha)
+        pose = self.anim_pose()
+        if not pose.rot:
+            self.draw_shadow(surf, sx, sy, pose)
+        if self.hurt_blink_hidden:
+            return
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        self.blit_posed(surf, img, pose, self.anim_geometry(), left, top, self.death_alpha())

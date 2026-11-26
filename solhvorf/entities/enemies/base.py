@@ -17,6 +17,7 @@ from pygame.math import Vector2
 from ...combat.collision import has_los as _has_los
 from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, TILE, TIMING, WORLD
 from ...core.fsm import StateMachine
+from ...render import anim
 from ..actor import Actor
 from ..entity import Entity
 
@@ -26,6 +27,15 @@ _MOVE_EPS = 1e-9
 _TIMER_EPS_MS = 1e-6         # 12 × (1000 / 60) má ná 200 þótt summan verði 199.999…
 _NEIGHBOURS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
+
+# ── Hreyfimyndir (áfangi 2, P02): FSM-stöður eftir hlutverki í útliti ──
+WINDUP_STATES = frozenset({"windup", "telegraph"})
+ATTACK_STATES = frozenset({"attack", "charge", "slam", "hook", "cast", "active"})
+RECOIL_STATES = frozenset({"pull"})
+STUN_STATES = frozenset({"stunned", "dazed"})
+FLEE_STATES = frozenset({"fear", "flee"})
+DEFAULT_WINDUP_MS = 600.0   # aðdragandi tegundar án windup_ms (aðeins útlit)
+DIR_ATTRS = ("aim_dir", "charge_dir", "pounce_dir")
 
 _body_cache = {}
 
@@ -403,10 +413,79 @@ class Enemy(Actor):
                                     white=self.hit_flash_ms > 0, elite=self.elite)
 
     def _blit(self, surf, img, pos, alpha):
-        if alpha < 255:
-            img = img.copy()
-            img.set_alpha(alpha)
-        surf.blit(img, pos)
+        Entity.blit_alpha(surf, img, pos, alpha)
+
+    # ── Hreyfimyndir (P02) ────────────────────────
+    def anim_size(self):
+        """Hæð sprite-sins í px (Elite stærri)."""
+        if Entity.assets is None or not self.sprite:
+            return int(2 * self.radius)
+        h = Entity.assets.sprite_size(self.sprite)
+        return int(round(h * ELITE["size_mult"])) if self.elite else int(h)
+
+    def anim_rigid(self):
+        """True ef veran má aðeins hliðrast lóðrétt (hún teiknar augu/yfirlag sjálf
+        með sprite_topleft + bob_offset): verur í anim.RIGID."""
+        return self.sprite in anim.RIGID
+
+    def attack_direction(self):
+        for attr in DIR_ATTRS:
+            d = getattr(self, attr, None)
+            if d is not None and Vector2(d).length_squared() > 0:
+                return Vector2(d)
+        p = self.player
+        if p is not None:
+            d = p.pos - self.pos
+            if d.length_squared() > 0:
+                return d
+        return Vector2(self.facing, 0)
+
+    def windup_total_ms(self):
+        return float(self.cfg.get("windup_ms") or DEFAULT_WINDUP_MS)
+
+    def anim_pose(self):
+        """Staða hreyfimyndarinnar (render.anim.Pose) í þessum ramma: eftir FSM-stöðu,
+        hreyfistíl tegundar, leiktíma og vegalengd. Breytir engu í spilun."""
+        if Entity.assets is None or not self.sprite:
+            return anim.NEUTRAL
+        if self.dead:
+            pose = anim.death_pose(self.death_ms / max(1.0, TIMING["death_fade_ms"]),
+                                   self.anim_size())
+        else:
+            pose = self.anim_state_pose()
+        if self.anim_rigid():
+            return anim.Pose(dy=pose.dy)
+        return pose
+
+    def anim_state_pose(self):
+        style = anim.style_of(self.sprite)
+        mdx = self.pos.x - self.prev_pos.x
+        base = anim.locomotion(style, self.moving, self.anim_dist, self.anim_ms, mdx)
+        if self.anim_ms < anim.SPAWN_MS:
+            return anim.spawn_pose(self.anim_ms, self.anim_size())
+        if self.hit_flash_ms > 0:
+            return anim.hit_pose(base)
+        state = self.fsm.state
+        ms = self.fsm.time_ms
+        if state in WINDUP_STATES:
+            return anim.windup_pose(ms, self.windup_total_ms(), base=base)
+        if state in ATTACK_STATES:
+            d = self.attack_direction()
+            return anim.attack_pose((d.x, d.y), ms, base=base)
+        if state in RECOIL_STATES:
+            d = self.attack_direction()
+            return anim.attack_pose((d.x, d.y), ms, base=base, recoil=True)
+        if state in STUN_STATES or self.stunned:
+            return anim.wobble_pose(self.anim_ms, base)
+        if state in FLEE_STATES or self.feared:
+            return base.shifted(dx=anim.shiver_dx(self.anim_ms))
+        if state == "recover":
+            return anim.recover_pose(ms, base)
+        return base
+
+    def bob_offset(self):
+        """Lóðrétt hliðrun sprite-sins (px) í núverandi hreyfimynd."""
+        return self.anim_pose().dy
 
     def draw(self, surf, cam, alpha):
         if not self.sprite or Entity.assets is None:
@@ -417,20 +496,21 @@ class Enemy(Actor):
         if a <= 0:
             return
         sx, sy = self.screen_pos(cam, alpha)
+        pose = self.anim_pose()
         if not self.dead:
-            self.draw_shadow(surf, sx, sy)
+            self.draw_shadow(surf, sx, sy, pose)
         img = self.sprite_image()
+        geom = self.anim_geometry(self.elite)
         left, top = self.sprite_topleft(img, sx, sy)
-        top += self.bob_offset()
         if self.outline_blink():
             # Hvíta útgáfan hliðruð um 1 px í fjórar áttir undir sprite-inu; sprite-ið
             # er þá teiknað án dökku útlínunnar svo útlínan sjálf verður hvít.
             flip = self.facing == -1
             white = Entity.assets.sprite(self.sprite, flip=flip, white=True, elite=self.elite)
             for ox, oy in OUTLINE_BLINK_OFFSETS:
-                surf.blit(white, (left + ox, top + oy))
+                self.blit_posed(surf, white, pose, geom, left + ox, top + oy)
             img = body_only(Entity.assets, self.sprite, flip, self.hit_flash_ms > 0, self.elite)
-        self._blit(surf, img, (left, top), a)
+        self.blit_posed(surf, img, pose, geom, left, top, a)
 
     def draw_emissive(self, surf, cam, alpha):
         if not self.sprite or Entity.assets is None or not self.seen():
@@ -442,6 +522,9 @@ class Enemy(Actor):
         eyes = Entity.assets.sprite(self.sprite, flip=self.facing == -1, eyes=True,
                                     elite=self.elite)
         left, top = self.sprite_topleft(eyes, sx, sy)
-        self._blit(surf, eyes, (left, top + self.bob_offset()), a)
+        # Augun fá sömu umbreytingu og líkaminn (sama pose og rúmfræði), svo þau
+        # fylgja honum pixil fyrir pixil.
+        self.blit_posed(surf, eyes, self.anim_pose(), self.anim_geometry(self.elite),
+                        left, top, a)
         if not self.dead:
             super().draw_emissive(surf, cam, alpha)

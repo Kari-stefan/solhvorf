@@ -168,7 +168,8 @@ class Skoffin(Enemy):
         sx, sy = self.screen_pos(cam, alpha)
         img = self._closed_eyes(self.facing == -1)
         left, top = self.sprite_topleft(img, sx, sy)
-        surf.blit(img, (left, top + self.bob_offset()))
+        # Lokuðu augun fá sömu umbreytingu og líkaminn, svo þau fylgja honum.
+        self.blit_posed(surf, img, self.anim_pose(), self.anim_geometry(self.elite), left, top)
 
     def draw_emissive(self, surf, cam, alpha):
         if self.blinded and not self.dead:

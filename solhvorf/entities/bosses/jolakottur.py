@@ -402,7 +402,8 @@ class Jolakottur(Boss):
         if self.eyes_red:
             eyes = red_eyes(eyes, (self.sprite, flip))
         left, top = self.sprite_topleft(eyes, sx, sy)
-        self._blit(surf, eyes, (left, top + self.bob_offset()), a)
+        # Augun fá sömu umbreytingu og líkaminn (sama pose og rúmfræði).
+        self.blit_posed(surf, eyes, self.anim_pose(), self.anim_geometry(), left, top, a)
         if self.dead:
             return
         if self.pounce_aiming():
