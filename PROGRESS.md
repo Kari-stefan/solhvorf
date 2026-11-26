@@ -117,7 +117,7 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 
 | Bylgja | Pakkar | Staða | Commit / tag |
 |---|---|---|---|
-| 0 | V01, V02, V12 | ekki hafin | |
+| 0 | V01, V02, V12 | lokið. Hlið: 2633 próf græn (13:52); `--smoke` 1800 og 30000 skila 0 (13 run, 3 sigrar, inngrip varðhunds 0, lifandi RunState 1); minni eftir 45 000 skref 177 MB (var 803); benchmark 5,69 ms; senur 228 af 274 breyttar (Sunna og ambient-agnir), `build/screens/scenes/v3_cmp_b0/`. Skotta fer út úr 0 af 48 herbergjum (var 36). Ein leiðréttingarumferð á V12 (hrímbrún í eigið lag, svo gólfprófið standist óbreytt) | d30183a…b567cd7, tag `v2.3` |
 | 1 | V03, V04, V05, V06, V07 | | |
 | 2 | V08, V09, V10, V11 | | |
 | 3 | V13, V14, V15, V16, V17 | | |
@@ -130,6 +130,10 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 | 10 | V47, V48, V49, V50 | | |
 
 **Ákvarðanir v3** (V-númer = ákvörðun aðallotu í framkvæmd; ákvarðanir áætlunarinnar eru í 3. kafla hennar):
+
+- (X1) Engin stopp: þar sem `CLAUDE.md` eða áætlunin segir „bylgjan stöðvuð“ sendir aðallotan fleiri leiðréttingarumferðir eða tekur út hlutann sem veldur fallinu, og heldur áfram (orð notandans: „ekki stoppa neitt“).
+- (X2) Kóðabútar milli pakka sömu bylgju fara til samsetningar-`coder` eftir að allir hafa skilað (G1.3 í gagnrýninni). Commit: fyrst eigin skrár hvers pakka („V<nn>: <heiti>“), svo bútar hans í sameiginlegum skrám („V<nn>: samsetning“), svo talnaskráin („V<nn>: talnaskrá“) ef hún breytist.
+- (X3) V02: `EventBus.scope()` skráir aðeins áskriftir með eiganda; fjögur próf sem eru til gerast áskrifendur án eiganda meðan runið er í gangi og bíða eftir `run_ended` frá lokaskjá. Allar áskriftir leiksins hafa eiganda, og `test_v02_leaks.py` sannar að runið losnar eftir dauða og „Hætta í runi“ hjá öllum þremur Bossum. Borði varðhundsins víkur ekki fyrir borða herbergisins í sama skrefi (sjaldgæft; útskýrir hvarf verunnar).
 
 **Tekið til baka:** (ekkert enn)
 
