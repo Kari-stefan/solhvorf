@@ -52,6 +52,8 @@ STYLES = {
     "natttroll": HEAVY,
     "jolakottur": TROT,
     "gryla": HEAVY,
+    "utburdur": CRAWL,          # áfangi 2, P17
+    "sending": HOVER,           # áfangi 2, P17
 }
 DEFAULT_STYLE = WALK
 

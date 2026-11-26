@@ -904,6 +904,39 @@ EVENTS = {
 
 # ── Áfangi 2 · P17 ──
 
+# P17 · Útburður og Sending (entities/enemies/utburdur.py, sending.py) og Galdraveður
+# (addons/galdravedur.py)
+ENEMIES.update({
+    "utburdur": {
+        "cls": "Utburdur", "biome": 1, "hp": 14,
+        "speed": 34, "damage": 1, "radius": 5,
+        "threat": 2, "silver": (1, 2), "size": 16,
+        "windup_ms": 400, "hit_range": 16,
+        "recover_ms": 500,
+        "wail_range": 110, "wail_windup_ms": 900,
+        "wail_radius": 72, "wail_cooldown_ms": 6000,
+        "wail_light_mult": 0.55, "wail_ms": 3000,
+        "wail_recover_ms": 600,
+    },
+    "sending": {
+        "cls": "Sending", "biome": None, "hp": 1,
+        "speed": 70, "damage": 1, "radius": 4,
+        "threat": 1, "silver": (0, 1), "size": 16,
+        "aim_range": 44, "windup_ms": 450,
+        "lunge_px": 64, "lunge_ms": 180,
+        "lunge_width": 6, "recover_ms": 600,
+    },
+})
+WAVES["pools"][1]["utburdur"] = 1
+WAVES["caps"]["utburdur"] = 2
+
+GALDRAVEDUR = {
+    "biomes": (2, 3), "chance": 0.6,
+    "cleared_needed": 2, "count": 3,
+    "enemy": "sending", "dist": 140,
+    "telegraph_ms": 800, "gust_ms": 1400,
+}
+
 # ── Áfangi 2 · P18 ──
 
 # ── Áfangi 2 · P19 ──

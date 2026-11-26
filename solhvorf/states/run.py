@@ -729,6 +729,7 @@ class RunState(GameState):
             self.game.assets.floor_surface(floor, ctx.biome)
         self._start_player(floor.start_room.center_px())
         self.player.lantern.dim = 1.0       # Myrkur Grýlu fylgir ekki milli hæða
+        self.player.lantern.clear_dims()    # væl Útburðar (áfangi 2, P17) ekki heldur
 
         # Props: hlið Boss-salar (lokað þar til öll innsigli eru brotin), hurðir
         # bardagaherbergja (opnar þar til Sunna gengur inn) og stigi.

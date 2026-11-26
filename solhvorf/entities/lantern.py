@@ -50,6 +50,7 @@ class Lantern:
         self.light_mult = 1.0
         self.dim = 1.0                  # tímabundinn margfaldari (Myrkrið Grýlu), óháður rúnum
         self.boosts = []                # [[margfaldari, ms eftir]] (boost_drain)
+        self.dims = []                  # [[margfaldari, ms eftir]] (dim_for, áfangi 2 P17)
         self.time_ms = 0.0
         self._burn_int = math.floor(self.oil)
         self._burn_acc = 0.0
@@ -66,8 +67,11 @@ class Lantern:
         return self.oil <= 0
 
     def radius(self):
-        """Spilunarradíus (ekkert flökt): light_radius(oil) × light_mult × dim."""
-        return light_radius(self.oil) * self.light_mult * self.dim
+        """Spilunarradíus (ekkert flökt): light_radius(oil) × light_mult × dim × dim_mult."""
+        r = light_radius(self.oil) * self.light_mult * self.dim
+        if self.dims:
+            r *= self.dim_mult
+        return r
 
     def visual_radius(self):
         """radius() ± flökt; aðeins útlit."""
@@ -81,7 +85,25 @@ class Lantern:
             return 1.0
         return max(m for m, _ in self.boosts)
 
+    @property
+    def dim_mult(self):
+        """Lægsti virki tímabundni radíusmargfaldarinn (1 ef enginn); leggjast ekki saman."""
+        if not self.dims:
+            return 1.0
+        return min(m for m, _ in self.dims)
+
     # ── Breytingar ────────────────────────────────
+    def dim_for(self, mult, ms):
+        """Ljósradíus × mult í ms (leikjatími), t.d. væl Útburðar (áfangi 2, P17).
+        Fleiri samtímis: lægsti margfaldarinn gildir. Lýsið breytist ekki."""
+        if ms <= 0 or mult <= 0:
+            return
+        self.dims.append([float(mult), float(ms)])
+
+    def clear_dims(self):
+        """Allar tímabundnar dofnanir hverfa (ný hæð)."""
+        self.dims = []
+
     def boost_drain(self, mult, ms):
         """Bruninn × mult í ms (leikjatími); sterkasti virki margfaldarinn gildir."""
         if ms <= 0 or mult <= 0:
@@ -143,6 +165,11 @@ class Lantern:
             for b in self.boosts:
                 b[1] -= step_ms
             self.boosts = [b for b in self.boosts if b[1] > _BOOST_EPS_MS]
+        if self.dims:
+            step_ms = dt * MS_PER_S
+            for d in self.dims:
+                d[1] -= step_ms
+            self.dims = [d for d in self.dims if d[1] > _BOOST_EPS_MS]
         if self.oil <= 0:
             return
         burn = min(self.oil, LAMP["drain_per_s"] * mult * dt)

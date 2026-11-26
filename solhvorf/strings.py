@@ -599,6 +599,15 @@ PROMPTS.update({
 
 # ── Áfangi 2 · P17 ──
 
+# P17 · Útburður og Sending, Galdraveður
+ENEMY_NAMES.update({
+    "utburdur": "Útburður",
+    "sending": "Sending",
+})
+BANNERS.update({
+    "galdravedur": "Galdraveður. Eitthvað var sent á þig.",
+})
+
 # ── Áfangi 2 · P18 ──
 
 # ── Áfangi 2 · P19 ──

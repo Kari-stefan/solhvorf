@@ -2131,6 +2131,46 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P17 ──
 
+EXTRA_SPRITES.update({
+    # P17 · Útburður og Sending (entities/enemies/utburdur.py, sending.py)
+    "utburdur": dict(eye="#DDEBFF", grid=[
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..........ssss..",
+        "...gGg...swwwws.",
+        "..gggGg.swwwwwws",
+        ".gGggggGsk*wk*ws",
+        ".gGgggGgswwwwwws",
+        "GggGgGgggswkkws.",
+        ".gGgggggg.swws..",
+        "..gs.Gg..sw.....",
+        "..ss..ww..www...",
+        "................",
+    ]),
+    "sending": dict(eye="#9CFFB0", grid=[
+        "........c.......",
+        ".......cC...c...",
+        "......cCc..cC...",
+        "......cCCccC....",
+        "ss...cCbCCc...ss",
+        ".scs.CbbbbC.scs.",
+        "..sc.wwwwww.cs..",
+        "....sw*ww*ws....",
+        ".....wwwwww.....",
+        ".....wwkkww.....",
+        "......wkwkw.....",
+        ".......bCb......",
+        "........C.......",
+        "................",
+        "................",
+        "................",
+    ]),
+})
+
 # ── Áfangi 2 · P18 ──
 
 # ── Áfangi 2 · P19 ──
