@@ -105,6 +105,7 @@ class Skoffin(Enemy):
             self.fsm.set_state("windup")
 
     def enter_windup(self):
+        self.emit_telegraph()
         self._aim_at_player()
 
     def state_windup(self, dt):

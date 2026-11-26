@@ -290,6 +290,13 @@ class Enemy(Actor):
         if self.player is not None:
             self.steer_to(self.player, dt)
 
+    def emit_telegraph(self):
+        """Atburðurinn telegraph (hljóðið `telegraph`, kafli 17): windup óvinar eða Boss."""
+        self._emit("telegraph", source_id=self.source_id)
+
+    def enter_windup(self):
+        self.emit_telegraph()
+
     def state_windup(self, dt):
         if self.fsm.elapsed(self.cfg["windup_ms"]):
             self.fsm.set_state("attack")

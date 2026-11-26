@@ -11,7 +11,8 @@ from ..config import RARITY_COLORS, RUNES, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
 from ..ui.glyphs import draw_glyph
-from ..ui.widgets import BORDER_PX, draw_text, draw_text_spec
+from ..ui.widgets import (BORDER_PX, UI_BACK, UI_MOVE, UI_SELECT, draw_text, draw_text_spec,
+                          play_ui)
 from .base import GameState
 
 L = layout.RUNE_CHOICE
@@ -91,6 +92,7 @@ class RuneChoiceState(GameState):
             return
         rune_id = self.offer[index]
         self.done = True
+        play_ui(self.game, UI_SELECT)
         if self.run is not None:
             self.run.take_rune(rune_id)
         self.game.stack.pop()
@@ -101,6 +103,7 @@ class RuneChoiceState(GameState):
         if self.done or not self.can_skip:
             return
         self.done = True
+        play_ui(self.game, UI_BACK)
         self.game.stack.pop()
         if self.on_done is not None:
             self.on_done(None)
@@ -117,6 +120,7 @@ class RuneChoiceState(GameState):
         if inp.pressed("pause"):
             self.skip()
             return
+        before = self.focus
         if inp.pressed("move_left") and n:
             self.focus = max(0, self.focus - 1)
         if inp.pressed("move_right") and n:
@@ -129,6 +133,8 @@ class RuneChoiceState(GameState):
                     self.focus = i
                     break
         self._mouse = mouse
+        if self.focus != before:
+            play_ui(self.game, UI_MOVE)
         if inp.pressed("primary"):
             for i, r in enumerate(rects):
                 if r.collidepoint(mouse):

@@ -17,7 +17,7 @@ from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WE
 from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
                      HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
-                     SLOT_LABEL_SIZE, TAB_MAP_SCALE)
+                     SLOT_LABEL_SIZE, TAB_MAP_SCALE, TOAST as TOAST_L)
 from ..world.run_context import SEALS_REQUIRED
 from .glyphs import draw_glyph
 from .widgets import BORDER_PX, draw_panel
@@ -34,6 +34,8 @@ DASH_ARROW_H = 24               # hæð hvors þríhyrnings
 SLOT_KEYS = ("slot_lmb", "slot_rmb", "slot_flare", "slot_dash")
 FLARE_ICON = "eldstaedi_lit"
 HINT_EPS_MS = 1e-6              # tímamælir ábendingar undir þessu (ms) telst búinn
+TOAST_SLIDE_MS = 200            # toast rennur inn að ofan fyrstu 200 ms
+TOAST_FADE_MS = 300             # … og dofnar út síðustu 300 ms
 
 
 def format_time(seconds):
@@ -576,3 +578,53 @@ class HUD:
             surf.fill(mark, (x - BOSS_BAR_MARK_W // 2, rect.y, BOSS_BAR_MARK_W, rect.h))
         self._blit_text(surf, self.boss_title(), BOSS_BAR_NAME_POS, spec["name_size"],
                         UI["text"])
+
+
+# ── Toast (kafli 14): achievement opnað ──────────────
+def toast_rect():
+    return pygame.Rect(L["toast"]["rect"])
+
+
+def toast_offset(t):
+    """Lóðrétt hliðrun (px, ≤ 0) toastsins t ms eftir að það birtist: rennur inn að
+    ofan fyrstu TOAST_SLIDE_MS (ease-out), svo 0."""
+    if t >= TOAST_SLIDE_MS:
+        return 0
+    rect = toast_rect()
+    k = max(0.0, t) / TOAST_SLIDE_MS
+    k = 1.0 - (1.0 - k) ** 2
+    return -int(round((rect.bottom) * (1.0 - k)))
+
+
+def toast_alpha(t, duration=UI["toast_ms"]):
+    """255 meðan toastið sést; dofnar í 0 síðustu TOAST_FADE_MS."""
+    left = duration - t
+    if left <= 0:
+        return 0
+    if left >= TOAST_FADE_MS:
+        return 255
+    return int(255 * left / TOAST_FADE_MS)
+
+
+def draw_toast(surf, assets, achievement_id, t):
+    """Teiknar toast achievement_id, t ms eftir að það birtist (440, 20, 400 × 56):
+    bakgrunnur UI["panel"], rammi í UI["ok"], „Achievement opnað“ og nafnið."""
+    alpha = toast_alpha(t)
+    if alpha <= 0:
+        return None
+    rect = toast_rect()
+    layer = pygame.Surface(rect.size, pygame.SRCALPHA)
+    layer.fill(pygame.Color(UI["panel"]))
+    pygame.draw.rect(layer, pygame.Color(UI["ok"]), layer.get_rect(), TOAST_L["border"])
+    entry = strings.ACHIEVEMENTS.get(achievement_id)
+    name = entry["name"] if entry else str(achievement_id)
+    cx = rect.w // 2
+    for text, spec, color in ((strings.TOAST["title"], TOAST_L["title"], UI["text_dim"]),
+                              (name, TOAST_L["name"], UI["text"])):
+        img = assets.font(spec["size"]).render(text, True, pygame.Color(color))
+        layer.blit(img, img.get_rect(center=(cx, spec["dy"])))
+    if alpha < 255:
+        layer.set_alpha(alpha)
+    rect.y += toast_offset(t)
+    surf.blit(layer, rect)
+    return rect

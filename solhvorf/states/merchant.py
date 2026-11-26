@@ -13,7 +13,8 @@ from ..config import COLORS, MERCHANT, RARITY_COLORS, RUNES, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
 from ..ui.glyphs import draw_glyph
-from ..ui.widgets import draw_panel, draw_text, draw_text_spec
+from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, draw_panel, draw_text, draw_text_spec,
+                          play_ui)
 from .base import GameState
 from .rune_choice import wrap_text
 
@@ -114,9 +115,11 @@ class MerchantState(GameState):
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
         if inp.pressed("pause"):
+            play_ui(self.game, UI_BACK)
             self.close()
             return
         n = len(KINDS)
+        before = self.focus
         if inp.pressed("move_up"):
             self.focus = (self.focus - 1) % n
         if inp.pressed("move_down"):
@@ -128,14 +131,21 @@ class MerchantState(GameState):
                     self.focus = i
                     break
         self._mouse = mouse
+        if self.focus != before:
+            play_ui(self.game, UI_MOVE)
         if inp.pressed("primary"):
             for i in range(n):
                 if row_rect(i).collidepoint(mouse):
                     self.focus = i
-                    self.buy(i)
+                    self._select(i)
                     return
         if inp.pressed("confirm"):
-            self.buy(self.focus)
+            self._select(self.focus)
+
+    def _select(self, index):
+        """Enter eða smellur: ui_select og kaup (buy)."""
+        play_ui(self.game, UI_SELECT)
+        return self.buy(index)
 
     def update(self, dt):
         if self.game is not None:

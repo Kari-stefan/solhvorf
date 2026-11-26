@@ -1,23 +1,29 @@
 """Game: gluggi, þjónustur og fixed-timestep lykkja (kafli 22)."""
 
+import math
 import os
 import random
+import time
 
 import pygame
 
 from . import strings
-from .config import (FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SAVE_PATH,
+from .audio.audio import AudioManager
+from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SAVE_PATH,
                      TITLE, UI, WEAPONS, WINDOW, WORLD)
 from .core.events import EventBus
 from .core.input import InputManager
 from .core.state_stack import StateStack
 from .entities.entity import Entity
+from .meta.achievements import AchievementManager
 from .meta.progression import MetaProgression
 from .meta.save import SaveManager
+from .meta.stats import StatsTracker
 from .render.assets import AssetFactory
 from .render.fx import PostFX
 from .render.renderer import Renderer
 from .ui import layout
+from .ui.hud import draw_toast
 from .ui.widgets import draw_text
 
 MS_PER_S = 1000.0
@@ -27,6 +33,15 @@ SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs 
 SMOKE_WEAPON_CYCLE = tuple(WEAPONS)     # --smoke: vopn hvers nýs runs fer í hring (lota 4)
 SMOKE_BOSSES = ("natttroll", "jolakottur", "gryla")   # röð í --smoke-report
 SMOKE_MODES = ("boss", "explore")      # --smoke: hamur runs n (oddatala Boss, slétt könnun)
+SMOKE_BOOT_MAX_STEPS = 2000             # --smoke: BootState fær mest þetta mörg skref
+# --benchmark (kafli 27, „Álagspróf“): Boss-salur, 150 óvinir, 100 skot, 1500 agnir, 10 s
+BENCH_ENEMIES = 150
+BENCH_PROJECTILES = 100
+BENCH_PARTICLES = 1500
+BENCH_FRAMES = 600                      # 10 s × 60 rammar
+BENCH_WARMUP_FRAMES = 60                # ekki taldir (skyndiminni fyllast)
+BENCH_LIMIT_MS = 16.6                   # meðaltal yfir þessu → skilakóði 1
+BENCH_PERCENTILE = 0.95
 _DEFAULT_SAVE_PATH = object()           # Game(save_path=...) ekki gefið
 # Aðgerðir sem víxla stillingu hvar sem er (kafli 7): (aðgerð, lykill í settings)
 GLOBAL_TOGGLES = (("fullscreen", "fullscreen"), ("debug_fps", "show_fps"),
@@ -34,8 +49,11 @@ GLOBAL_TOGGLES = (("fullscreen", "fullscreen"), ("debug_fps", "show_fps"),
 
 
 class Game:
-    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH):
+    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None):
         self.headless = bool(headless)
+        # Mixerinn í sniði kafla 17 áður en pygame.init() ræsir hann.
+        pygame.mixer.pre_init(AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"],
+                              AUDIO["buffer"])
         pygame.init()
         # Vistun (kafli 25) er lesin fyrst: glugginn fær vsync eftir stillingunni.
         # headless (próf, --smoke): aðeins í minni nema save_path sé gefið
@@ -79,13 +97,36 @@ class Game:
 
         # Meta progression (kafli 25).
         self.meta = MetaProgression(self.save_data, self.events)
-        # Eftir hlustendum MetaProgression: silfrið er komið inn þegar vistað er.
+        # Hljóð (kafli 17): audio=None → virkt nema headless. Óvirkt = null-hamur.
+        audio_on = (not self.headless) if audio is None else bool(audio)
+        if audio_on:
+            self.audio = AudioManager(self.events, self.settings, enabled=True)
+            self.audio.init()
+        else:
+            self.audio = AudioManager(enabled=False)
+        # Achievements og tölfræði (kafli 18): hlusta á EventBus.
+        self.stats = StatsTracker(self.events, self.save_data)
+        self.achievements = AchievementManager(self.events, self.save_data)
+        self.toasts = []               # opnuð achievements sem bíða toasts; [0] sést núna
+        self.toast_ms = 0.0            # hve lengi toasts[0] hefur sést (rauntími ramma)
+        # Eftir hlustendum MetaProgression, StatsTracker og AchievementManager: silfrið,
+        # tölfræðin, run-sagan og achievements eru komin inn þegar vistað er.
         self.events.subscribe("run_ended", self._save_on_event, owner=self)
         self.events.subscribe("purchase", self._save_on_event, owner=self)
+        self.events.subscribe("achievement_unlocked", self._on_achievement_unlocked,
+                              owner=self)
         self.apply_settings()          # stillingarnar taka gildi við ræsingu
 
     # ── Lykkjan ───────────────────────────────────
     def step_frame(self, frame_dt, events):
+        steps = self._advance(frame_dt, events)
+        pygame.display.flip()
+        if len(self.stack) == 0:
+            self.running = False
+        return steps
+
+    def _advance(self, frame_dt, events):
+        """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning."""
         frame_dt = min(float(frame_dt), MAX_FRAME_DT)
         self.frame_dt = frame_dt
 
@@ -114,17 +155,35 @@ class Game:
         if steps >= MAX_STEPS_PER_FRAME and self.accumulator >= FIXED_DT:
             self.accumulator = 0.0      # afgangi er hent (kafli 22)
 
+        self.audio.update(frame_dt)
+
         alpha = self.accumulator / FIXED_DT
         self.stack.draw(self.screen, alpha)
         self.fx.update(frame_dt)
         self.fx.draw(self.screen)
+        self._draw_toast(frame_dt)
         if self.show_fps:
             self._draw_debug()
-        pygame.display.flip()
-
-        if len(self.stack) == 0:
-            self.running = False
         return steps
+
+    # ── Toast (kafli 14): ofan á alla skjái, eitt í einu ──
+    def _on_achievement_unlocked(self, achievement_id=None, **_):
+        self.save()                    # kafli 25: vistað þegar achievement opnast
+        if achievement_id is not None:
+            if not self.toasts:
+                self.toast_ms = 0.0
+            self.toasts.append(achievement_id)
+
+    def _draw_toast(self, frame_dt):
+        """Teiknar núverandi toast og lætur tímann líða (rauntími rammans, líka í
+        pásu); eftir UI["toast_ms"] tekur það næsta við."""
+        if not self.toasts:
+            return
+        draw_toast(self.screen, self.assets, self.toasts[0], self.toast_ms)
+        self.toast_ms += frame_dt * MS_PER_S
+        if self.toast_ms >= UI["toast_ms"]:
+            self.toasts.pop(0)
+            self.toast_ms = 0.0
 
     def _draw_debug(self):
         spec = layout.DEBUG_OVERLAY
@@ -142,9 +201,9 @@ class Game:
             y += spec["line_h"]
 
     def run(self, smoke_steps=None, screenshot=None):
+        from .states.boot import BootState
         if smoke_steps is None:
-            from .states.main_menu import MainMenuState
-            self.stack.switch(MainMenuState(self))
+            self.stack.switch(BootState(self))     # BootState → MainMenuState
             while self.running:
                 frame_dt = self.clock.tick(FPS) / MS_PER_S
                 self.step_frame(frame_dt, pygame.event.get())
@@ -153,6 +212,7 @@ class Game:
             from .states.hub import HubState
             self.smoke = True
             self._track_smoke()
+            self._smoke_boot()
             seed = WORLD["fallback_seed"]
             self.start_run()
             bot = SmokeBot(seed)
@@ -177,6 +237,54 @@ class Game:
         self.close()
         return 0
 
+    # ── --benchmark (kafli 27, „Álagspróf“) ──────
+    def run_benchmark(self, frames=BENCH_FRAMES, warmup=BENCH_WARMUP_FRAMES):
+        """Boss-salur 1. hæðar (fallback_seed) án Boss-bardaga, fyllt upp í
+        BENCH_ENEMIES óvini, BENCH_PROJECTILES skot og BENCH_PARTICLES agnir í hverjum
+        ramma. Hver rammi er eitt update-skref (FIXED_DT) og öll teikningin, tímasett
+        með perf_counter(); flip() og klukkubið (aðeins í glugga) eru utan mælingar.
+        Ekkert er vistað á disk. Skilar {"mean_ms", "p95_ms", "min_fps", "frames",
+        "enemies", "projectiles", "particles"}."""
+        from .states.run import RunState
+        self.saves = SaveManager(None)          # vistun aðeins í minni
+        self.stack.clear()
+        run = RunState(self)
+        self.stack.switch(run, seed=WORLD["fallback_seed"], biome_index=1)
+        run.setup_benchmark(BENCH_ENEMIES, BENCH_PROJECTILES, BENCH_PARTICLES)
+        self.accumulator = 0.0
+        times = []
+        counts = {"enemies": 0, "projectiles": 0, "particles": 0}
+        perf = time.perf_counter
+        for i in range(int(warmup) + int(frames)):
+            if not self.headless:
+                if any(ev.type == pygame.QUIT for ev in pygame.event.get()):
+                    break
+            counts = run.benchmark_fill()
+            self.accumulator = 0.0
+            t0 = perf()
+            self._advance(FIXED_DT, [])
+            ms = (perf() - t0) * MS_PER_S
+            if i >= warmup:
+                times.append(ms)
+            if not self.headless:
+                pygame.display.flip()
+                self.clock.tick(FPS)
+        return benchmark_result(times, counts)
+
+    def _smoke_boot(self):
+        """--smoke: BootState keyrt til enda áður en skrefin eru talin, án inntaks
+        (tómir atburðir) og með hámarki á skrefafjölda."""
+        from .states.boot import BootState
+        boot = BootState(self)
+        self.stack.switch(boot, on_done=lambda: None)
+        for _ in range(SMOKE_BOOT_MAX_STEPS):
+            if boot.done:
+                break
+            self.step_frame(FIXED_DT, [])
+        self.accumulator = 0.0
+        self.stack.clear()
+        self.running = True
+
     # ── Stillingar (kafli 25; kafli 7: F11 og M) ──
     @property
     def settings(self):
@@ -197,6 +305,7 @@ class Game:
         self.show_fps = bool(settings["show_fps"])
         self._apply_vsync(bool(settings["vsync"]))
         self._apply_fullscreen(bool(settings["fullscreen"]))
+        self.audio.apply_settings(settings)
         self.events.emit("settings_changed", settings=dict(settings))
         self.events.flush()
 
@@ -243,6 +352,7 @@ class Game:
             if isinstance(state, RunState):
                 state.end_on_close()
         self.events.flush()
+        self.audio.stop()
         self.save()
 
     def open_hub(self):
@@ -366,6 +476,14 @@ class Game:
         lines.append(R["hub_visits"].format(n=stats["hub_visits"]))
         for mode, n in stats["mode_runs"].items():
             lines.append(R["mode_runs"][mode].format(n=n))
+        unlocked = [aid for aid in self.save_data["achievements"]
+                     if self.achievements.unlocked(aid)]
+        lines.append(R["achievements"].format(n=len(unlocked), ids=", ".join(unlocked)))
+        lines.append(R["run_history"].format(n=len(self.stats.history)))
+        counts = self.audio.counts
+        lines.append(R["sounds_loaded"].format(n=len(self.audio.sounds)))
+        lines.append(R["sounds_played"].format(n=sum(1 for v in counts.values() if v > 0),
+                                               total=sum(counts.values())))
         return lines
 
     def new_seed(self):
@@ -392,3 +510,38 @@ class Game:
         if folder:
             os.makedirs(folder, exist_ok=True)
         pygame.image.save(self.screen, path)
+
+
+def benchmark_result(times, counts):
+    """Tölfræði álagsprófsins úr rammatímum (ms): meðaltal, 95. hundraðshlutamark
+    (nearest rank) og lægsta FPS (1000 / lengsti rammi)."""
+    n = len(times)
+    if n:
+        ordered = sorted(times)
+        mean = sum(ordered) / n
+        p95 = ordered[max(0, math.ceil(BENCH_PERCENTILE * n) - 1)]
+        worst = ordered[-1]
+        min_fps = MS_PER_S / worst if worst > 0 else float("inf")
+    else:
+        mean = p95 = min_fps = 0.0
+    return {"mean_ms": mean, "p95_ms": p95, "min_fps": min_fps, "frames": n,
+            "enemies": counts["enemies"], "projectiles": counts["projectiles"],
+            "particles": counts["particles"]}
+
+
+def benchmark_exit_code(result, limit=BENCH_LIMIT_MS):
+    """0 ef meðalrammatíminn er innan marka, annars 1 (líka ef enginn rammi mældist)."""
+    if result["frames"] <= 0:
+        return 1
+    return 1 if result["mean_ms"] > limit else 0
+
+
+def benchmark_lines(result, limit=BENCH_LIMIT_MS):
+    """Úttak álagsprófsins: fimm línur (strings.BENCHMARK)."""
+    B = strings.BENCHMARK
+    verdict = B["fail"] if benchmark_exit_code(result, limit) else B["pass"]
+    return [B["header"].format(**result),
+            B["mean"].format(ms=result["mean_ms"]),
+            B["p95"].format(ms=result["p95_ms"]),
+            B["min_fps"].format(fps=result["min_fps"]),
+            B["result"].format(verdict=verdict, limit=limit)]

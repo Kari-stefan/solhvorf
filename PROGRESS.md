@@ -4,7 +4,44 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 
 ## Lokaskýrsla
 
-*Skrifuð þegar M9 er lokið eða keyrslan stöðvast samkvæmt reglu 11 í CLAUDE.md.*
+### Áfangi 1 (M1–M9): lokið 26. nóvember 2026
+
+**Staða.** Öll níu milestone úr kafla 26 í DESIGN.md eru lokið, hvert með sjálfvirku hliði, commit, tagi (`m1`–`m9`) og push á private repo-ið. Engin þekkt vandamál eru skráð og ekkert próf er merkt `xfail`. 1339 próf eru græn (um tvær mínútur), `--smoke` skilar 0 í 1800 og 30000 skrefum og álagsprófið sýnir 4.80 ms meðalramma (mörk 16.6 ms).
+
+**Hvernig leikurinn og prófin eru keyrð** (sjá README.md):
+
+```
+.venv\Scripts\python main.py                                  leikurinn (gluggi 1280 × 720)
+.venv\Scripts\python -m pytest -q                             prófin
+.venv\Scripts\python main.py --smoke 1800 --screenshot build/screens/x.png
+.venv\Scripts\python main.py --smoke 30000 --smoke-report     löng keyrsla með yfirliti
+.venv\Scripts\python main.py --benchmark --headless           álagspróf
+```
+
+**Það sem þarf mannlega prófun** (allt merkt `[m]` í kaflanum „Viðmið“; það helsta):
+
+1. **Hljóð:** enginn hefur heyrt hljóðin. Styrkur, blær og jafnvægi brellna og dróns.
+2. **Jafnvægi:** lýsi við stigann á 1. hæð (markmið 40–70) og lengd Boss-bardaga. Bot-mæling bendir til að lampinn sé of fullur hjá hröðum spilara (ákvörðun #64); hnappurinn er `LAMP["drain_per_s"]`.
+3. **Gluggi:** F11 í miðjum bardaga, VSync-rofinn, ræsing í fullscreen, `--benchmark` í glugga, 60 FPS með F8 (150 draugar).
+4. **Lengd:** 1. hæð á 4–7 mínútum, heilt run á 15–20 mínútum.
+5. **Útlit á móti myndunum í `honnunarskjal.pdf`:** herbergi (mynd 1), lýsi 100 / 45 / 0 (mynd 5), Íshellar (mynd 10), Boss-salir (myndir 12, 14, 16), HUD (mynd 22), valmyndir (myndir 23–27).
+6. **Tilfinning:** vopnin fjögur (eitt run með hverju), svellið á 2. hæð, Myrkrið í 3. fasa Grýlu, ábendingar fyrsta runs.
+7. **Handvirk yfirferð úr kafla 27:** nýtt run án `save/`, hljóð af, skemma `save.json` viljandi og ræsa.
+
+**Helstu ákvarðanir** (allar 66 eru í kaflanum „Ákvarðanir“):
+
+- #1: `honnunarskjal.pdf` var ekki hægt að teikna; rastermyndirnar níu voru dregnar út í `build/pdf/` og vektormyndirnar (7, 8, 18, 19, 22–28) metnar eftir töflum DESIGN.md.
+- #14, #21: kortagerðin prófar báðar L-stefnur ganga og velur sérherbergi helst í blindgötum; 1000 seeds standast án varahæðar.
+- #43: Sunna er búin til einu sinni í runi (líf og lýsi haldast milli hæða).
+- #47, #49: sjónsvið nær yfir allan Boss-salinn; Bossar aðrir en Jólakötturinn sjást í myrkri.
+- #48, #55, #60: `--smoke` færir Sunnu milli herbergja og hæða, skiptir um upphafshæð og vopn milli runa og tryggir þekju með Boss-ham og könnunarham til skiptis.
+- #52: Stúfur hleypur raunverulegt sikksakk.
+- #58, #59: baðstofan, spjöldin og stillingar sem taka gildi og vistast strax.
+- #61, #62: hljóð sem kafli 17 lýsir í einni línu (lengdir, síur, blöndun); drón á einni rás; leikur án glugga er hljóðlaus nema beðið sé um annað.
+- #64: engu gildi í `config.py` var breytt í jafnvægisyfirferðinni; `config.py` er enn orðrétt afrit af kafla 23.
+- #65: Sunna er alltaf færð inn í herbergið þegar hurðir læsast eða hlið lokast (villa sem festi hana í Boss-hliðinu).
+
+**Þekkt frávik sem ekki eru vandamál:** stapp Grýlu nær 117 px en ekki 120 (virkur tími × hraði í config; config ekki breytt). Hljóðin `snuff`, `petrify` og `boss_phase` spilast ekki í `--smoke` (botinn drepur Bossa beint) en eru prófuð í einingaprófum.
 
 ## Staða
 
@@ -18,17 +55,11 @@ Minni sjálfvirku keyrslunnar. Lesið í upphafi lotu og eftir hverja samþjöpp
 | M6 | Fyrsti Boss og heil hæð | lokið |
 | M7 | Biome 2 og 3 | lokið |
 | M8 | Meta, vopn og vistun | lokið |
-| M9 | Hljóð, achievements og fínpússun | í vinnslu |
+| M9 | Hljóð, achievements og fínpússun | lokið |
 
 ## Næsta skref
 
-M1–M8 eru lokið (tags `m1`–`m8`): heilt run, baðstofa, flíkur, fjögur vopn, vistun og stillingar. M9 · Hljóð, achievements og fínpússun er skipt í þrjú verk sem `coder` vinnur í röð:
-
-1. **M9-1 Hljóð:** `audio/synth.py` (Synth: `array('h')`, ekkert numpy), `audio/sounds.py` (29 hljóð og 4 lykkjur úr kafla 17), `audio/audio.py` (AudioManager: null-hamur ef mixer bregst, rásir, takmörk, hljóðstyrkur úr stillingum, drón með crossfade, Boss-lag), `states/boot.py` (BootState með hleðslustiku), hljóð tengd atburðum (þar með `low_oil` við `oil_low`, sem lokar opnu viðmiði úr M3); test_audio.py. *(í vinnslu)*
-2. **M9-2 Achievements og tölfræði:** `meta/achievements.py` (16 achievements, vistast strax, toast 3000 ms), `meta/stats.py` (20 heildartölur, run-saga með mest 20 færslum), `states/achievements.py` (4 × 4 spjöld), `states/stats.py`, hnapparnir í aðalvalmynd virkir; test_achievements.py, test_stats.py.
-3. **M9-3 Fínpússun:** `python main.py --benchmark [--headless]`, jafnvægi (einu breytingarnar á `config.py`, hver skráð sem ákvörðun), README.md.
-
-Svo hliðið (regla 8), commit „M9: Hljóð, achievements og fínpússun“, tag `m9`, push, og lokaskýrslan efst í þessari skrá.
+M1–M9 eru lokið (tags `m1`–`m9`). **Áfangi 2** (fyrirmæli notandans í `goal.txt`) tekur við: uppfæra `CLAUDE.md`, úttekt með nafngreindum senum í `--smoke`, áætlunin `POLISH.md`, mest sex bylgjur af samhliða `coder`-agentum (útlit og animation, game feel, meira efni), tags `p1`…, lokaskýrsla áfanga 2 og tag `v2`. Staða áfanga 2 er í kaflanum „Áfangi 2“ þegar hann verður til, og áætlunin í `POLISH.md`.
 
 ## Viðmið
 
@@ -64,7 +95,7 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[x]` Skjárinn lítur út eins og mynd 5 (viðmiðið segir „mynd 6“, sjá ákvörðun #24): aðallota tók sýni úr mockup-myndunum og leiknum við 100 og 0 lýsi; gólf fjarri lampa er (24, 19, 37) í báðum og gólf 60 px frá Sunnu (62, 46, 59) á móti (65, 48, 60). Myndir: `build/screens/m3_1_oil100.png`, `m3_1_oil45.png`, `m3_1_oil0.png`.
 - `[m]` Sama viðmið í alvöru glugga. **Skoða:** bera 1. hæð saman við mynd 5 á bls. 8 í `honnunarskjal.pdf` (hlýr hringur, dimmt fjólublátt umhverfi, glóandi sprungur). Með `DEBUG = True` í config.py breytir F7 lýsinu um +10 og Shift + F7 um −10.
 - `[x]` Lýsi brennur 0.4 á sekúndu: `test_burns_04_per_second`, `test_full_lamp_lasts_250_seconds`. Lýsismælirinn blikkar undir 20: `test_hud_oil_bar`; borðinn „Lýsið er að klárast.“: `test_hud_banner_low_and_empty`.
-- `[ ]` „Hljóðið heyrist einu sinni“ stenst ekki enn: ekkert hljóð er til fyrr en í M9. Atburðurinn `oil_low` er sendur nákvæmlega einu sinni (`test_oil_low_once_and_rearms`) og hljóðið `low_oil` tengist honum í M9.
+- `[x]` „Hljóðið heyrist einu sinni“: atburðurinn `oil_low` er sendur nákvæmlega einu sinni (`test_oil_low_once_and_rearms`) og spilar `low_oil` nákvæmlega einu sinni (test_audio.py, `oil_low` gefur `counts == {"low_oil": 1}`). Lokað í M9.
 - `[x]` Eldstæði kviknar með E fyrir 10 lýsi og lýsir 64 px; ljós fer ekki í gegnum veggi: `test_brazier_interact_costs_10_and_events`, `test_brazier_light_grows_over_300_ms`, `test_brazier_lights_only_in_sight_after_ignite`, `test_clipped_light_is_cached_and_clipped`, `test_run_lit_brazier_pixel_brighter_than_unlit` (test_light.py).
 - `[x]` `is_lit()` skilar réttu innan radíuss, utan hans og á bak við vegg: `test_is_lit_radius_and_wall`, `test_no_lights_means_nothing_lit`, `test_run_all_lit_braziers_count_for_is_lit`.
 - `[x]` Tunna gefur 30 lýsi; pickups sogast að Sunnu innan 40 px: `test_barrel_gives_30_oil_and_disappears`, `test_pickup_magnet_pulls_at_240_px_s`, `test_pickup_outside_magnet_does_not_move`, `test_pickup_taken_within_14_px_sends_event`, `test_run_spawn_pickups_apply_effects`.
@@ -138,6 +169,18 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 - `[m]` Útlit baðstofunnar og spjaldanna. **Skoða:** bera baðstofuna, „Amma prjónar“, „Vopnakistuna“ og „Stillingar“ saman við wireframe-myndirnar 23–27 (bls. 22–23) í `honnunarskjal.pdf` og form árása nýju vopnanna við mynd 7 (bls. 10); hvort ábendingar fyrsta runs séu læsilegar og birtist á eðlilegum tíma. Skjámyndir til hliðsjónar: `build/screens/m8_3_hub.png`, `m8_3_amma.png`, `m8_3_weapons.png`, `m8_4_settings.png`.
 - `[m]` Tilfinning vopnanna (hraði Sax-combo, öryggi Slöngvu á móti lýsisleysi, Ljósör). **Skoða:** eitt run með hverju vopni (kafli 27, „Handvirk yfirferð“).
 
+### M9 · Hljóð, achievements og fínpússun (hlið staðið: 1339 próf græn, `--smoke` skilar 0 í 1800 og 30000 skrefum, `--benchmark --headless` 4.80 ms, skjámyndir `build/screens/m9*.png`)
+
+- `[x]` Öll 29 hljóð og 4 lykkjur verða til í BootState á innan við 3 s: test_audio.py (öll 33 með tómt skyndiminni, besta af þremur) og BootState-prófin í test_state_stack.py (`sound_build_s < 3`); mælt um 0.4 s.
+- `[x]` Leikurinn keyrir villulaust með `SDL_AUDIODRIVER=dummy` og þegar `pygame.mixer.init()` kastar villu: null-hamsprófin í test_audio.py, smoke með hljóði og smoke með biluðum mixer í test_state_stack.py; `--smoke` notar dummy-rekilinn (33 hljóð hlaðin, 26 ólík spiluð í 30000 skrefum).
+- `[x]` Öll 16 achievements opnast við sitt skilyrði og sýna toast í 3000 ms: test_achievements.py (eitt próf á hvert, jaðartilvik) og toast-prófin `test_m92_*` í test_state_stack.py; 7 opnast í löngu smoke.
+- `[x]` Tölfræði og síðustu 20 runs vistast og birtast: test_stats.py, vistunar- og skjáprófin `test_m92_*`; skjámyndir `build/screens/m9_2_stats.png` og `m9_2_achievements.png`.
+- `[x]` `python main.py --benchmark` keyrir 150 óvini, 100 skot og 1500 agnir í 10 s með meðalramma ≤ 16.6 ms: `python main.py --benchmark --headless` skilar 0 með 4.80 ms að meðaltali (95. hundraðshlutamark 4.97 ms, lægsta FPS 138.6) á þessari vél; `test_m93_*` prófa samsetningu og skilakóða. Í glugga þarf mannlega prófun: `python main.py --benchmark` (sama mæling, sýnd á skjá).
+- `[m]` Jafnvægi: þrjú prufu-runs enda 1. hæð með 40–70 lýsi án Blossa og Boss-bardagar eru innan ±20% af áætluðum tíma. Mælt með sjálfspilandi bot (ákvörðun #64): lýsi við stigann 95–100, en botinn er tvöfalt fljótari en áætlunin; með áætluðum tíma gefur sama tekjuhlið 44–57. Nátttröllið 61–90 s (áætlun 93 s). Engu var breytt í `config.py`. **Skoða:** spila 1. hæð þrisvar með Atgeir án Blossa og lesa lýsið við stigann; mæla Boss-bardagana (72–108 s, 90–136 s, 110–166 s með ±20%). Ef lýsið er ítrekað yfir 70: hækka `LAMP["drain_per_s"]` (0.5–0.6).
+- `[x]` README.md lýsir uppsetningu, keyrslu, tökkum og prófunum; `pytest` er grænt í heild (1339 próf).
+- `[x]` `pytest` grænt: test_audio.py, test_achievements.py, test_stats.py.
+- `[m]` Hljóðin sjálf hafa aldrei verið heyrð. **Skoða:** styrk og blæ hvers hljóðs (kafli 17), jafnvægi brellna og dróns, sleðana í Stillingum og M.
+
 ## Ákvarðanir
 
 | # | M | Hvað var óljóst | Hvað var valið | Hvers vegna | Kafli |
@@ -200,6 +243,12 @@ Viðmið hvers milestone eru skráð hér þegar það fer í gegnum hliðið (r
 | 58 | M8 | Smáatriði baðstofunnar og ábendinga sem kafli 6 og 14 gefa ekki. | Herbergið er 20 × 12 tiles með 1 tile vegg (gólf 18 × 10) og hnitin í `HUB` eru tile-hnit í því; litirnir eru hlýr viður úr palettunni. Sunna gengur og Dash-ar þar en hefur ekkert vopn og lýsið brennur ekki. Vopnakistan: Enter velur opið vopn, kaupir og velur læst vopn ef silfur og skilyrði leyfa; læst vopn með óuppfylltu skilyrði sýnir skilyrðið í stað verðs. Flíkur taka gildi í næsta runi. „Hætta í runi“ og „Aðalvalmynd“ í pásu leggja silfrið inn („abandoned“); leik lokað á dauðafade leggur inn sem dauði. Ábendingarnar sex birtast hver einu sinni á ævi vistunar, 4000 ms hver, við fastar kveikjur (byrjun runs, 100 px ganga, fyrsti bardagi, önnur wave, 60 px frá tunnu og frá slökktu eldstæði). Smoke notar dyrnar í baðstofunni á sama takti og það færir Sunnu milli herbergja. | Töflurnar í kafla 6 og 14; kafli 21 um „abandoned“. | 6, 14, 21 |
 | 59 | M8 | Mótsagnir og göt í lýsingu spjalda og stillinga. | Spjald Ömmu: línurnar byrja í y = 159 (ekki 162), því 12 px inndráttur og sex 69 px línur verða 417 px í 414 px lista. Stillingar: viðmið M8 segir „vistast strax“, state-taflan „þegar skjánum er lokað“: hvort tveggja er gert, og hver breyting tekur gildi strax (`Game.apply_settings`, atburðurinn `settings_changed`). VSync í keyrslu býr gluggann til aftur. F3 og F11 víxla stillingunum `show_fps` og `fullscreen` og vista. Hljóðstyrkur og „Hljóð af“ hafa ekki heyranleg áhrif fyrr en hljóð kemur í M9. | Kafli 14 (hnitin ganga ekki upp um 3 px), kafli 21 og 26. | 14, 21, 26 |
 | 60 | M8 | Þekja `--smoke` hékk á tilviljanakenndri slóð botsins: þegar Stillingar-hnappurinn varð virkur náði botinn ekki lengur til Grýlu á 30000 skrefum. | Smoke-stýringin tryggir þekjuna með gerð sinni (`Game.smoke_tick()` á 450 skrefa fresti). Ekkert run í gangi: staflinn hreinsaður og nýtt run ræst. Yfirlag ofan á run: látið í friði eitt tikk, lokað á því næsta. Run með oddatölunúmer eru í Boss-ham (inn í Boss-salinn, Bossinn drepinn, niður stigann; eins og F10 og F5) og run með slétt númer í könnunarham (næsta herbergi, eins og F5). Upphafshæð og vopn ganga áfram í hring. Botinn sjálfur ýtir áfram á handahófskennda takka. Smoke-prófið krefst nú á 20000 skrefum: allir Bossar hafnir og sigraðir, sigur, dauði, heimsókn í baðstofu og hreinsað herbergi. | Leyfða viðbótin `--smoke` á að sanna að allur leikurinn keyri án manns; prófið má ekki veikja (regla 6). | CLAUDE.md, „Leyfð viðbót“ |
+| 61 | M9 | Smáatriði hljóðs sem kafli 17 gefur ekki, og hljóð í prófum. | Lengdir: `hit` 60 ms, `crit` 80, `flare` 400, `ignite` 250, `silver` 140, `low_oil` 240 (þrír 80 ms tónar í röð), `telegraph` 180, `door_lock` 150, `room_clear` 240, `explosion` 400, `petrify` 800, `boss_intro` 2100 (drónn í 1800 ms, svo 300 ms högg), `game_over` 1200. `drone_hellir`: dynkir á 1250 ms fresti innan 8 s lykkjunnar (8000 / 1250 er ekki heil tala, svo bilið yfir samskeytin er 500 ms). Drón hefur eina rás (rás 0), svo 1000 ms „crossfade“ er 500 ms út og 500 ms inn. Aðalvalmynd og baðstofa eru án tónlistar. Takmörkin (3 samtímis, 40 ms) eru mæld með eigin klukku AudioManager, svo þau séu endurtakanleg. Tveir nýir atburðir: `telegraph` og `shadow_appeared`. Leikur án glugga er hljóðlaus (null-hamur) nema `audio=True`; `--smoke` notar hljóð með dummy-rekli og keyrir BootState áður en skrefin eru talin. Tilbúin sýni eru geymd í skyndiminni innan keyrslu. | Kafli 17 gefur lengd hvers lags en ekki alltaf heildina; prófin búa til hundruð `Game`-tilvika. | 17, 21 |
+| 62 | M9 | Gildi hljóða sem kafli 17 nefnir ekki, og blöndun laga. | „X% noise“: noise fær hlutfallið X og tónninn afganginn; lög án hlutfalls skipta jafnt. Síutíðnir (ignite 900 Hz, snuff 700, explosion 1200 → 200, suð í `drone_hraun` 300, hat 4000 Hz), LFO-dýpt `drone_is` 0.6, dynkir `drone_hellir` 400 ms og sine-bylgja í `low_oil` eru nafngreindir fastar í `audio/sounds.py`. `boss_layer`: noise-hat á hverju slagi (500 ms við 120 BPM), áttundapartsnótur á 250 ms fresti. Fylling hleðslustikunnar er `COLORS["focus"]` (litur lýsismælisins). Sleði í stillingum spilar `ui_move`, rofi `ui_select`. Hljóðin hafa ekki verið heyrð: styrk og blæ þarf að meta á vél með hljóðkorti. | Kafli 17 lýsir hverju hljóði í einni línu. | 17 |
+| 63 | M9 | Smáatriði achievements og tölfræði sem kafli 18 gefur ekki. | Mörk og skilyrði eru í einni töflu í `meta/achievements.py` (config.py hefur enga achievements-töflu). „Meistari allra vopna“ les eldri sigra úr `stats.wins_by_weapon` og vopn runsins úr `run_started`. „Þrautseigja“ telur sigur og dauða, ekki „abandoned“. Toast er teiknað af `Game` ofan á alla skjái (achievements opnast líka í baðstofu og á lokaskjám), eitt í einu. Spjöld sýna „n / N“ í stað dagsetningar meðan teljara-achievement er læst. Tölfræðiskjár: dict-tölur sem „Nafn n“ í röð eftir fjölda; run-saga 26 px á línu með W/S-skruni. | Töflurnar í kafla 14 og 18. | 14, 18 |
+| 64 | M9 | Jafnvægisviðmiðið (þrjú prufu-runs enda 1. hæð með 40–70 lýsi án Blossa; Boss-bardagar innan ±20% af áætlun) krefst spilunar og enginn maður var við. | Mælt með sjálfspilandi bot sem spilar raunverulega leikinn án glugga (`build/balance/probe.py`; 3 seeds × 2 tunnustefnur × 2 prófílar, Atgeir, enginn Blossi). Niðurstaða: lýsi við stigann 95–100 í öllum runum, en botinn klárar hæðina á 2:35–3:17 („mannlegi“ prófíllinn) í stað 5:33, svo bruninn er helmingi minni en í dæminu í kafla 8 (67 í stað 133). Með áætluðum tíma (333 s) gefur sama tekjuhlið um 44–57 lýsi, innan marka. Nátttröllið: 61–90 s með innkomu í „mannlega“ prófílnum (áætlun 93 s; 4 af 6 innan ±20%). **Engu gildi í `config.py` er breytt:** frávikið skýrist af hraða botsins, ekki af tölunum, og bot er ekki maður. Viðmiðið er flokkað „þarf mannlega prófun“. Ef raunveruleg spilun endar 1. hæð ítrekað yfir 70 lýsi á að hækka `LAMP["drain_per_s"]` (kafli 8 nefnir þann hnapp; 0.5–0.6 er líklegt bil), ekki fækka tunnum. Athugið: högg á Bossinn fylla lampann (+1 á högg, um 60 högg), svo lýsi við stigann er að jafnaði 5–25 hærra en þegar gengið er í salinn. | Kafli 8 („Jafnvægisviðmið“), kafli 13 (tímaáætlun er útreikningur, ekki prufuspilun). | 8, 12, 13 |
+| 65 | M9 | Jafnvægisbotinn fann villu: þegar Boss-hliðið lokast eða hurðir bardagaherbergis læsast ofan á Sunnu er hún inni í lokuðu tile og getur ekki hreyft sig (smoke og F10 setja hana á miðju herbergja og sáu þetta ekki). | Regla: þegar hurðir læsast eða hlið lokast er Sunna alltaf inni í herberginu og laus; skarist hringur hennar við tile sem lokast, eða standi hún í dyrunum eða utan þeirra, er hún færð stystu leið inn. Tímasetningar og annað er óbreytt. Próf ganga nú inn í herbergi með raunverulegri hreyfingu. | DESIGN.md lýsir læsingunni (150 ms) en ekki hvað gerist ef Sunna stendur í dyrunum; leikur má aldrei festa leikmann. | 12, 13 |
+| 66 | M9 | Smáatriði álagsprófsins sem kafli 27 gefur ekki. | Hver rammi er eitt `update`-skref og ein teikning, tímasett án biðar eftir vsync; fyrstu 60 rammarnir eru upphitun og ekki taldir; 600 rammar mældir. Boss-salurinn er notaður án Boss og myndavélin læst við salinn, svo allir 150 óvinirnir sjáist. Sunna er ósæranleg og fær fullt lýsi. Benchmark skrifar aldrei í `save/` og er hljóðlaust. Yfirlögin Stillingar, Achievements og Tölfræði nota sterkari dimmu (alpha 232), svo aðalvalmyndin undir trufli ekki textann. | Kafli 27 („Álagspróf“) og kafli 24. | 24, 27 |
 | 13 | M1 | Hvað verður um afgang í accumulator þegar 5 skrefa hámarkinu er náð; hvað smoke gerir ef botinn velur „Hætta“. | Afganginum er hent (accumulator = 0). Smoke ræsir `RunState` aftur með sama seed og heldur áfram upp í N skref. | „Afgangi er hent“ (kafli 22); smoke á alltaf að keyra N skref. | 22, CLAUDE.md |
 | 10 | M1 | Númer tile-tegunda eru hvergi skilgreind. | Í `world/floor.py`: `T_WALL = 0`, `T_FLOOR = 1`, `T_DOOR = 2`, `T_CRACK = 3`, `T_ICE = 4`, `T_BONES = 5`. Allt utan hæðar telst veggur. Ekkert sér „tóm“-tile: teikningin sleppir veggjum sem eru fjær gólfi en 2 tiles. | Þetta eru auðkenni, ekki tölur sem stýra spilun. | 13, 15 |
 

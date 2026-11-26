@@ -30,6 +30,7 @@ class Draugur(Enemy):
         self.steer_to(p, dt)
 
     def enter_windup(self):
+        self.emit_telegraph()
         self.attack = None
 
     def state_windup(self, dt):

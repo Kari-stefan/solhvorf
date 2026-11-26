@@ -37,11 +37,11 @@ import pygame
 from pygame.math import Vector2
 
 from .. import config, strings
-from ..combat.collision import CollisionSystem
+from ..combat.collision import CollisionSystem, circle_hits_wall
 from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX
 from ..config import (COLORS, ELITE, ENEMIES, FEEL, FIXED_DT, FLARE, HALL_BARREL_S, LAMP,
-                      PALETTE, PLAYER, POOLS, RUNE_OFFERS, SILVER, SLOWMO,
+                      PALETTE, PARTICLES, PLAYER, POOLS, RUNE_OFFERS, SILVER, SLOWMO,
                       SCALE, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
@@ -50,6 +50,7 @@ from ..core.rng import mix_seed
 from ..entities.bosses import BOSS_CLASSES
 from ..entities.enemies import ENEMY_CLASSES
 from ..entities.enemies.base import HEART_HP
+from ..entities.enemies.utilegumadur import STONE_COLOR, STONE_RADIUS
 from ..entities.pickup import Pickup
 from ..entities.player import Player
 from ..entities.projectile import Projectile
@@ -156,7 +157,18 @@ ZONE_MIST = ((0.55, 0.30, 0.0, 1100, "s"), (0.45, 0.35, 2.1, 1500, "c"),
 ZONE_MIST_DIM = 0.12                    # móðan: litur × 0.12 (ADD-lagið)
 
 # ── Debug (kafli 27) ──
-DEBUG_SPAWN_COUNT = 150                 # F8: 150 draugar (álagspróf)
+# Álagspróf (--benchmark, kafli 27): tegundirnar níu, jafnt úr hverri
+BENCH_ENEMY_IDS = ("draugur", "tilberi", "utilegumadur", "nykur", "skoffin", "skotta",
+                   "stufur", "hurdaskellir", "ketkrokur")
+BENCH_MIN_PLAYER_DIST = 96              # óvinir ekki nær Sunnu en þetta (px)
+BENCH_IFRAMES_MS = 1000.0               # i-frames Sunnu endurnýjuð í hverjum ramma
+BENCH_PROJ_RADIUS = STONE_RADIUS        # skotin eru steinar Útilegumanns
+BENCH_PROJ_COLOR = STONE_COLOR
+BENCH_PARTICLE_PRESETS = ("hit", "crit", "death", "death_big", "dash", "flare", "ember",
+                          "brazier", "hurt", "ignite", "petrify", "ambient")
+BENCH_RATE_BURST = 10                   # samfelldar forskriftir („10/s“): agnir í skammti
+GATE_CLEAR_EPS = 0.25                   # px bil milli hrings Sunnu og lokaðra dyra
+DEBUG_SPAWN_COUNT = 150                # F8: 150 draugar (álagspróf)
 DEBUG_SPAWN_ID = "draugur"
 DEBUG_SPAWN_RADIUS_TILES = 12           # F8 á gangi: innan 12 tiles frá Sunnu
 
@@ -419,6 +431,11 @@ class RunState(GameState):
         # Ábendingar (kafli 14)
         self._walked_px = 0.0           # gengið samtals í runinu („Bil: Dash“)
         self._fights_begun = 0          # bardagar sem hafa hafist í runinu
+        # Álagspróf (--benchmark, kafli 27): Boss-bardaginn hefst ekki, Sunna ósæranleg
+        self.benchmark = False
+        self._bench = None              # (óvinir, skot, agnir) sem fyllt er upp í
+        self._bench_tiles = []          # heims-px staðir í salnum fyrir óvini
+        self._bench_area = None         # (x0, y0, x1, y1) innra gólf salarins í px
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -963,7 +980,7 @@ class RunState(GameState):
     def _check_boss_fight(self):
         """Bardaginn hefst þegar Sunna er á innra gólfi salarins, Boss hæðarinnar er
         ósigraður og enginn Boss er til."""
-        if self.ctx.boss_fight or self.boss is not None or self.player.dead:
+        if self.ctx.boss_fight or self.boss is not None or self.player.dead or self.benchmark:
             return
         boss_id = self.hall_boss_id()
         if boss_id is not None and self.in_boss_hall():
@@ -971,8 +988,8 @@ class RunState(GameState):
 
     def _start_boss_fight(self, boss_id):
         ctx = self.ctx
+        self._close_gates(self.floor.boss_room, self.boss_gates)
         for gate in self.boss_gates:
-            gate.close()
             self.particles.emit("petrify", gate.pos, count=INTRO_GATE_DUST)
         self._gates_changed()
         self.camera.lock(self.hall_rect_px())
@@ -1097,6 +1114,46 @@ class RunState(GameState):
         if self.hud is not None:
             self.hud.banner(strings.BANNERS[key])
 
+    def _close_gates(self, room, gates):
+        """Hurðir herbergis eða hlið salar lokast (eina leiðin, kafli 12 og 13); Sunna
+        er alltaf inni í herberginu og laus á eftir (_free_from_gates)."""
+        for gate in gates:
+            gate.close()
+        self._free_from_gates(room, gates)
+
+    def _free_from_gates(self, room, gates):
+        """Skarist hringur Sunnu við lokuð tile, eða sé miðja hennar utan herbergisins
+        (í dyrunum eða í ganginum), er hún færð stystu leið inn: inn fyrir brún
+        herbergisins með GATE_CLEAR_EPS bili. Annars er hún ekki færð.
+
+        Óvinir lenda ekki í lokuðum tiles: í bardagaherbergjum spawna þeir eftir
+        læsinguna, Bossinn eftir að hliðið lokast og Skuggabaldur fer í gegnum veggi."""
+        player = self.player
+        floor = self.floor
+        if player is None or room is None or floor is None:
+            return
+        closing = {t for g in gates for t in g.tiles}
+        x, y, r = player.pos.x, player.pos.y, player.radius
+        inside = room.contains_tile(*floor.tile_at(player.pos))
+        if inside and not circle_hits_wall(lambda tx, ty: (tx, ty) in closing, x, y, r):
+            return
+        m = r + GATE_CLEAR_EPS
+        x0, x1 = room.x * TILE + m, (room.x + room.w) * TILE - m
+        y0, y1 = room.y * TILE + m, (room.y + room.h) * TILE - m
+        nx, ny = min(max(x, x0), x1), min(max(y, y0), y1)
+        if circle_hits_wall(floor.is_wall, nx, ny, r):
+            # Varaleið (t.d. stólpi innan við dyrnar): næsta lausa tile herbergisins.
+            free = [(tx, ty) for tx, ty in room.interior_tiles()
+                    if not circle_hits_wall(floor.is_wall, (tx + 0.5) * TILE,
+                                            (ty + 0.5) * TILE, r)]
+            if not free:
+                return
+            tx, ty = min(free, key=lambda t: ((t[0] + 0.5) * TILE - x) ** 2
+                         + ((t[1] + 0.5) * TILE - y) ** 2)
+            nx, ny = (tx + 0.5) * TILE, (ty + 0.5) * TILE
+        player.pos = Vector2(nx, ny)
+        player.prev_pos = Vector2(player.pos)
+
     def _gates_changed(self):
         """Hurð eða hlið opnaðist eða lokaðist: sjónlína strax endurreiknuð."""
         self._last_tile = None
@@ -1146,8 +1203,7 @@ class RunState(GameState):
         return self.ctx.biome.pool
 
     def _start_fight(self, room):
-        for gate in self.room_gates.get(room.index, ()):
-            gate.close()
+        self._close_gates(room, self.room_gates.get(room.index, ()))
         self._gates_changed()
         self._emit("doors_locked", index=room.index)
         self._fights_begun += 1
@@ -1216,6 +1272,7 @@ class RunState(GameState):
         if self._shadow_ms >= LAMP["shadow_delay_ms"] - _TIMER_EPS_MS:
             self._shadow_ms = None
             self.shadow = self.spawn_enemy(SHADOW_ID, self._shadow_spawn_pos())
+            self._emit("shadow_appeared")
 
     def _shadow_spawn_pos(self):
         player = self.player
@@ -1459,6 +1516,92 @@ class RunState(GameState):
             tx, ty = self.rng.choice(tiles)
             self.spawn_enemy(DEBUG_SPAWN_ID, ((tx + 0.5) * TILE, (ty + 0.5) * TILE))
 
+    # ── Álagspróf (--benchmark, kafli 27) ─────────
+    def setup_benchmark(self, enemies, projectiles, particles):
+        """Sunna í Boss-salinn (eins og F10) án Boss-bardaga; fyllt upp í óvini, skot og
+        agnir (benchmark_fill). Tölur umfram stærð poolanna eru klipptar við hana.
+        Skilar (óvinir, skot, agnir) sem fyllt er upp í."""
+        self.benchmark = True
+        self._debug_boss()
+        floor, player = self.floor, self.player
+        # Myndavélin læst við salinn eins og í Boss-bardaga: allur salurinn á skjánum.
+        self.camera.lock(self.hall_rect_px())
+        self.camera.follow(player.pos)
+        self.camera.snap()
+        hall = floor.boss_room
+        lo2 = BENCH_MIN_PLAYER_DIST ** 2
+        self._bench_tiles = [
+            ((tx + 0.5) * TILE, (ty + 0.5) * TILE)
+            for tx, ty in self._open_tiles(floor, hall.interior_tiles())
+            if ((tx + 0.5) * TILE - player.pos.x) ** 2
+            + ((ty + 0.5) * TILE - player.pos.y) ** 2 >= lo2]
+        self._bench_area = (hall.x * TILE, hall.y * TILE,
+                            (hall.x + hall.w) * TILE, (hall.y + hall.h) * TILE)
+        self._bench = (int(enemies), min(int(projectiles), self.projectiles.size),
+                       min(int(particles), self.particles.capacity))
+        self.benchmark_fill()
+        self._flush_spawn_queue()
+        return self._bench
+
+    def _bench_keep_player(self):
+        """Sunna má ekki deyja og runið má ekki enda: i-frames, fullt líf og fullt lýsi
+        (enginn Skuggabaldur)."""
+        player = self.player
+        player.iframes_ms = max(player.iframes_ms, BENCH_IFRAMES_MS)
+        player.hp = player.max_hp
+        lantern = player.lantern
+        if lantern.oil < lantern.max_oil:
+            lantern.gain(lantern.max_oil - lantern.oil, "debug")
+
+    def benchmark_fill(self):
+        """Fyllir upp í lifandi óvini (jafnt úr BENCH_ENEMY_IDS), skot og agnir; kallað
+        fyrir hvern ramma álagsprófsins. Skilar {"enemies", "projectiles", "particles",
+        "by_type"} eftir áfyllinguna."""
+        n_enemies, n_proj, n_part = self._bench
+        self._bench_keep_player()
+        rng = self.rng
+        # Óvinir: 16 eða 17 af hverri tegund (fyrstu tegundirnar fá afganginn).
+        ids = BENCH_ENEMY_IDS
+        base, extra = divmod(n_enemies, len(ids))
+        by_type = dict.fromkeys(ids, 0)
+        for e in self.enemies + self.spawn_queue:
+            if e.alive and not e.dead and e.enemy_id in by_type and e is not self.boss:
+                by_type[e.enemy_id] += 1
+        for i, eid in enumerate(ids):
+            want = base + (1 if i < extra else 0)
+            while by_type[eid] < want and self._bench_tiles:
+                self.spawn_enemy(eid, rng.choice(self._bench_tiles))
+                by_type[eid] += 1
+        # Skot: óvinaskot úr handahófskenndum stöðum í handahófskenndar áttir.
+        x0, y0, x1, y1 = self._bench_area
+        live = sum(1 for p in self.projectiles.active if p.alive)
+        cfg = ENEMIES["utilegumadur"]
+        while live < n_proj:
+            angle = rng.uniform(0.0, 2.0 * math.pi)
+            pos = (rng.uniform(x0, x1), rng.uniform(y0, y1))
+            vel = Vector2(math.cos(angle), math.sin(angle)) * cfg["proj_speed"]
+            if self.spawn_projectile(pos=pos, velocity=vel, damage=cfg["damage"],
+                                     owner="enemy", radius=BENCH_PROJ_RADIUS,
+                                     max_range=cfg["proj_range"],
+                                     color=BENCH_PROJ_COLOR) is None:
+                break
+            live += 1
+        # Agnir: blanda af forskriftum úr PARTICLES.
+        ps = self.particles
+        while ps.count < n_part:
+            before = ps.count
+            preset = rng.choice(BENCH_PARTICLE_PRESETS)
+            spec = PARTICLES[preset]
+            count = spec["count"] if isinstance(spec["count"], int) else BENCH_RATE_BURST
+            ps.emit(preset, (rng.uniform(x0, x1), rng.uniform(y0, y1)),
+                    count=min(count, n_part - ps.count))
+            if ps.count == before:
+                break
+        enemies = sum(by_type.values())
+        return {"enemies": enemies, "by_type": by_type,
+                "projectiles": n_proj if live >= n_proj else live,
+                "particles": n_part if ps.count >= n_part else ps.count}
+
     # ── Hit stop og slow motion (kafli 16 og 22) ──
     @property
     def time_scale(self):
@@ -1484,8 +1627,11 @@ class RunState(GameState):
         return FEEL[strings.FEEL_KEYS[key]]
 
     def _apply_feel(self, key, pos=None, color=None, direction=None):
-        """Áhrif atburðar úr FEEL: hit stop, trauma og agnir (hljóð kemur í M9)."""
+        """Áhrif atburðar úr FEEL: hit stop, trauma, agnir og hljóð (kafli 16)."""
         feel = self._feel(key)
+        audio = getattr(self.game, "audio", None)
+        if feel["sound"] and audio is not None:
+            audio.play(feel["sound"])
         if feel["hit_stop_ms"]:
             self.hit_stop(feel["hit_stop_ms"])
         if feel["trauma"] and self.camera is not None:

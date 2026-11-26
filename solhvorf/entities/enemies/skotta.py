@@ -113,6 +113,7 @@ class Skotta(Enemy):
             self.fsm.set_state("windup")
 
     def enter_windup(self):
+        self.emit_telegraph()
         p = self.player
         self.cast_pos = Vector2(p.pos) if p is not None else Vector2(self.pos)
         self.warning = Attack("circle", damage=0, telegraph_ms=self.cfg["windup_ms"],

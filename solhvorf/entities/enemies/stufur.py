@@ -72,6 +72,7 @@ class Stufur(Enemy):
         self.move_dir(d.rotate(self.zigzag_sign * theta), dt, self.speed)
 
     def enter_windup(self):
+        self.emit_telegraph()
         self.attack = None
 
     def state_windup(self, dt):

@@ -56,6 +56,7 @@ class Hurdaskellir(Enemy):
         self.steer_to(p, dt)
 
     def enter_windup(self):
+        self.emit_telegraph()
         cfg = self.cfg
         self.warning = Attack("circle", damage=0, telegraph_ms=cfg["windup_ms"], active_ms=0,
                               source=self, center=Vector2(self.pos),

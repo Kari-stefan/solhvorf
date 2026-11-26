@@ -1,0 +1,41 @@
+ÁFANGI 2: gerðu SÓLHVÖRF að miklu betri og flottari leik. Þú skipuleggur þetta sjálf(ur) og framkvæmir það með mörgum agentum samhliða (multi agent workflows). Keyrslan er sjálfvirk eins og áður: ég samþykki ekkert, svara engu og prófa ekkert fyrr en þú ert búin(n).
+ 
+FYRST
+ 
+1. Ef M9 er ekki lokið samkvæmt PROGRESS.md: kláraðu það eftir CLAUDE.md áður en nokkuð hér byrjar. Tagið `m9` verður að vera til.
+2. Uppfærðu CLAUDE.md fyrir áfanga 2, svo allir agentar sjái nýju reglurnar: eiginleikar og efni umfram DESIGN.md eru nú leyfð innan markanna hér að neðan; `config.py` og `sprites.py` má stækka; samhliða vinna fer eftir reglunum í kaflanum MARGIR AGENTAR; keyrslunni lýkur þegar áfanga 2 er lokið, ekki við M9. Föstu mörkin haldast.
+MARKMIÐ, í þessari forgangsröð
+ 
+A. Útlit og animation. Leikurinn á að líta út eins og fullunninn indie-leikur, ekki frumgerð: verur hreyfast, herbergi eru ekki tóm, heimurinn hefur dýpt, ljós og skuggar skapa stemningu og valmyndirnar eru fallegar.
+B. Game feel og effects. Hvert högg, Dash, dauði, rún og Boss-atburður á að finnast og sjást. Bardagi við Boss á að vera sýning.
+C. Meira efni. Meira að uppgötva í hverju runi: óvinir, vopn, rúnir, herbergi, atburðir. Allt úr íslenskri þjóðtrú og í anda hönnunarstoðanna þriggja í DESIGN.md.
+ 
+ÞÚ SKIPULEGGUR
+ 
+1. Úttekt. Stækkaðu `--smoke` þannig að hægt sé að taka skjámyndir af nafngreindum senum með föstum seed (til dæmis bardagi í hverju biome, hver Boss, baðstofan, hver valmynd), svo sama senan sé sambærileg fyrir og eftir. Taktu myndir af öllu, skoðaðu þær og berðu þær heiðarlega saman við mockup-myndirnar í `honnunarskjal.pdf` og við það sem góður pixel-art leikur lítur út fyrir að vera. Skrifaðu niður hvað er veikast.
+2. Áætlun. Skrifaðu `POLISH.md`: númeraðir verkpakkar, hver með markmiði, skrám sem hann einn má breyta, og viðmiðum sem hægt er að staðfesta með prófi, `--smoke` eða skjámynd. Raðaðu eftir því hvað bætir leikinn mest fyrir minnsta vinnu og hópaðu pakkana í bylgjur sem geta keyrt samhliða. Þú ákveður sjálf(ur) hvað fer í pakkana, hve margt nýtt efni bætist við og hvaða tækni er notuð. Commitaðu áætlunina áður en vinnan byrjar.
+3. Mest 6 bylgjur. Ef eitthvað kemst ekki fyrir fer það í „Ekki gert“ í lokaskýrslunni.
+MARGIR AGENTAR
+ 
+1. Aðallotan (Fable) skipuleggur, skrifar verklýsingar, fer yfir og ákveður. Hún skrifar ekki kóða.
+2. Í hverri bylgju ræsirðu 3–5 `coder`-agenta samtímis, í einu og sama skilaboðinu, hvern með sinn verkpakka. Bíddu eftir öllum áður en þú ferð yfir.
+3. Engir tveir agentar í sömu bylgju breyta sömu skrá. Skrám sem margir þurfa (`config.py`, `strings.py`, `sprites.py`, `renderer.py`) breytir aðeins einn agent í hverri bylgju; hinir skila sínum breytingum á þær í skýrslunni og einn `coder` setur þær inn í lok bylgjunnar. Notaðu ekki worktree-einangrun.
+4. Meðan bylgja er í gangi keyrir hver agent aðeins prófin fyrir sinn pakka. Öll prófin, `--smoke` og benchmark eru keyrð einu sinni þegar bylgjan er komin saman.
+5. Commitaðu hvern pakka sér, svo hægt sé að taka einn pakka til baka með `git revert` án þess að tapa hinum.
+6. Hlið eftir hverja bylgju: `pytest -q` grænt; `--smoke 1800` og eitt langt `--smoke` skila 0; `--benchmark --headless` sýnir meðalramma ≤ 16.6 ms; þú opnar fyrir- og eftir-myndir af sömu senum. Pakki sem bætir leikinn ekki sýnilega, eða gerir hann verri eða hægari, er lagaður einu sinni og annars tekinn til baka. Svo tag `p1`, `p2` og áfram, push, og næsta bylgja byrjar strax.
+MÖRK SEM HALDAST
+ 
+- Aðeins pygame-ce og pytest. Engar mynda- eða hljóðskrár: öll grafík, allar hreyfimyndir og öll hljóð verða til í kóða. Leikurinn virkar án hljóðs.
+- 60 FPS á venjulegri fartölvu. Það sem kostar of mikið er einfaldað eða tekið út.
+- Öll próf sem eru til haldast græn og engu er eytt eða það veikt. Ný kerfi og nýtt efni fá próf.
+- Reglur hönnunarinnar haldast: ljósið er kjarninn, hver árás hefur viðvörun, rautt þýðir hætta, óvinir gera 1 eða 2 damage.
+- Útlitið helst samstætt: pixel art, sama paletta, ný sprites sem textagrid á sama sniði og þau sem eru til.
+- Nýtt efni fylgir sömu mynstrum og það sem fyrir er: tölur í `config.py`, texti í `strings.py`, einn klasi á veru. Hver ný vera fær eitt einkenni úr þjóðtrúnni sem reglu sína.
+- Ef vistunarsniðið breytist hækkar `version` og eldri skrár eru uppfærðar sjálfkrafa.
+- Ekkert utan verkefnismöppunnar, repo-ið er private, aldrei force push.
+SKRÁNING OG LOK
+ 
+1. PROGRESS.md fær kaflann „Áfangi 2“: staða hvers pakka, ákvarðanir, það sem var tekið til baka og það sem þarf mannlega prófun.
+2. DESIGN.md fær „Viðauka: Áfangi 2“ sem lýsir öllu sem bættist við, með tölum, svo skjalið og leikurinn séu sammála.
+3. Þegar áætlunin er búin eða 6 bylgjur eru liðnar: skrifaðu lokaskýrslu áfanga 2 efst í PROGRESS.md (hvað batnaði, hvað bættist við, hvað var ekki gert, hvað ég á að prófa sjálf(ur)), uppfærðu README.md, tag `v2` og push.
+Byrjaðu núna.

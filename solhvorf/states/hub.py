@@ -23,7 +23,8 @@ from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
 from ..ui import layout
 from ..ui.layout import HUD as HUD_L, HUD_SPRITE_SCALE, HUD_TEXT_GAP
-from ..ui.widgets import draw_panel, draw_text, draw_text_spec
+from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, draw_panel, draw_text, draw_text_spec,
+                          play_ui)
 from ..world.floor import T_DOOR, T_FLOOR, Floor
 from .base import GameState
 
@@ -165,6 +166,9 @@ class HubState(GameState):
         self.focus = 0
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
         self._clear_buffer()
+        audio = getattr(self.game, "audio", None)
+        if audio is not None:
+            audio.set_music(None)       # baðstofan er án tónlistar
 
     def exit(self):
         self._clear_buffer()
@@ -291,9 +295,11 @@ class HubState(GameState):
 
     def _panel_input(self, inp):
         if inp.pressed("pause"):
+            play_ui(self.game, UI_BACK)
             self.close_panel()
             return
         n = self.row_count()
+        before = self.focus
         if inp.pressed("move_up"):
             self.focus = (self.focus - 1) % n
         if inp.pressed("move_down"):
@@ -305,6 +311,8 @@ class HubState(GameState):
                     self.focus = i
                     break
         self._mouse = mouse
+        if self.focus != before:
+            play_ui(self.game, UI_MOVE)
         if inp.pressed("primary"):
             for i in range(n):
                 if self._row_rect(i).collidepoint(mouse):
@@ -312,9 +320,11 @@ class HubState(GameState):
                     hit = (amma_buy_rect(i).collidepoint(mouse) if self.panel == "amma"
                            else True)
                     if hit:
+                        play_ui(self.game, UI_SELECT)
                         self._activate(i)
                     return
         if inp.pressed("confirm"):
+            play_ui(self.game, UI_SELECT)
             self._activate(self.focus)
 
     # ── Inntak og uppfærsla ───────────────────────
@@ -323,6 +333,7 @@ class HubState(GameState):
             self._panel_input(inp)
             return
         if inp.pressed("pause"):
+            play_ui(self.game, UI_BACK)
             self._to_menu()
 
     def update(self, dt):

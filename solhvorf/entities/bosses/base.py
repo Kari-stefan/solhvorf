@@ -233,6 +233,7 @@ class Boss(Enemy):
             self.fsm.set_state("telegraph")
 
     def enter_telegraph(self):
+        self.emit_telegraph()
         cfg = self.pattern_cfg()
         self.pattern_time_ms = 0.0
         self.tele_ms = float(cfg["tele"])

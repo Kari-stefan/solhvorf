@@ -13,8 +13,8 @@ import pygame
 from .. import strings
 from ..config import COLORS, SILVER, UI
 from ..ui import layout
-from ..ui.widgets import (Button, button_list_input, draw_panel, draw_text,
-                          draw_text_spec, focus_first, focused_index, set_focus)
+from ..ui.widgets import (UI_MOVE, Button, button_list_input, draw_panel, draw_text,
+                          draw_text_spec, focus_first, focused_index, play_ui, set_focus)
 from .base import GameState
 
 L = layout.GAME_OVER
@@ -115,7 +115,9 @@ class GameOverState(GameState):
             set_focus(self.buttons, i - 1)
         if inp.pressed("move_right") and 0 <= i < len(self.buttons) - 1:
             set_focus(self.buttons, i + 1)
-        self._mouse = button_list_input(self.buttons, inp, self._mouse)
+        if focused_index(self.buttons) != i:
+            play_ui(self.game, UI_MOVE)
+        self._mouse = button_list_input(self.buttons, inp, self._mouse, game=self.game)
 
     def update(self, dt):
         if self.game is not None:

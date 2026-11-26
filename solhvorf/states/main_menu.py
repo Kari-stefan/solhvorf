@@ -149,18 +149,29 @@ class MainMenuState(GameState):
         M = strings.MENU
         self.buttons = [
             Button(L["btn_play"]["rect"], M["play"], self._play),
-            Button(L["btn_ach"]["rect"], M["achievements"], enabled=False),
-            Button(L["btn_stats"]["rect"], M["stats"], enabled=False),
+            Button(L["btn_ach"]["rect"], M["achievements"], self._achievements),
+            Button(L["btn_stats"]["rect"], M["stats"], self._stats),
             Button(L["btn_settings"]["rect"], M["settings"], self._settings),
             Button(L["btn_quit"]["rect"], M["quit"], self._quit),
         ]
         focus_first(self.buttons)
         self.story_ms = 0.0
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
+        audio = getattr(self.game, "audio", None)
+        if audio is not None:
+            audio.set_music(None)       # aðalvalmyndin er án tónlistar
 
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):
         self.game.open_hub()            # „Byrja“ → baðstofan (kafli 21)
+
+    def _achievements(self):
+        from .achievements import AchievementsState
+        self.game.stack.push(AchievementsState(self.game))
+
+    def _stats(self):
+        from .stats import StatsState
+        self.game.stack.push(StatsState(self.game))
 
     def _settings(self):
         from .settings import SettingsState
@@ -171,7 +182,7 @@ class MainMenuState(GameState):
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
-        self._mouse = button_list_input(self.buttons, inp, self._mouse)
+        self._mouse = button_list_input(self.buttons, inp, self._mouse, game=self.game)
 
     def update(self, dt):
         self.story_ms += dt * 1000.0

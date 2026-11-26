@@ -11,6 +11,7 @@ from ..config import COLORS, UI
 
 BUTTON_FONT = 24          # leturstærð hnappatexta
 DIM_ALPHA = 170           # dimma yfir run-myndinni (overlay-skjáir)
+LIST_DIM_ALPHA = 232      # dimma Stillinga, Achievements og Tölfræði (yfir aðalvalmynd)
 
 # ── Skjár: Aðalvalmynd (MainMenuState) ─────────────
 MAIN_MENU = {
@@ -168,6 +169,45 @@ HUD = {
     "banner": {"pos": (640, 96), "size": 44, "align": "center"},         # 13
     "prompt": {"pos": (640, 570), "size": 24, "align": "center"},        # 14
     "hint": {"pos": (640, 530), "size": 24, "align": "center"},          # ábendingar
+    "toast": {"rect": (440, 20, 400, 56)},                               # toast (kafli 14)
+}
+# Toast: línurnar tvær; dy er lóðrétt miðja línu frá efri brún rammans.
+TOAST = {
+    "title": {"dy": 17, "size": 16},     # „Achievement opnað“ (text_dim)
+    "name": {"dy": 38, "size": 22},      # nafn achievements (text)
+    "border": 2,                         # rammi í UI["ok"]
+}
+
+# ── Achievements (AchievementsState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──
+ACHIEVEMENTS = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "count": {"pos": (640, 118), "size": 24, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "cols": 4, "rows": 4,
+    "card_size": (190, 96),
+    "card_pitch": (203, 106),            # spjald (c, r) í (240 + 203c, 150 + 106r)
+    "pad": 8,                            # innri spássía spjalds (texti)
+    "name": {"dy": 13, "size": 16},      # lóðrétt miðja nafnsins frá efri brún
+    "cond": {"dy": 24, "size": 16},      # efri brún fyrstu línu skilyrðis
+    "foot": {"dy": 84, "size": 16},      # lóðrétt miðja dagsetningar eða „n / N“
+    "border": 2,
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
+
+# ── Tölfræði (StatsState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──
+STATS = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "left": {"x": (252, 628), "top": 167, "line_h": 20, "size": 16, "gap": 12},
+    "right": {"x": (656, 1040), "head_y": 168, "head_size": 18, "top": 186,
+              "line_h": 26, "size": 16, "bottom": 556},
+    # Dálkar run-sögunnar: (dx frá x = 656, hámarksbreidd); silfur hægrijafnað
+    # right_pad frá 1040.
+    "cols": {"date": (0, 74), "weapon": (80, 84), "result": (170, 54),
+             "floor": (230, 54), "time": (290, 40)},
+    "silver": {"right_pad": 12, "w": 40},
+    "divider": {"x": 642, "pad": 14},    # lóðrétt lína milli helminganna
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
 }
 HUD_SPRITE_SCALE = 3       # hjörtu, silfur og tákn í slots: sprite skalað ×3
 HUD_TEXT_GAP = 10          # bil frá mæli/tákni að tölu til hægri
@@ -200,4 +240,11 @@ ROOM_COLORS = {
     "rune": UI["ok"],
     "merchant": "#3E6FB5",
     "boss": COLORS["heart"],     # #D8413A, hjartarautt eins og á mynd 16
+}
+
+# ── Hleðsla (BootState; kafli 14, „Aðrir skjáir“) ──
+BOOT = {
+    "title": {"pos": (640, 310), "size": 72, "align": "center"},
+    "bar": {"rect": (400, 400, 480, 12)},
+    "label": {"pos": (640, 436), "size": 18, "align": "center"},
 }

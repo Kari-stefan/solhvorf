@@ -11,8 +11,8 @@ from ..config import RARITY_COLORS, RUNES, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
 from ..ui.glyphs import draw_glyph
-from ..ui.widgets import (Button, button_list_input, draw_panel, draw_text,
-                          draw_text_spec, focus_first)
+from ..ui.widgets import (UI_BACK, Button, button_list_input, draw_panel, draw_text,
+                          draw_text_spec, focus_first, play_ui)
 from .base import GameState
 
 L = layout.PAUSE
@@ -102,9 +102,10 @@ class PauseState(GameState):
     # ── Inntak ────────────────────────────────────
     def handle_input(self, inp):
         if inp.pressed("pause"):
+            play_ui(self.game, UI_BACK)
             self._resume()
             return
-        self._mouse = button_list_input(self.buttons, inp, self._mouse)
+        self._mouse = button_list_input(self.buttons, inp, self._mouse, game=self.game)
 
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, alpha):

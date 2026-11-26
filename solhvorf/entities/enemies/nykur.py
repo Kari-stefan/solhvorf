@@ -53,6 +53,7 @@ class Nykur(Enemy):
         self.steer_to(p, dt)
 
     def enter_windup(self):
+        self.emit_telegraph()
         p = self.player
         d = (Vector2(p.pos) - self.pos) if p is not None else Vector2(0, 0)
         if d.length_squared() <= 1e-9:

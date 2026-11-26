@@ -11,6 +11,16 @@ from .layout import BUTTON_FONT, SETTINGS_ROW
 
 BORDER_PX = 2               # rammi hnappa og spjalda
 
+# Hljóð valmynda (kafli 17)
+UI_MOVE, UI_SELECT, UI_BACK = "ui_move", "ui_select", "ui_back"
+
+
+def play_ui(game, sound_id):
+    """Spilar hljóð valmyndar ef game hefur AudioManager (game.audio); annars ekkert."""
+    audio = getattr(game, "audio", None)
+    if audio is not None:
+        audio.play(sound_id)
+
 
 def draw_text(surf, assets, text, pos, size, color, align="center"):
     """Teiknar texta eftir akkerisreglunni í ui/layout.py; skilar rect."""
@@ -212,7 +222,7 @@ def _step_focus(buttons, direction):
             return
 
 
-def button_list_input(buttons, inp, last_mouse=None):
+def button_list_input(buttons, inp, last_mouse=None, game=None):
     """Lyklaborð og mús fyrir lóðréttan hnappalista.
 
     W/S færa fókus (og hoppa yfir óvirka hnappa), confirm virkjar hnapp í
@@ -220,7 +230,23 @@ def button_list_input(buttons, inp, last_mouse=None):
     primary-smellur á virkan hnapp virkjar hann. Skilar núverandi
     músarstöðu, sem kallandinn geymir og sendir aftur inn sem `last_mouse`
     (fókus fylgir músinni aðeins þegar hún hreyfist).
+
+    Með `game`: `ui_move` þegar fókus færist og `ui_select` þegar hnappur er virkjaður.
     """
+    before = focused_index(buttons)
+    mouse = _button_list_input(buttons, inp, last_mouse, game)
+    if game is not None and focused_index(buttons) != before:
+        play_ui(game, UI_MOVE)
+    return mouse
+
+
+def _activate(button, game):
+    if game is not None and button.enabled:
+        play_ui(game, UI_SELECT)
+    button.activate()
+
+
+def _button_list_input(buttons, inp, last_mouse, game):
     mouse = tuple(inp.mouse_pos)
     if last_mouse is not None and mouse != tuple(last_mouse):
         for i, b in enumerate(buttons):
@@ -237,11 +263,11 @@ def button_list_input(buttons, inp, last_mouse=None):
         for i, b in enumerate(buttons):
             if b.enabled and b.hit(mouse):
                 set_focus(buttons, i)
-                b.activate()
+                _activate(b, game)
                 return mouse
 
     if inp.pressed("confirm"):
         i = focused_index(buttons)
         if i >= 0:
-            buttons[i].activate()
+            _activate(buttons[i], game)
     return mouse

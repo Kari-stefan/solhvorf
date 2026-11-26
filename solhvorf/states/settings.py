@@ -12,7 +12,8 @@ from .. import strings
 from ..config import UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
-from ..ui.widgets import Slider, Toggle, draw_panel, draw_text_spec
+from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, Slider, Toggle, draw_panel,
+                          draw_text_spec, play_ui)
 from .base import GameState
 
 L = layout.SETTINGS
@@ -128,6 +129,16 @@ class SettingsState(GameState):
             widget.toggle()
         return self.commit(index)
 
+    def _change_with_sound(self, index, direction):
+        """A/D eða Enter: rofi → ui_select; sleði sem breytist → ui_move."""
+        is_toggle = isinstance(self.rows[index][1], Toggle)
+        changed = self.change(index, direction)
+        if is_toggle:
+            play_ui(self.game, UI_SELECT)
+        elif changed:
+            play_ui(self.game, UI_MOVE)
+        return changed
+
     def close(self):
         self._drag = None
         self.game.save()             # kafli 21: vistast þegar skjánum er lokað
@@ -136,10 +147,12 @@ class SettingsState(GameState):
     # ── Inntak ────────────────────────────────────
     def handle_input(self, inp):
         if inp.pressed("pause"):
+            play_ui(self.game, UI_BACK)
             self.close()
             return
         self._sync()
         n = len(self.rows)
+        before = self.focus
         if inp.pressed("move_up"):
             self.focus = (self.focus - 1) % n
         if inp.pressed("move_down"):
@@ -152,6 +165,8 @@ class SettingsState(GameState):
                     self.focus = i
                     break
         self._mouse = mouse
+        if self.focus != before:
+            play_ui(self.game, UI_MOVE)
 
         if inp.pressed("primary"):
             for i, (_, widget) in enumerate(self.rows):
@@ -159,6 +174,7 @@ class SettingsState(GameState):
                     continue
                 self.focus = i
                 if isinstance(widget, Toggle):
+                    play_ui(self.game, UI_SELECT)
                     widget.toggle()
                     self.commit(i)
                 elif widget.hit_track(mouse):
@@ -174,11 +190,11 @@ class SettingsState(GameState):
                 self._drag = None
 
         if inp.pressed("move_left"):
-            self.change(self.focus, -1)
+            self._change_with_sound(self.focus, -1)
         if inp.pressed("move_right"):
-            self.change(self.focus, 1)
+            self._change_with_sound(self.focus, 1)
         if inp.pressed("confirm") and isinstance(self.rows[self.focus][1], Toggle):
-            self.change(self.focus, 1)
+            self._change_with_sound(self.focus, 1)
         for i, (_, widget) in enumerate(self.rows):
             widget.focused = i == self.focus
 
@@ -186,7 +202,7 @@ class SettingsState(GameState):
     def draw(self, surf, alpha):
         if self._dim is None:
             self._dim = pygame.Surface(WINDOW, pygame.SRCALPHA)
-            self._dim.fill((0, 0, 0, layout.DIM_ALPHA))
+            self._dim.fill((0, 0, 0, layout.LIST_DIM_ALPHA))
         surf.blit(self._dim, (0, 0))
         self._sync()
         assets = self.game.assets

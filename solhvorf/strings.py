@@ -133,6 +133,10 @@ SMOKE_REPORT = {
     "boss_defeated": "Bossar sigraðir ({boss}): {n}",
     "weapon_runs": "run með vopni ({weapon}): {n}",
     "hub_visits": "heimsóknir í baðstofuna: {n}",
+    "sounds_loaded": "hljóð hlaðin: {n}",
+    "sounds_played": "ólík hljóð spiluð: {n} (spilanir alls: {total})",
+    "achievements": "achievements opnuð: {n} ({ids})",
+    "run_history": "færslur í run-sögu: {n}",
     "mode_runs": {
         "boss": "run í Boss-ham: {n}",
         "explore": "run í könnunarham: {n}",
@@ -266,6 +270,20 @@ CLI = {
     "smoke": "sjálfvirk keyrsla: bot í N skref, svo hætt með 0",
     "screenshot": "vista síðasta rammann (1280 × 720) í PATH",
     "smoke_report": "með --smoke: prentar yfirlit (run, dauðsföll, sigrar, herbergi, Bossar)",
+    "benchmark": "álagspróf: Boss-salur með 150 óvinum, 100 skotum og 1500 ögnum í 10 s; "
+                 "skilakóði 1 ef meðalrammatími fer yfir 16.6 ms",
+}
+
+# ── --benchmark (kafli 27, „Álagspróf“) ──
+BENCHMARK = {
+    "header": "Álagspróf: {enemies} óvinir, {projectiles} skot, {particles} agnir, "
+              "{frames} rammar",
+    "mean": "Meðalrammatími: {ms:.2f} ms",
+    "p95": "95. hundraðshlutamark: {ms:.2f} ms",
+    "min_fps": "Lægsta FPS: {fps:.1f}",
+    "result": "Niðurstaða: {verdict} (mörk {limit} ms)",
+    "pass": "STENST",
+    "fail": "FELLUR",
 }
 
 # ── Rúnir (kafli 10, rúnataflan: nafn, merking og áhrif orðrétt) ──
@@ -344,4 +362,96 @@ SETTINGS = {
     "damage_numbers": "Damage numbers",
     "show_fps": "FPS",
     "screen_shake": "Screen shake",
+}
+
+# ── Achievements (kafli 18: nöfn og skilyrði orðrétt, í röð töflunnar) ──
+ACHIEVEMENTS = {
+    "first_light": {"name": "Fyrsta ljósið", "condition": "Kveiktu á eldstæði."},
+    "daybreak": {"name": "Dagaði uppi", "condition": "Sigraðu Nátttröllið."},
+    "new_clothes": {"name": "Í nýrri flík",
+                    "condition": "Sigraðu Jólaköttinn eftir að hafa keypt að minnsta "
+                                 "kosti eina flík hjá Ömmu."},
+    "solstice": {"name": "Sólhvörf", "condition": "Sigraðu Grýlu og kláraðu run."},
+    "untouched": {"name": "Ósnert", "condition": "Sigraðu Boss án þess að missa líf."},
+    "in_the_dark": {"name": "Í myrkrinu",
+                    "condition": "Dreptu 30 óvini sem eru utan ljóss í einu runi."},
+    "last_drop": {"name": "Síðasti dropinn",
+                  "condition": "Sigraðu Boss með 5 lýsi eða minna eftir."},
+    "thief_caught": {"name": "Þjófurinn gripinn",
+                     "condition": "Dreptu 10 tilbera eða Kertasníka sem eru með stolið "
+                                  "lýsi (samtals)."},
+    "stone_garden": {"name": "Steingarður",
+                     "condition": "Láttu Nátttröllið daga uppi þrisvar í sama bardaga."},
+    "collector": {"name": "Vopnasafnari", "condition": "Opnaðu öll 4 vopn."},
+    "master": {"name": "Meistari allra vopna",
+               "condition": "Kláraðu run með hverju vopnanna fjögurra."},
+    "before_dawn": {"name": "Fyrir sólarupprás",
+                    "condition": "Kláraðu run á innan við 15:00."},
+    "rune_master": {"name": "Rúnameistari", "condition": "Vertu með 6 rúnir í einu runi."},
+    "knitting": {"name": "Prjónaskapur", "condition": "Kauptu öll level af öllum flíkum."},
+    "dancer": {"name": "Dansari",
+               "condition": "Dash-aðu í gegnum 100 árásir með i-frames (samtals)."},
+    "perseverance": {"name": "Þrautseigja",
+                     "condition": "Ljúktu 10 runum (sigur eða tap)."},
+}
+
+# Toast (kafli 14): efri lína; neðri línan er nafn achievements.
+TOAST = {
+    "title": "Achievement opnað",
+}
+
+# ── Skjár: Achievements (kafli 14, „Aðrir skjáir“) ──
+ACHIEVEMENTS_SCREEN = {
+    "title": "ACHIEVEMENTS",
+    "count": "{n} / {total}",
+    "progress": "{n} / {total}",
+    "date": "{d:02d}.{m:02d}.{y:04d}",
+    "ellipsis": "…",
+    "hint": "[Esc] loka",
+}
+
+# ── Skjár: Tölfræði (kafli 14 og 18) ───────────────
+# Heiti talnanna 20 (dálkurinn „Merking“ í kafla 18), í röð töflunnar.
+STATS_LABELS = {
+    "runs_started": "Runs hafin",
+    "runs_won": "Runs unnin",
+    "total_kills": "Óvinir drepnir",
+    "kills_by_enemy": "Kills per óvinategund",
+    "bosses_defeated": "Bosses sigraðir (per Boss)",
+    "deaths_by_source": "Dauðsföll per orsök",
+    "total_silver": "Silfur samtals",
+    "playtime_s": "Spilatími",
+    "best_time_s": "Besti sigurtími",
+    "highest_biome": "Lengst náð",
+    "damage_dealt": "Damage gert",
+    "hearts_lost": "Líf töpuð",
+    "dashes": "Dash samtals",
+    "iframe_dodges": "Árásir forðaðar með i-frames",
+    "dark_kills": "Kills utan ljóss",
+    "braziers_lit": "Eldstæði kveikt",
+    "flares": "Blossar",
+    "oil_stolen_back": "Þjófar gripnir",
+    "runs_by_weapon": "Runs per vopn",
+    "wins_by_weapon": "Sigrar per vopn",
+}
+STATS_SCREEN = {
+    "title": "TÖLFRÆÐI",
+    "history": "Síðustu runs",
+    "empty": "Engin run enn.",
+    "none": "–",
+    "entry": "{name} {n}",
+    "sep": " · ",
+    "ellipsis": "…",
+    "playtime": "{h}:{m:02d}:{s:02d}",
+    "time": "{m:02d}:{s:02d}",
+    "date": "{d:02d}.{m:02d}. {hh:02d}:{mm:02d}",
+    "floor": "{n}. hæð",
+    "silver": "{n}",
+    "results": {"victory": "Sigur", "death": "Dauði", "abandoned": "Hætt"},
+    "hint": "[W/S] skruna · [Esc] loka",
+}
+
+# ── Hleðsla (BootState) ────────────────────────────
+BOOT = {
+    "loading": "Hleð …",
 }
