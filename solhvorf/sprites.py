@@ -2668,3 +2668,9 @@ EXTRA_SPRITES.update({
 })
 
 # ── Áfangi 2 · lok bylgju 5 ──
+
+# ── Áfangi 2 · P25 ──
+
+# ── Áfangi 2 · P28 ──
+
+# ── Áfangi 2 · lok bylgju 6 ──
