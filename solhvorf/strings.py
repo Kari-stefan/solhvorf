@@ -277,6 +277,8 @@ CLI = {
     "scene": "með --scenes: aðeins þessi sena (má endurtaka)",
     "scenes_compare": "ber saman tvær senumöppur A og B og vistar samanburðarmyndir og "
                       "_changed.txt í UT",
+    "no_addons": "engar viðbætur (solhvorf/addons/) hlaðnar",
+    "addons": "aðeins þessar viðbætur, kommuaðskilin einingarnöfn (t.d. detail,vfx)",
 }
 
 # ── --scenes og --scenes-compare (úttektartól áfanga 2) ──
@@ -467,3 +469,15 @@ STATS_SCREEN = {
 BOOT = {
     "loading": "Hleð …",
 }
+
+# ══ Áfangi 2 ══ Nýtt efni fer í kafla síns pakka hér fyrir neðan. Akkerislínunum er ekki breytt.
+
+# ── Áfangi 2 · P02 ──
+
+# ── Áfangi 2 · P03 ──
+
+# ── Áfangi 2 · P04 ──
+
+# ── Áfangi 2 · P05 ──
+
+# ── Áfangi 2 · lok bylgju 1 ──

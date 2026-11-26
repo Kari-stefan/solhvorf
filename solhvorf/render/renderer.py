@@ -24,22 +24,32 @@ class Renderer:
         self.emissive = pygame.Surface(VIEW)
 
     def draw_world(self, screen, floor, entities, camera, alpha, lightmap=None,
-                   particles=None, effects=()):
+                   particles=None, effects=(), floor_image=None, layers=None):
         """`particles` (ParticleSystem) og `effects` (hlutir með
-        draw_emissive(surf, cam, alpha), t.d. hringur Blossa) fara í lag 3."""
+        draw_emissive(surf, cam, alpha), t.d. hringur Blossa) fara í lag 3.
+
+        `floor_image` (áfangi 2) er teiknað í stað `floor.surface` ef gefið.
+        `layers` (AddonHost) fær draw_floor eftir gólf, draw_over eftir verur og
+        draw_emissive í lag 3 á undan ögnum."""
         world = self.world
         ox, oy = camera.offset(alpha)
         cam = (ox, oy)
 
         # Lag 0: gólf og veggir, eitt blit.
         world.fill(BLACK)
-        if floor is not None and floor.surface is not None:
+        if floor_image is not None:
+            world.blit(floor_image, (-ox, -oy))
+        elif floor is not None and floor.surface is not None:
             world.blit(floor.surface, (-ox, -oy))
+        if layers is not None:
+            layers.draw_floor(world, cam, alpha)
 
         # Lag 1: hlutir og verur, raðað eftir y.
         alive = sorted((e for e in entities if e.alive), key=lambda e: e.pos.y)
         for e in alive:
             e.draw(world, cam, alpha)
+        if layers is not None:
+            layers.draw_over(world, cam, alpha)
 
         # Lag 2: lightmap × (BLEND_RGB_MULT), með sjónlínumaska.
         if lightmap is not None:
@@ -52,6 +62,8 @@ class Renderer:
             e.draw_emissive(emissive, cam, alpha)
         for fx in effects:
             fx.draw_emissive(emissive, cam, alpha)
+        if layers is not None:
+            layers.draw_emissive(emissive, cam, alpha)
         if particles is not None:
             particles.draw(emissive, cam)
         world.blit(emissive, (0, 0), special_flags=pygame.BLEND_RGB_ADD)

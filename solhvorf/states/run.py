@@ -37,6 +37,7 @@ import pygame
 from pygame.math import Vector2
 
 from .. import config, strings
+from ..addons import AddonHost
 from ..combat.collision import CollisionSystem, circle_hits_wall
 from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX
@@ -436,6 +437,12 @@ class RunState(GameState):
         self._bench = None              # (óvinir, skot, agnir) sem fyllt er upp í
         self._bench_tiles = []          # heims-px staðir í salnum fyrir óvini
         self._bench_area = None         # (x0, y0, x1, y1) innra gólf salarins í px
+        # Viðbætur (áfangi 2, POLISH.md kafli 2): tómur host þar til enter býr til
+        # hinn rétta; floor_image er afrit gólfmyndarinnar sem viðbætur baka á.
+        self.addons = AddonHost(self, classes=())
+        self.floor_image = None
+        self._floor_image_of = None     # hæðin sem floor_image á við
+        self._defer_floor_hooks = False
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -447,8 +454,11 @@ class RunState(GameState):
         self.ctx.time_s = value
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, seed=None, test_room=False, biome_index=1, weapon=None, **kwargs):
+    def enter(self, seed=None, test_room=False, biome_index=1, weapon=None,
+              addon_classes=None, **kwargs):
+        """`addon_classes` (aðeins próf): viðbótaklasar í stað discover()/select()."""
         seed = WORLD["fallback_seed"] if seed is None else int(seed)
+        self.addons = AddonHost(self, classes=())
         meta = getattr(self.game, "meta", None)
         self.garments = meta.snapshot() if meta is not None else None
         self.ctx = RunContext(seed, rune_manager=RuneManager(self, self._bus))
@@ -485,13 +495,24 @@ class RunState(GameState):
             self.game.events.emit("run_started", weapon=self.ctx.weapon, seed=self.seed)
         self._walked_px = 0.0
         self._fights_begun = 0
-        if self.test_room:
-            self._load_test_room()
-        else:
-            self.load_floor()
+        self._defer_floor_hooks = True      # fyrsta hæðin: krókarnir eftir on_enter
+        try:
+            if self.test_room:
+                self._load_test_room()
+            else:
+                self.load_floor()
+        finally:
+            self._defer_floor_hooks = False
         self._hint("move")
+        # Viðbætur síðast: allt annað er komið; svo fyrsta hæðin (bake_floor, on_floor).
+        self.addons = AddonHost(self, classes=addon_classes)
+        self.addons.on_enter()
+        if self.addons.addons:
+            self._apply_rune_stats()        # lampinn fær modify_stat viðbótanna strax
+        self._floor_hooks()
 
     def exit(self):
+        self.addons.on_exit()
         self.ctx.rune_manager.clear()
         if self.hud is not None:
             self.hud.close()
@@ -529,16 +550,23 @@ class RunState(GameState):
         return self._bus
 
     @property
+    def biome(self):
+        """Biome hæðarinnar (ctx.biome; heimsviðmót viðbóta)."""
+        return self.ctx.biome
+
+    @property
     def map_reveal(self):
         """Minimap, Tab-kort og kort pásunnar sýna öll herbergi (F6 eða Vegvísir)."""
         return self.reveal_all or self.reveal_map
 
     # ── Rúnir (kafli 10) ──────────────────────────
     def base_stat(self, name, base):
-        """Flíkur Ömmu fyrst, rúnir runsins ofan á (án vopnsins; Player.stat notar þetta)."""
+        """Flíkur Ömmu fyrst, rúnir runsins ofan á og svo viðbætur (án vopnsins;
+        Player.stat notar þetta)."""
         if self.garments is not None:
             base = self.garments.stat(name, base)
-        return self.ctx.rune_manager.stat(name, base)
+        base = self.ctx.rune_manager.stat(name, base)
+        return self.addons.modify_stat(name, base)      # viðbætur síðast (áfangi 2)
 
     def stat(self, name, base):
         """Breytt tala (heimsviðmótið): flíkur, rúnir og svo passive vopnsins
@@ -683,6 +711,7 @@ class RunState(GameState):
         self._collect_lights()
         self._reset_hud()
         self._clear_buffer()
+        self._floor_hooks()
 
     def load_floor(self):
         """Býr til hæð ctx.biome_index og allt sem henni fylgir."""
@@ -752,6 +781,21 @@ class RunState(GameState):
         self._clear_buffer()
         if self._bus is not None:
             self._bus.emit("floor_entered", biome=ctx.biome.id)
+        self._floor_hooks()
+
+    def _floor_hooks(self):
+        """Lok hæðar (load_floor og prufuherbergið): nýtt afrit gólfmyndarinnar í
+        floor_image, svo bake_floor(floor_image) og on_floor(). floor.surface er óbreytt.
+        Í enter bíða krókarnir þar til viðbæturnar eru komnar."""
+        if self._defer_floor_hooks:
+            return
+        floor = self.floor
+        surface = floor.surface if floor is not None else None
+        self.floor_image = surface.copy() if surface is not None else None
+        self._floor_image_of = floor
+        if self.floor_image is not None:
+            self.addons.bake_floor(self.floor_image)
+        self.addons.on_floor()
 
     def _special_props(self, floor):
         """Kista, rúnasteinn og Huldukonan, hvert í miðju síns herbergis (kafli 13)."""
@@ -2019,6 +2063,7 @@ class RunState(GameState):
         self._update_sight()
 
         self.ctx.time_s += dt
+        self.addons.update(dt)              # viðbætur: sköluð dt, ekki í hit stop
 
     def _update_always(self, dt):
         """Skref 8–10 með óskalaðan dt: halda áfram í hit stop."""
@@ -2044,6 +2089,7 @@ class RunState(GameState):
             self._death_ms += dt * 1000.0
             if self._death_ms >= TIMING["game_over_fade_ms"] - _TIMER_EPS_MS:
                 self._pending_game_over = True
+        self.addons.update_always(dt)       # viðbætur: rauntími, líka í hit stop
 
         # 9. EventBus.flush()
         self.game.events.flush()
@@ -2091,13 +2137,18 @@ class RunState(GameState):
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, alpha):
         lightmap = None
+        addons = self.addons
         if not (self.reveal_all or self.test_room):
             self._collect_lights(alpha)
+            addons.add_lights(self.lightmap)    # viðbætur á eftir ljósum leiksins
             lightmap = self.lightmap
+        floor_image = self.floor_image if self._floor_image_of is self.floor else None
         self.game.renderer.draw_world(surf, self.floor, self.entities,
                                       self.camera, alpha, lightmap=lightmap,
                                       particles=self.particles,
-                                      effects=self._effects())
+                                      effects=self._effects(),
+                                      floor_image=floor_image, layers=addons)
+        addons.draw_screen(surf)                # 1280 × 720, undir damage-tölum og HUD
         if self.reveal_all:
             self._draw_room_labels(surf, alpha)
         # Lag 5: damage numbers í 1280 × 720, ofan á skalaða heiminn.

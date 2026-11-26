@@ -2,13 +2,14 @@
 
 Sprites eru búin til úr gridunum í sprites.py: grunnmynd með 1 px útlínu,
 spegilmynd, hvít útgáfa (hit flash), augnalag (emissive) og Elite-útgáfa.
-Allt er geymt í cache eftir (name, flip, white, eyes, elite).
+Allt er geymt í cache eftir (name, flip, white, eyes, elite, outline).
+Nöfn eru leituð í SPRITES og svo EXTRA_SPRITES (áfangi 2; stærð frjáls).
 """
 
 import pygame
 
 from ..config import ELITE, OUTLINE, PALETTE, TILE
-from ..sprites import SPRITES
+from ..sprites import EXTRA_SPRITES, SPRITES
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_ICE, T_WALL
 
 # ── Fastar úr kafla 15 („Tiles, ljós og lög“) sem eru ekki í config.py ──
@@ -54,6 +55,16 @@ def tile_hash(tx, ty):
     return h
 
 
+def sprite_data(name):
+    """Gögn sprite-sins (eye, grid) úr SPRITES eða EXTRA_SPRITES."""
+    data = SPRITES.get(name)
+    if data is None:
+        data = EXTRA_SPRITES.get(name)
+        if data is None:
+            raise KeyError(f"óþekkt sprite: {name!r} (hvorki í SPRITES né EXTRA_SPRITES)")
+    return data
+
+
 def _rgb(hex_color):
     c = pygame.Color(hex_color)
     return (c.r, c.g, c.b)
@@ -71,7 +82,7 @@ class AssetFactory:
         if cached is not None:
             return list(cached)
         out = []
-        for row in SPRITES[name]["grid"]:
+        for row in sprite_data(name)["grid"]:
             for ch in row:
                 if ch in ".*":
                     continue
@@ -83,11 +94,12 @@ class AssetFactory:
 
     # ── Sprites ───────────────────────────────────
     def sprite_size(self, name):
-        return len(SPRITES[name]["grid"])
+        """Hæð gridsins í px (án útlínu)."""
+        return len(sprite_data(name)["grid"])
 
     def _colored(self, name, white=False, eyes=False):
-        """Litað n × n grid án útlínu."""
-        data = SPRITES[name]
+        """Litað grid (breidd × hæð) án útlínu."""
+        data = sprite_data(name)
         grid = data["grid"]
         eye = _rgb(data["eye"])
         n = len(grid)
@@ -134,8 +146,9 @@ class AssetFactory:
                     out.set_at((ox, oy), color)
         return out
 
-    def sprite(self, name, flip=False, white=False, eyes=False, elite=False):
-        key = (name, bool(flip), bool(white), bool(eyes), bool(elite))
+    def sprite(self, name, flip=False, white=False, eyes=False, elite=False, outline=True):
+        """`outline=False`: myndin án 1 px útlínunnar (stærð gridsins, eða Elite-stærð)."""
+        key = (name, bool(flip), bool(white), bool(eyes), bool(elite), bool(outline))
         cached = self._sprites.get(key)
         if cached is not None:
             return cached
@@ -144,10 +157,11 @@ class AssetFactory:
             w, h = img.get_size()
             size = (round(w * ELITE["size_mult"]), round(h * ELITE["size_mult"]))
             img = pygame.transform.scale(img, size)
-            outline = ELITE["outline"]
+            color = ELITE["outline"]
         else:
-            outline = OUTLINE
-        img = self._outlined(img, None if eyes else outline)
+            color = OUTLINE
+        if outline:
+            img = self._outlined(img, None if eyes else color)
         if flip:
             img = pygame.transform.flip(img, True, False)
         self._sprites[key] = img

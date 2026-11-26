@@ -684,3 +684,21 @@ SPRITES = {
         "................................................",
     ]),
 }
+
+# ── Aukasprites (áfangi 2, POLISH.md kafli 2) ──
+# Sama textasnið og SPRITES: dict(eye=..., grid=[...]); jafnlangir strengir, stafir úr
+# config.PALETTE, „.“ gegnsætt, „*“ auga; stærð frjáls (líka ekki-ferningar).
+# AssetFactory.sprite leitar fyrst í SPRITES og svo hér. SPRITES er óbreytt.
+EXTRA_SPRITES = {}
+
+# ══ Áfangi 2 ══ Nýtt efni fer í kafla síns pakka hér fyrir neðan. Akkerislínunum er ekki breytt.
+
+# ── Áfangi 2 · P02 ──
+
+# ── Áfangi 2 · P03 ──
+
+# ── Áfangi 2 · P04 ──
+
+# ── Áfangi 2 · P05 ──
+
+# ── Áfangi 2 · lok bylgju 1 ──

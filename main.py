@@ -2,6 +2,7 @@
 
 python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark] [--screenshot PATH]
                [--scenes DIR [--scene NAFN ...]] [--scenes-compare A B UT]
+               [--no-addons | --addons A,B]
 """
 
 import argparse
@@ -23,11 +24,24 @@ def parse_args(argv=None):
                         help=CLI["scene"])
     parser.add_argument("--scenes-compare", nargs=3, metavar=("A", "B", "UT"),
                         default=None, help=CLI["scenes_compare"])
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--no-addons", action="store_true", help=CLI["no_addons"])
+    group.add_argument("--addons", metavar="A,B", default=None, help=CLI["addons"])
     return parser.parse_args(argv)
+
+
+def apply_addon_args(args):
+    """--no-addons og --addons A,B: valið er sett áður en Game er búið til."""
+    from solhvorf import addons      # flytur ekki inn pygame
+    if args.no_addons:
+        addons.select([])
+    elif args.addons is not None:
+        addons.select([n.strip() for n in args.addons.split(",") if n.strip()])
 
 
 def main(argv=None):
     args = parse_args(argv)
+    apply_addon_args(args)
     if args.scenes is not None or args.scenes_compare is not None:
         return run_scenes(args)
     headless = args.headless or args.smoke is not None

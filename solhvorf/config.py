@@ -817,3 +817,15 @@ PALETTE = {
     "P": "#4A2F78", "p": "#8A5CC2", "m": "#D86FA8",
 }
 OUTLINE = "#0B0C12"
+
+# ══ Áfangi 2 ══ Nýtt efni fer í kafla síns pakka hér fyrir neðan. Akkerislínunum er ekki breytt.
+
+# ── Áfangi 2 · P02 ──
+
+# ── Áfangi 2 · P03 ──
+
+# ── Áfangi 2 · P04 ──
+
+# ── Áfangi 2 · P05 ──
+
+# ── Áfangi 2 · lok bylgju 1 ──
