@@ -17,6 +17,17 @@ from ..config import VIEW, WINDOW
 BLACK = (0, 0, 0)
 
 
+def _covers(img, ox, oy, world):
+    """Þekur ógegnsæ img (blittuð í (−ox, −oy)) allan `world`? Með 1 px vikmörkum svo
+    námundun staðsetningar skipti ekki máli."""
+    if (img.get_flags() & pygame.SRCALPHA or img.get_colorkey() is not None
+            or img.get_alpha() is not None):
+        return False
+    w, h = img.get_size()
+    vw, vh = world.get_size()
+    return -ox <= -1 and -oy <= -1 and w - ox >= vw + 1 and h - oy >= vh + 1
+
+
 class Renderer:
     def __init__(self, assets):
         self.assets = assets
@@ -35,12 +46,15 @@ class Renderer:
         ox, oy = camera.offset(alpha)
         cam = (ox, oy)
 
-        # Lag 0: gólf og veggir, eitt blit.
-        world.fill(BLACK)
-        if floor_image is not None:
-            world.blit(floor_image, (-ox, -oy))
-        elif floor is not None and floor.surface is not None:
-            world.blit(floor.surface, (-ox, -oy))
+        # Lag 0: gólf og veggir, eitt blit. P26: ógegnsæ gólfmynd sem þekur allan
+        # heiminn kemur í stað hvers pixils, svo svarta fyllingin er óþörf (sama útkoma).
+        img = floor_image
+        if img is None and floor is not None:
+            img = floor.surface
+        if img is None or not _covers(img, ox, oy, world):
+            world.fill(BLACK)
+        if img is not None:
+            world.blit(img, (-ox, -oy))
         if layers is not None:
             layers.draw_floor(world, cam, alpha)
 

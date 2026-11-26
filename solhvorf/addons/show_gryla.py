@@ -210,6 +210,10 @@ TENDRIL_LEN = (60, 128)
 TENDRIL_W = (6, 10)
 TENDRIL_COLOR = (5, 4, 9)
 TENDRIL_EDGE = (34, 20, 50)
+# P26: (s, s · 3.4, (1 − s)^0.8) fyrir hvern lið tentaklanna (fastar töflur)
+_TENDRIL_SEG_TABLE = tuple((i / TENDRIL_SEGS, (i / TENDRIL_SEGS) * 3.4,
+                            (1.0 - i / TENDRIL_SEGS) ** 0.8)
+                           for i in range(TENDRIL_SEGS + 1))
 SHREDS_PER_TENDRIL = 4
 SHRED_MS = (450, 800)
 CALL_RING_R = (9, 14)               # púlsandi hringur slökkts eldstæðis
@@ -238,8 +242,23 @@ MAX_FX = 220                        # hámark áhrifa í einu
 GLOW_BANDS = 4
 BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
 
+class _CappedCache(dict):
+    """P26: dict með þaki. Ný færsla í fullt cache tæmir það fyrst; færslurnar eru
+    hrein föll af lyklinum, svo þær verða til aftur eins (sama útkoma)."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+
+    def __setitem__(self, key, value):
+        if len(self) >= self.cap and key not in self:
+            self.clear()
+        super().__setitem__(key, value)
+
+
 _ALLOC = [0]
-_CACHE = {}
+CACHE_MAX = 512                     # P26: þak á _CACHE (myndir)
+_CACHE = _CappedCache(CACHE_MAX)
 
 
 def alloc_count():
@@ -263,7 +282,22 @@ def _copy(s):
     return s.copy()
 
 
+_HASH_MEMO = {}                     # P26: args -> _hash (hreint fall; þak HASH_MEMO_MAX)
+HASH_MEMO_MAX = 8192
+
+
 def _hash(*vals):
+    hit = _HASH_MEMO.get(vals)
+    if hit is not None:
+        return hit
+    h = _hash_now(vals)
+    if len(_HASH_MEMO) >= HASH_MEMO_MAX:
+        _HASH_MEMO.clear()
+    _HASH_MEMO[vals] = h
+    return h
+
+
+def _hash_now(vals):
     x = 0x9E3779B9
     for v in vals:
         x = (x ^ (int(v) & 0xFFFFFFFF)) * 0x01000193 & 0xFFFFFFFF
@@ -1340,27 +1374,38 @@ class ShowGrylaAddon(Addon):
             rect = lay["quads"][q]
             surf.blit(self._dark_images(q)[lv - 1], (rect.x - ox, rect.y - oy),
                       special_flags=pygame.BLEND_RGB_MULT)
+        # P26: sömu reikniaðgerðir í sömu röð; föstu liðirnir (s, (1 − s)^0.8, cos/sin
+        # hornsins) reiknaðir einu sinni.
+        sin = math.sin
+        line, circle = pygame.draw.line, pygame.draw.circle
+        reach = self.reach
+        segs = _TENDRIL_SEG_TABLE
         for td in lay["tendrils"]:
-            r = self.reach[td["q"]]
+            r = reach[td["q"]]
             if r <= 0.02:
                 continue
-            ln = td["len"] * r * (0.9 + 0.1 * math.sin(t * 0.8 + td["ph"]))
-            ca, sa = math.cos(td["a"]), math.sin(td["a"])
+            ph = td["ph"]
+            ln = td["len"] * r * (0.9 + 0.1 * sin(t * 0.8 + ph))
+            a = td["a"]
+            ca, sa = math.cos(a), sin(a)
+            tsp = t * td["sp"]
+            amp, tx0, ty0, tw = td["amp"], td["x"], td["y"], td["w"]
+            wr = 0.55 + 0.45 * r
             prev = None
-            for i in range(TENDRIL_SEGS + 1):
-                s = i / TENDRIL_SEGS
-                off = math.sin(t * td["sp"] + s * 3.4 + td["ph"]) * td["amp"] * s
-                x = td["x"] + ca * ln * s - sa * off - ox
-                y = td["y"] + sa * ln * s + ca * off - oy
-                w = max(1, int(round(td["w"] * (1.0 - s) ** 0.8 * (0.55 + 0.45 * r))))
+            prev_w = 0
+            for s, s34, taper in segs:
+                off = sin(tsp + s34 + ph) * amp * s
+                x = tx0 + ca * ln * s - sa * off - ox
+                y = ty0 + sa * ln * s + ca * off - oy
+                w = max(1, int(round(tw * taper * wr)))
                 pt = (int(x), int(y))
                 if prev is not None:
-                    pygame.draw.line(surf, TENDRIL_COLOR, prev[0], pt, max(1, prev[1]))
+                    line(surf, TENDRIL_COLOR, prev, pt, max(1, prev_w))
                 if w >= 3:
-                    pygame.draw.circle(surf, TENDRIL_COLOR, pt, w // 2)
-                prev = (pt, w)
+                    circle(surf, TENDRIL_COLOR, pt, w // 2)
+                prev, prev_w = pt, w
             # sogskál á oddinum
-            surf.fill(TENDRIL_EDGE, (prev[0][0], prev[0][1], 1, 1))
+            surf.fill(TENDRIL_EDGE, (prev[0], prev[1], 1, 1))
 
     def _draw_stomp(self, surf, ox, oy, emissive=False):
         g = self.gryla

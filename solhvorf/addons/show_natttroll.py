@@ -160,7 +160,22 @@ for _name, _grid in GRIDS.items():
     if any(len(row) != len(_grid[0]) for row in _grid):
         raise ValueError(f"ójafnar raðir í {_name}")
 
-_cache = {}
+class _CappedCache(dict):
+    """P26: dict með þaki. Ný færsla í fullt cache tæmir það fyrst; færslurnar eru
+    hrein föll af lyklinum, svo þær verða til aftur eins (sama útkoma)."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+
+    def __setitem__(self, key, value):
+        if len(self) >= self.cap and key not in self:
+            self.clear()
+        super().__setitem__(key, value)
+
+
+CACHE_MAX = 512                     # P26: þak á _cache (myndir)
+_cache = _CappedCache(CACHE_MAX)
 _alloc = [0]
 
 

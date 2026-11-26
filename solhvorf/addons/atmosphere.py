@@ -27,6 +27,7 @@ fastur fjöldi, engin úthlutun per ramma og sama skrefatala gefur sömu mynd.
 Ekkert er teiknað í prufuherberginu.
 """
 
+import bisect
 import math
 import random
 
@@ -216,8 +217,23 @@ def _surface(size):
     return s
 
 
+_HASH_MEMO = {}                 # P26: args -> _hash (hreint fall; þak HASH_MEMO_MAX)
+HASH_MEMO_MAX = 8192
+
+
 def _hash(*vals):
     """Endurtakanlegt suð í [0, 1) úr heiltölum."""
+    hit = _HASH_MEMO.get(vals)
+    if hit is not None:
+        return hit
+    h = _hash_now(vals)
+    if len(_HASH_MEMO) >= HASH_MEMO_MAX:
+        _HASH_MEMO.clear()
+    _HASH_MEMO[vals] = h
+    return h
+
+
+def _hash_now(vals):
     x = 0x9E3779B9
     for v in vals:
         x = (x ^ (int(v) & 0xFFFFFFFF)) * 0x01000193 & 0xFFFFFFFF
@@ -358,6 +374,15 @@ class AtmosphereAddon(Addon):
         self.counts = {"halos": 0, "particles": 0, "glints": 0}
         self.kipp = False
         self._lights = []
+        # P26 (afköst, sama útkoma): staða lampans reiknuð einu sinni per draw_emissive,
+        # skalaður sjónlínumaski geymdur þar til sjónlína eða tile-hliðrun breytist og
+        # bjarmalagið hreinsað/lagt við aðeins þar sem bjarmar lentu.
+        self._lamp_memo = None          # (alpha, staða) meðan draw_emissive keyrir
+        self._lamp_memo_on = False
+        self._mask_key = None           # (lightmap, vis_mask, vis_ref, tx0, ty0)
+        self._hl_dirty = None           # svæði bjarmalagsins sem er ekki svart
+        self._glint_rows = None         # ty hvers glampa (glampar eru í röð eftir ty)
+        self._glint_rows_of = None      # listinn sem _glint_rows á við
 
     # ── Hæð ──────────────────────────────────────
     def on_floor(self):
@@ -495,6 +520,16 @@ class AtmosphereAddon(Addon):
             self._scaled = _surface((vt[0] * TILE, vt[1] * TILE))
 
     def _lamp_pos(self, alpha):
+        if self._lamp_memo_on:
+            memo = self._lamp_memo
+            if memo is not None and memo[0] == alpha:
+                return memo[1]
+            pos = self._lamp_pos_now(alpha)
+            self._lamp_memo = (alpha, pos)
+            return pos
+        return self._lamp_pos_now(alpha)
+
+    def _lamp_pos_now(self, alpha):
         p = self.run.player
         rp = p.render_pos(alpha)
         dx = LAMP_OFFSET[0] if p.facing >= 0 else LAMP_OFFSET_LEFT
@@ -581,9 +616,18 @@ class AtmosphereAddon(Addon):
             out.append((fl.pos[0], fl.pos[1], FLARE_HALO_R * 2.5 * fl.fraction))
         return out
 
-    def _light_at(self, x, y):
+    def _lights_in_view(self, ox, oy):
+        """Ljósin sem geta náð punkti á skjánum (ox ≤ x < ox + VIEW[0] o.s.frv.); hin
+        gefa 0 í _light_at fyrir alla slíka punkta (sama útkoma, styttri lykkja)."""
+        x0, y0 = ox - 1, oy - 1
+        x1, y1 = ox + VIEW[0] + 1, oy + VIEW[1] + 1
+        return [lt for lt in self._lights
+                if lt[0] + lt[2] > x0 and lt[0] - lt[2] < x1
+                and lt[1] + lt[2] > y0 and lt[1] - lt[2] < y1]
+
+    def _light_at(self, x, y, lights=None):
         best = 0.0
-        for lx, ly, r in self._lights:
+        for lx, ly, r in (self._lights if lights is None else lights):
             dx, dy = x - lx, y - ly
             d2 = dx * dx + dy * dy
             if d2 < r * r:
@@ -671,6 +715,15 @@ class AtmosphereAddon(Addon):
         if not see_all and (lm is None or not lm.has_visibility):
             return              # sjónlína ekki komin: ekkert má glóa
         self._buffers()
+        self._lamp_memo = None
+        self._lamp_memo_on = True
+        try:
+            self._draw_emissive_layer(surf, run, lm, see_all, cam, alpha)
+        finally:
+            self._lamp_memo_on = False
+            self._lamp_memo = None
+
+    def _draw_emissive_layer(self, surf, run, lm, see_all, cam, alpha):
         layer = self.layer
         layer.fill(BLACK)
         ox, oy = int(cam[0]), int(cam[1])
@@ -703,11 +756,16 @@ class AtmosphereAddon(Addon):
     def _apply_mask(self, layer, lm, ox, oy):
         """Margfaldar lagið með sjónlínumaskanum (sýnileg tiles hvít, annað svart)."""
         tx0, ty0 = ox // TILE, oy // TILE
-        window = self._window
-        window.fill(BLACK)
-        window.blit(lm._vis_mask, (-tx0, -ty0))
         scaled = self._scaled
-        pygame.transform.scale(window, scaled.get_size(), scaled)
+        vis, ref = lm._vis_mask, lm._vis_ref
+        key = self._mask_key
+        if not (key is not None and key[0] is lm and key[1] is vis and key[2] is ref
+                and key[3] == tx0 and key[4] == ty0):
+            window = self._window
+            window.fill(BLACK)
+            window.blit(vis, (-tx0, -ty0))
+            pygame.transform.scale(window, scaled.get_size(), scaled)
+            self._mask_key = (lm, vis, ref, tx0, ty0)
         layer.blit(scaled, (tx0 * TILE - ox, ty0 * TILE - oy),
                    special_flags=pygame.BLEND_RGB_MULT)
 
@@ -808,8 +866,14 @@ class AtmosphereAddon(Addon):
         halos.sort(key=lambda h: (h[0], h[1]))
         if self._halo_layer is None:
             self._halo_layer = _surface(VIEW)
+            self._hl_dirty = pygame.Rect(0, 0, 0, 0)
         hl = self._halo_layer
-        hl.fill(BLACK)
+        dirty = self._hl_dirty
+        if dirty is None:
+            hl.fill(BLACK)
+        elif dirty.w and dirty.h:
+            hl.fill(BLACK, dirty)
+        hits = []
         cores = self._cores
         cores.clear()
         n = 0
@@ -827,10 +891,15 @@ class AtmosphereAddon(Addon):
             if core:
                 cores.append((img, pos))
             else:
-                hl.blit(img, pos, special_flags=mx)
+                r = hl.blit(img, pos, special_flags=mx)
+                if r.w and r.h:
+                    hits.append(r)
             n += 1
-        if n:
-            layer.blit(hl, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        # Utan `area` er bjarmalagið svart: ADD þar breytir engu (sama útkoma).
+        area = hits[0].unionall(hits[1:]) if hits else pygame.Rect(0, 0, 0, 0)
+        self._hl_dirty = area
+        if n and area.w and area.h:
+            layer.blit(hl, area.topleft, area, special_flags=pygame.BLEND_RGB_ADD)
             for img, pos in cores:
                 layer.blit(img, pos, special_flags=pygame.BLEND_RGB_ADD)
         self.counts["halos"] = n
@@ -944,18 +1013,24 @@ class AtmosphereAddon(Addon):
         t = self.t
         W, H = VIEW[0] + 2 * CULL_MARGIN, VIEW[1] + 2 * CULL_MARGIN
         n = 0
+        lights = self._lights_in_view(ox, oy)
+        vw, vh = VIEW
+        sin, pi = math.sin, math.pi
         for flake in self.snow:
             if n >= budget:
                 break
-            lvl, size = flake[8], flake[9]
-            x, y = snow_pos(flake, t, ox, oy, W, H)
+            # snow_pos() í línu (sömu reikniaðgerðir í sömu röð)
+            bx, by, par, fall, vx, sway, sway_p, ph, lvl, size = flake[:10]
+            x = (bx * W + vx * t - ox * par) % W - CULL_MARGIN
+            x += sin(t * 2 * pi / sway_p + ph * 6.283) * sway
+            y = (by * H + fall * t - oy * par) % H - CULL_MARGIN
             px, py = int(x), int(y)
-            if not (0 <= px < VIEW[0] and 0 <= py < VIEW[1]):
+            if not (0 <= px < vw and 0 <= py < vh):
                 continue
             wx, wy = px + ox, py + oy
             if visible is not None and (wx // TILE, wy // TILE) not in visible:
                 continue
-            light = self._light_at(wx, wy)
+            light = self._light_at(wx, wy, lights) if lights else 0.0
             k = lvl * (SNOW_LIGHT_BASE + (1.0 - SNOW_LIGHT_BASE) * light)
             k = int(k * 4 + 0.5) / 4.0
             if k <= 0:
@@ -971,7 +1046,7 @@ class AtmosphereAddon(Addon):
     def _draw_glints(self, layer, ox, oy, visible):
         t = self.t
         n = 0
-        for gx, gy, tx, ty, period, phase in self.glints:
+        for gx, gy, tx, ty, period, phase in self._glints_near(oy):
             if n >= MAX_GLINTS:
                 break
             if not (ox <= gx < ox + VIEW[0] and oy <= gy < oy + VIEW[1]):
@@ -996,6 +1071,22 @@ class AtmosphereAddon(Addon):
                 layer.fill(ca, (sx, sy + a, 1, 1))
             n += 1
         self.counts["glints"] = n
+
+    def _glints_near(self, oy):
+        """Glampar í röðum sem geta verið á skjánum, í sömu röð og self.glints (listinn er
+        í röð eftir ty frá _scan_glints); allur listinn ef hann er það ekki."""
+        glints = self.glints
+        if self._glint_rows_of is not glints:
+            rows = [g[3] for g in glints]
+            ok = all(rows[i] <= rows[i + 1] for i in range(len(rows) - 1))
+            self._glint_rows = rows if ok else None
+            self._glint_rows_of = glints
+        rows = self._glint_rows
+        if rows is None:
+            return glints
+        lo = bisect.bisect_left(rows, oy // TILE - 1)
+        hi = bisect.bisect_right(rows, (oy + VIEW[1]) // TILE + 1)
+        return glints[lo:hi]
 
     def _draw_breath(self, layer, alpha, ox, oy):
         player = self.run.player
@@ -1030,6 +1121,7 @@ class AtmosphereAddon(Addon):
         t = self.t
         W, H = VIEW[0] + 2 * CULL_MARGIN, VIEW[1] + 2 * CULL_MARGIN
         n = 0
+        lights = self._lights_in_view(ox, oy)
         for bx, by, fall, vx, sway_p, ph, lvl in self.ash:
             if n >= budget:
                 break
@@ -1042,7 +1134,7 @@ class AtmosphereAddon(Addon):
             wx, wy = px + ox, py + oy
             if visible is not None and (wx // TILE, wy // TILE) not in visible:
                 continue
-            light = self._light_at(wx, wy)
+            light = self._light_at(wx, wy, lights)
             k = ASH_LEVEL * lvl * (0.3 + 0.7 * light)
             k = int(k * 6 + 0.5) / 6.0
             if k <= 0:

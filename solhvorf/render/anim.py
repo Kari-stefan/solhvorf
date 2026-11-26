@@ -225,7 +225,8 @@ def _compute_geometry(assets, name, flip, elite):
 
 # ══ Rammar ═════════════════════════════════════════
 _frames = weakref.WeakKeyDictionary()
-_counter = {"built": 0}
+_counter = {"built": 0, "entries": 0}
+ANIM_CACHE_MAX = 4096       # P26: þak á fjölda ramma í cache (allar upprunamyndir)
 
 
 def cache_size():
@@ -240,6 +241,19 @@ def build_count():
 
 def clear_cache():
     _frames.clear()
+    _counter["entries"] = 0
+
+
+def _make_room():
+    """P26: þak á cache. "entries" er efri mörk (veikar færslur geta horfið); þegar þau ná
+    þakinu er raunstærðin talin og cache-ið tæmt aðeins ef hún nær því líka. Rammar eru
+    hrein föll af (mynd, staða), svo þeir verða til aftur eins."""
+    if _counter["entries"] < ANIM_CACHE_MAX:
+        return
+    size = cache_size()
+    _counter["entries"] = size
+    if size >= ANIM_CACHE_MAX:
+        clear_cache()
 
 
 def frame(src, pose, geom=None):
@@ -250,14 +264,17 @@ def frame(src, pose, geom=None):
     if key == _NEUTRAL_KEY:
         return src, 0, 0
     per = _frames.get(src)
-    if per is None:
-        per = {}
-        _frames[src] = per
-    hit = per.get(key)
+    hit = None if per is None else per.get(key)
     if hit is None:
+        _make_room()
+        per = _frames.get(src)
+        if per is None:
+            per = {}
+            _frames[src] = per
         hit = _build(src, pose, geom)
         per[key] = hit
         _counter["built"] += 1
+        _counter["entries"] += 1
     return hit
 
 

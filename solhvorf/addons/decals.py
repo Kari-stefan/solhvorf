@@ -197,6 +197,44 @@ def _kv(k):
 
 _MASKS = []
 
+# P26: strigar og vinnufletir endurnýttir eftir stærð, svo ummerki úthluti ekki nýjum
+# Surface í hvert sinn (sama útkoma: hver flötur er fylltur eða skrifaður að fullu áður en
+# hann er lesinn). Strigi sem er aldrei skilað er einfaldlega ekki endurnýttur.
+POOL_SIZES_MAX = 96             # fjöldi ólíkra (tegund, w, h) í pottinum
+POOL_PER_SIZE = 2               # lausir fletir af hverri stærð
+_POOL = {}                      # (tegund, w, h) -> [Surface, ...]
+
+
+def _take(kind, w, h):
+    key = (kind, w, h)
+    free = _POOL.get(key)
+    if free:
+        del _POOL[key]              # nýlega notað aftast (elsta stærðin víkur fyrst)
+        _POOL[key] = free
+        return free.pop()
+    if kind == "col":
+        return pygame.Surface((w, h), pygame.SRCALPHA)
+    if kind == "mask":
+        return pygame.Surface((w, h), pygame.SRCALPHA, 32)
+    return pygame.Surface((w, h))
+
+
+def _give(kind, surf):
+    w, h = surf.get_size()
+    key = (kind, w, h)
+    free = _POOL.get(key)
+    if free is None:
+        if len(_POOL) >= POOL_SIZES_MAX:
+            del _POOL[next(iter(_POOL))]
+        free = _POOL[key] = []
+    if len(free) < POOL_PER_SIZE and all(f is not surf for f in free):
+        free.append(surf)
+
+
+def pool_size():
+    """Fjöldi lausra flata í pottinum (próf)."""
+    return sum(len(v) for v in _POOL.values())
+
 
 def _border_masks():
     """Skákborðsgrímur (TILE + 2·HAFT_PX) fyrir beltið kringum hættu- og dyra-tile:
@@ -232,10 +270,18 @@ class _Canvas:
         self.empty = self.w <= 0 or self.h <= 0
         if self.empty:
             return
-        self.mul = pygame.Surface((self.w, self.h))
+        self.mul = _take("mul", self.w, self.h)
         self.mul.fill((255, 255, 255))
-        self.col = pygame.Surface((self.w, self.h), pygame.SRCALPHA)
+        self.col = _take("col", self.w, self.h)
         self.col.fill((0, 0, 0, 0))
+
+    def release(self):
+        """Skilar flötunum í pottinn (striginn er ekki notaður eftir það)."""
+        if self.empty or self.mul is None:
+            return
+        _give("mul", self.mul)
+        _give("col", self.col)
+        self.mul = self.col = None
 
     def _loc(self, x, y):
         lx, ly = int(math.floor(x)) - self.ox, int(math.floor(y)) - self.oy
@@ -320,20 +366,49 @@ class _Canvas:
             # P24b: þak á dekkingu (ummerki ofan á ummerki verða ekki biksvört).
             # Útkoman = max(núna × mul, min(hreint gólf × K_FLOOR_MIN, núna)), aðeins á
             # pixlum sem þetta ummerki dekkir; aldrei ljósara en það sem fyrir var.
-            cur = image.subsurface(region).copy()
+            pooled = _plain_copy_ok(image) and _plain_copy_ok(pristine)
+            w, h = self.w, self.h
+            if pooled:          # P26: afrit svæðisins í endurnýttan flöt (sömu pixlar)
+                cur = _take("img", w, h)
+                cur.blit(image, (0, 0), region)
+            else:
+                cur = image.subsurface(region).copy()
             image.blit(self.mul, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MULT)
-            floor_min = pristine.subsurface(region).copy()
+            if pooled:
+                floor_min = _take("img", w, h)
+                floor_min.blit(pristine, (0, 0), region)
+            else:
+                floor_min = pristine.subsurface(region).copy()
             floor_min.fill(_kv(K_FLOOR_MIN), special_flags=pygame.BLEND_RGB_MULT)
             floor_min.blit(cur, (0, 0), special_flags=pygame.BLEND_RGB_MIN)
             touched = pygame.mask.from_threshold(self.mul, white, (1, 1, 1, 255))
             touched.invert()
-            floor_min.blit(touched.to_surface(setcolor=white, unsetcolor=(0, 0, 0)), (0, 0),
-                           special_flags=pygame.BLEND_RGB_MULT)
+            if pooled:
+                ts = touched.to_surface(_take("mask", w, h), setcolor=white,
+                                        unsetcolor=(0, 0, 0))
+            else:
+                ts = touched.to_surface(setcolor=white, unsetcolor=(0, 0, 0))
+            floor_min.blit(ts, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
             image.blit(floor_min, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MAX)
+            if pooled:
+                _give("img", cur)
+                _give("img", floor_min)
+                _give("mask", ts)
         else:
             image.blit(self.mul, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MULT)
         image.blit(self.col, (self.ox, self.oy))
         return True
+
+
+def _plain_copy_ok(img):
+    """Er blit af img í nýjan sjálfgefinn flöt nákvæmt afrit (ekkert alfa, sama snið)?"""
+    if (img.get_flags() & pygame.SRCALPHA or img.get_colorkey() is not None
+            or img.get_alpha() is not None):
+        return False
+    probe = _take("img", 1, 1)
+    same = probe.get_bitsize() == img.get_bitsize() and probe.get_masks() == img.get_masks()
+    _give("img", probe)
+    return same
 
 
 # ══ Viðbótin ═══════════════════════════════════════
@@ -436,7 +511,11 @@ class DecalsAddon(Addon):
         image = self.run.floor_image
         if self._pristine is None and image is not None:
             self._pristine = image.copy()       # gólfið eins og það var bakað (P24b: þak)
-        if cv.commit(image, floor.tiles, floor.w, floor.h, self._pristine):
+        try:
+            ok = cv.commit(image, floor.tiles, floor.w, floor.h, self._pristine)
+        finally:
+            cv.release()
+        if ok:
             self.count += 1
             self.kinds[kind] = self.kinds.get(kind, 0) + 1
             return True
