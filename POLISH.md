@@ -175,8 +175,8 @@ V (P16–P19): hver ný vera hefur eina reglu úr þjóðtrú, gerir 1 eða 2 da
 | 1 | P01, P02, P03, P04, P05 | `p1` | lokið: allir pakkar samþykktir; 1470 próf, benchmark 5.38 ms |
 | 2 | P06, P07, P08, P09, P10 | `p2` | lokið: allir pakkar samþykktir; 1601 próf, benchmark 5.76 ms |
 | 3 | P11, P12, P13, P14, P15 | `p3` | lokið: allir pakkar samþykktir; 1689 próf, benchmark 5.76 ms |
-| 4 | P16, P17, P18, P19, P24a (eftirfylgni við P03: gólf og veggir) | `p4` | í vinnslu |
-| 5 | P20, P21, P22, P23, P24 | `p5` | ekki byrjað |
+| 4 | P16, P17, P18, P19, P24a (eftirfylgni við P03: gólf og veggir) | `p4` | lokið: allir pakkar samþykktir (P17 og P18 eftir eina leiðréttingu); 1870 próf, benchmark 5.79 ms |
+| 5 | P20, P21 (Fylgja og Óskasteinn), P22, P24b (eftirfylgni áhrifa og ljóss); P23 fellur niður | `p5` | í vinnslu |
 | 6 | P25, P26, P27, P28 | `p6` | ekki byrjað |
 
 Pakkar í bylgjum 4–6 eru endurmetnir eftir hlið bylgju 3 (hvað er enn veikast á myndunum gengur fyrir nýju efni, því A og B eru ofar C); breytingar eru skráðar sem ákvarðanir í `PROGRESS.md`.
