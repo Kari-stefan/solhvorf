@@ -1,8 +1,9 @@
-"""Vopn (kafli 9 og 20): Weapon og Atgeir.
+"""Vopn (kafli 9 og 20): Weapon, Atgeir, Sax, Slongva og Galdrastafur.
 
 Vopn talar við eiganda sinn (Player) og `world` (heimsviðmótið, RunState í
 leiknum): floor, collision, bus, props og spawn_projectile(**kwargs).
-Allar spilunartölur koma úr WEAPONS í config.py.
+Allar spilunartölur koma úr WEAPONS í config.py. Passive-áhrif vopns fara í
+gegnum `modify_stat(name, value)`, sem Player.stat kallar á ofan á flíkur og rúnir.
 """
 
 import math
@@ -19,6 +20,12 @@ SWING_FADE_MS = 120             # rjómahvítur bogi dofnar á 120 ms
 SWING_COLOR = PALETTE["w"]      # #F4EFE2
 SWING_MAX_WIDTH_PX = 3          # þykkt bogans í miðjunni; mjókkar í 1 px til endanna
 SWING_STEP_DEG = 6              # bogi teiknaður sem marghyrningur með ≤ 6° bilum
+
+# ── Útlit skota vopnanna (kafli 9, mynd 7), ekki í config.py ──
+STONE_COLOR = PALETTE["g"]          # Steinn Slöngvu: lítill grár hringur
+EMBER_STONE_COLOR = PALETTE["o"]    # Glóðarsteinn: appelsínugulur hringur
+LIGHT_COLOR = PALETTE["c"]          # Ljósblik og Ljósör Galdrastafs: ljósblátt
+LIGHT_ARROW_STREAK_PX = 8           # Ljósör teiknuð sem strik aftur úr skotinu
 
 _TIMER_EPS = 1e-6
 
@@ -37,6 +44,8 @@ class Weapon:
         self.cfg = WEAPONS[self.weapon_id]
         self.primary_cd_ms = 0.0
         self.secondary_cd_ms = 0.0
+        self.swing_ms = None        # aldur sveiflunnar sem sést (ms), None = engin
+        self.swing_angle = 0.0
 
     # ── Hjálparföll ───────────────────────────────
     @property
@@ -82,6 +91,10 @@ class Weapon:
         stat = getattr(self.owner, "stat", None)
         return stat(name, base) if stat is not None else base
 
+    def modify_stat(self, name, value):
+        """Passive-áhrif vopnsins á tölu (kafli 9); sjálfgefið óbreytt."""
+        return value
+
     def damage_bonus(self, melee):
         """Bónusar sem leggjast saman (kafli 9, regla 1): damage_bonus + melee_bonus ef melee."""
         bonus = self.stat("damage_bonus", 0.0)
@@ -101,6 +114,110 @@ class Weapon:
         """Lýsiskostnaður sérárásar (RMB): rmb["cost"] × special_cost_mult (má vera brot)."""
         return self.cfg["rmb"]["cost"] * self.stat("special_cost_mult", 1.0)
 
+    def _spawn(self, direction, spec, **kwargs):
+        """Skot Sunnu eftir spec (lmb eða rmb úr config): hraði × proj_speed_mult."""
+        spawn = getattr(self.world, "spawn_projectile", None)
+        if spawn is None:
+            return None
+        speed = spec["speed"] * self.stat("proj_speed_mult", 1.0)
+        return spawn(pos=Vector2(self.owner.pos), velocity=Vector2(direction) * speed,
+                     damage=spec["damage"], owner="player", radius=spec["radius"],
+                     max_range=spec["range"], pierce=spec.get("pierce", 1),
+                     source=self.owner, **kwargs)
+
+    def _begin_special(self):
+        """Sameiginlegt upphaf sérárásar: cooldown, lýsi greitt. Skilar True ef má."""
+        if self.secondary_cd_ms > 0 or not self._can_attack():
+            return False
+        return self.owner.lantern.spend(self.special_cost(), "special")
+
+    def _end_special(self):
+        self.secondary_cd_ms = float(self.cfg["rmb"]["cooldown_ms"])
+        self._begin_attack()
+        self._emit("attack_used", slot="rmb", cooldown_ms=self.secondary_cd_ms)
+
+    # ── Melee-sveifla (Atgeir, Sax, Galdrastafur) ─
+    def _primary_ready(self, pressed, held):
+        return (pressed or held) and self.primary_cd_ms <= 0 and self._can_attack()
+
+    def _swing(self, damage, arc, range_px, knockback_px, oil, interval_ms):
+        """Ein sveifla: bogi, sjónlína, melee=True, +oil einu sinni ef eitthvað er hitt,
+        brýtur tunnur; cooldown, atburðir og teikning. Skilar fjölda hittra."""
+        owner = self.owner
+        origin = Vector2(owner.pos)
+        angle = self.aim_angle()
+        aim = self.aim_dir()
+
+        hit = 0
+        collision = self.collision
+        if collision is not None:
+            for e in collision.melee(origin, angle, arc, range_px):
+                if not has_los(self._is_wall, origin, e.pos):
+                    continue
+                away = Vector2(e.pos) - origin
+                away = away.normalize() if away.length_squared() > 0 else Vector2(aim)
+                amount = collision.deal_damage(e, damage, bonus=self.damage_bonus(True),
+                                               crit=self.crit(), source=owner,
+                                               knockback=away * knockback_px,
+                                               melee=True)
+                if amount > 0:
+                    hit += 1
+        if hit and oil:
+            owner.lantern.gain(oil, "melee")
+
+        for prop in list(getattr(self.world, "props", ()) or ()):
+            if not isinstance(prop, Barrel) or not prop.alive:
+                continue
+            if (sector_hit(origin, angle, arc, range_px, prop.pos, prop.radius)
+                    and has_los(self._is_wall, origin, prop.pos)):
+                prop.interact(owner)
+
+        self.primary_cd_ms = float(interval_ms)
+        self.swing_ms = 0.0
+        self.swing_angle = angle
+        self._begin_attack()
+        self._emit("attack_used", slot="lmb", cooldown_ms=self.primary_cd_ms)
+        self._emit("weapon_swing", pos=origin, angle=angle, hit=hit > 0)
+        return hit
+
+    def _swing_lmb(self, damage):
+        """Sveifla með tölum cfg["lmb"] og gefnu damage."""
+        lmb = self.cfg["lmb"]
+        return self._swing(damage, lmb["arc"], lmb["range"], lmb["knockback_px"],
+                           lmb["oil"], lmb["interval_ms"])
+
+    def swing_fraction(self):
+        """Birta sveiflunnar sem eftir er (1 → 0 á SWING_FADE_MS); 0 ef engin."""
+        if self.swing_ms is None:
+            return 0.0
+        return max(0.0, 1.0 - self.swing_ms / SWING_FADE_MS)
+
+    def _draw_swing(self, surf, cam, alpha, arc, range_px, color):
+        f = self.swing_fraction()
+        if f <= 0:
+            return
+        owner = self.owner
+        center = owner.render_pos(alpha) if alpha is not None else Vector2(owner.pos)
+        cx, cy = center.x - cam[0], center.y - cam[1]
+        arc, r = float(arc), float(range_px)
+        n = max(2, math.ceil(arc / SWING_STEP_DEG) + 1)
+        start = self.swing_angle - arc / 2
+        outer, inner = [], []
+        for i in range(n):
+            t = i / (n - 1)
+            a = math.radians(start + arc * t)
+            ca, sa = math.cos(a), math.sin(a)
+            w = 1.0 + (SWING_MAX_WIDTH_PX - 1.0) * math.sin(math.pi * t)
+            outer.append((round(cx + ca * r), round(cy + sa * r)))
+            inner.append((round(cx + ca * (r - w)), round(cy + sa * (r - w))))
+        base = pygame.Color(color)
+        c = (int(base.r * f), int(base.g * f), int(base.b * f))
+        pygame.draw.polygon(surf, c, outer + inner[::-1])
+
+    def _draw_swing_lmb(self, surf, cam, alpha, color):
+        lmb = self.cfg["lmb"]
+        self._draw_swing(surf, cam, alpha, lmb["arc"], lmb["range"], color)
+
     # ── Viðmót ────────────────────────────────────
     def primary(self, pressed, held, dt):
         return False
@@ -112,6 +229,10 @@ class Weapon:
         ms = dt * 1000.0
         self.primary_cd_ms = _tick(self.primary_cd_ms, ms)
         self.secondary_cd_ms = _tick(self.secondary_cd_ms, ms)
+        if self.swing_ms is not None:
+            self.swing_ms += ms
+            if self.swing_ms >= SWING_FADE_MS:
+                self.swing_ms = None
 
     def draw_emissive(self, surf, cam, alpha=None):
         pass
@@ -120,110 +241,152 @@ class Weapon:
 class Atgeir(Weapon):
     weapon_id = "atgeir"
 
+    # ── Grunnárás: sveifla ────────────────────────
+    def primary(self, pressed, held, dt):
+        if not self._primary_ready(pressed, held):
+            return False
+        self._swing_lmb(self.cfg["lmb"]["damage"])
+        return True
+
+    def draw_emissive(self, surf, cam, alpha=None):
+        self._draw_swing_lmb(surf, cam, alpha, SWING_COLOR)
+
+    # ── Sérárás: Atgeirskast ──────────────────────
+    def secondary(self, pressed, dt):
+        if not pressed or not self._begin_special():
+            return False
+        self._spawn(self.aim_dir(), self.cfg["rmb"], sprite="w_atgeir",
+                    bonus=self.damage_bonus(False), crit=self.crit())
+        self._end_special()
+        return True
+
+
+class Sax(Weapon):
+    """Sax: þriggja högga combo (8 + 8 + 14) og Hnífakast (3 skot í 24° blævæng).
+    Passive: Dash cooldown × dash_cooldown_mult (0.8)."""
+
+    weapon_id = "sax"
+
     def __init__(self, owner, world):
         super().__init__(owner, world)
-        self.swing_ms = None        # aldur sveiflunnar sem sést (ms), None = engin
-        self.swing_angle = 0.0
+        self.combo_next = 0             # næsta högg í combo-inu (0, 1, 2)
+        self.since_strike_ms = None     # ms frá síðasta höggi (None = ekkert enn)
 
-    # ── Grunnárás: sveifla ────────────────────────
+    def modify_stat(self, name, value):
+        if name == "dash_cd_mult":
+            return value * self.cfg["dash_cooldown_mult"]
+        return value
+
+    def combo_index(self):
+        """Höggið sem næsta sveifla verður: áfram innan combo_window_ms, annars 0."""
+        window = self.cfg["lmb"]["combo_window_ms"]
+        if self.since_strike_ms is None or self.since_strike_ms > window + _TIMER_EPS:
+            return 0
+        return self.combo_next
+
+    def primary(self, pressed, held, dt):
+        if not self._primary_ready(pressed, held):
+            return False
+        damages = self.cfg["lmb"]["damage"]
+        idx = self.combo_index()
+        self._swing_lmb(damages[idx])
+        self.combo_next = (idx + 1) % len(damages)
+        self.since_strike_ms = 0.0
+        return True
+
+    def update(self, dt):
+        super().update(dt)
+        if self.since_strike_ms is not None:
+            self.since_strike_ms += dt * 1000.0
+
+    def draw_emissive(self, surf, cam, alpha=None):
+        self._draw_swing_lmb(surf, cam, alpha, SWING_COLOR)
+
+    # ── Sérárás: Hnífakast ────────────────────────
+    def secondary(self, pressed, dt):
+        if not pressed or not self._begin_special():
+            return False
+        rmb = self.cfg["rmb"]
+        count, spread = rmb["count"], rmb["spread"]
+        base = self.aim_angle()
+        bonus = self.damage_bonus(False)
+        for i in range(count):
+            offset = spread * (i / (count - 1) - 0.5) if count > 1 else 0.0
+            a = math.radians(base + offset)
+            self._spawn(Vector2(math.cos(a), math.sin(a)), rmb, sprite="w_sax",
+                        bonus=bonus, crit=self.crit())
+        self._end_special()
+        return True
+
+
+class Slongva(Weapon):
+    """Slöngva: Steinn (skot, ekkert lýsi) og Glóðarsteinn sem springur.
+    Passive: lýsisdropar falla með líkunum drop_chance (0.3)."""
+
+    weapon_id = "slongva"
+
+    def modify_stat(self, name, value):
+        if name == "drop_chance":
+            return self.cfg["drop_chance"]
+        return value
+
+    # ── Grunnárás: Steinn ─────────────────────────
     def primary(self, pressed, held, dt):
         if not (pressed or held) or self.primary_cd_ms > 0 or not self._can_attack():
             return False
         lmb = self.cfg["lmb"]
-        owner = self.owner
-        origin = Vector2(owner.pos)
-        angle = self.aim_angle()
-        arc, rng = lmb["arc"], lmb["range"]
-        aim = self.aim_dir()
-
-        hit = 0
-        collision = self.collision
-        if collision is not None:
-            for e in collision.melee(origin, angle, arc, rng):
-                if not has_los(self._is_wall, origin, e.pos):
-                    continue
-                away = Vector2(e.pos) - origin
-                away = away.normalize() if away.length_squared() > 0 else Vector2(aim)
-                amount = collision.deal_damage(e, lmb["damage"], bonus=self.damage_bonus(True),
-                                               crit=self.crit(), source=owner,
-                                               knockback=away * lmb["knockback_px"],
-                                               melee=True)
-                if amount > 0:
-                    hit += 1
-        if hit:
-            owner.lantern.gain(lmb["oil"], "melee")
-
-        for prop in list(getattr(self.world, "props", ()) or ()):
-            if not isinstance(prop, Barrel) or not prop.alive:
-                continue
-            if (sector_hit(origin, angle, arc, rng, prop.pos, prop.radius)
-                    and has_los(self._is_wall, origin, prop.pos)):
-                prop.interact(owner)
-
+        self._spawn(self.aim_dir(), lmb, color=STONE_COLOR,
+                    bonus=self.damage_bonus(False), crit=self.crit())
+        if lmb["oil"]:
+            self.owner.lantern.gain(lmb["oil"], "melee")
         self.primary_cd_ms = float(lmb["interval_ms"])
-        self.swing_ms = 0.0
-        self.swing_angle = angle
         self._begin_attack()
         self._emit("attack_used", slot="lmb", cooldown_ms=self.primary_cd_ms)
-        self._emit("weapon_swing", pos=origin, angle=angle, hit=hit > 0)
         return True
 
-    # ── Sérárás: Atgeirskast ──────────────────────
+    # ── Sérárás: Glóðarsteinn ─────────────────────
     def secondary(self, pressed, dt):
-        if not pressed or self.secondary_cd_ms > 0 or not self._can_attack():
+        if not pressed or not self._begin_special():
             return False
         rmb = self.cfg["rmb"]
-        owner = self.owner
-        if not owner.lantern.spend(self.special_cost(), "special"):
-            return False
-        spawn = getattr(self.world, "spawn_projectile", None)
-        if spawn is not None:
-            speed = rmb["speed"] * self.stat("proj_speed_mult", 1.0)
-            spawn(pos=Vector2(owner.pos), velocity=self.aim_dir() * speed,
-                  damage=rmb["damage"], owner="player", radius=rmb["radius"],
-                  max_range=rmb["range"], pierce=rmb["pierce"], sprite="w_atgeir",
-                  source=owner, bonus=self.damage_bonus(False), crit=self.crit())
-        self.secondary_cd_ms = float(rmb["cooldown_ms"])
-        self._begin_attack()
-        self._emit("attack_used", slot="rmb", cooldown_ms=self.secondary_cd_ms)
+        self._spawn(self.aim_dir(), rmb, color=EMBER_STONE_COLOR,
+                    blast_radius=rmb["blast_radius"], light_ms=rmb["light_ms"],
+                    bonus=self.damage_bonus(False), crit=self.crit())
+        self._end_special()
         return True
 
-    # ── Uppfærsla og teikning ─────────────────────
-    def update(self, dt):
-        super().update(dt)
-        if self.swing_ms is not None:
-            self.swing_ms += dt * 1000.0
-            if self.swing_ms >= SWING_FADE_MS:
-                self.swing_ms = None
 
-    def swing_fraction(self):
-        """Birta sveiflunnar sem eftir er (1 → 0 á SWING_FADE_MS); 0 ef engin."""
-        if self.swing_ms is None:
-            return 0.0
-        return max(0.0, 1.0 - self.swing_ms / SWING_FADE_MS)
+class Galdrastafur(Weapon):
+    """Galdrastafur: Ljósblik (+2 lýsi) og Ljósör sem lýsir og fer í gegnum 3.
+    Passive: Blossi kostar flare_discount (5) lýsi minna."""
+
+    weapon_id = "stafur"
+
+    # ── Grunnárás: Ljósblik ───────────────────────
+    def primary(self, pressed, held, dt):
+        if not self._primary_ready(pressed, held):
+            return False
+        self._swing_lmb(self.cfg["lmb"]["damage"])
+        return True
 
     def draw_emissive(self, surf, cam, alpha=None):
-        f = self.swing_fraction()
-        if f <= 0:
-            return
-        owner = self.owner
-        center = owner.render_pos(alpha) if alpha is not None else Vector2(owner.pos)
-        cx, cy = center.x - cam[0], center.y - cam[1]
-        lmb = self.cfg["lmb"]
-        arc, r = float(lmb["arc"]), float(lmb["range"])
-        n = max(2, math.ceil(arc / SWING_STEP_DEG) + 1)
-        start = self.swing_angle - arc / 2
-        outer, inner = [], []
-        for i in range(n):
-            t = i / (n - 1)
-            a = math.radians(start + arc * t)
-            ca, sa = math.cos(a), math.sin(a)
-            w = 1.0 + (SWING_MAX_WIDTH_PX - 1.0) * math.sin(math.pi * t)
-            outer.append((round(cx + ca * r), round(cy + sa * r)))
-            inner.append((round(cx + ca * (r - w)), round(cy + sa * (r - w))))
-        base = pygame.Color(SWING_COLOR)
-        color = (int(base.r * f), int(base.g * f), int(base.b * f))
-        pygame.draw.polygon(surf, color, outer + inner[::-1])
+        self._draw_swing_lmb(surf, cam, alpha, LIGHT_COLOR)
+
+    def modify_stat(self, name, value):
+        if name == "flare_cost":
+            return max(0, value - self.cfg["flare_discount"])
+        return value
+
+    # ── Sérárás: Ljósör ───────────────────────────
+    def secondary(self, pressed, dt):
+        if not pressed or not self._begin_special():
+            return False
+        rmb = self.cfg["rmb"]
+        self._spawn(self.aim_dir(), rmb, color=LIGHT_COLOR,
+                    light_radius=rmb["light_radius"], streak=LIGHT_ARROW_STREAK_PX,
+                    bonus=self.damage_bonus(False), crit=self.crit())
+        self._end_special()
+        return True
 
 
-WEAPON_CLASSES = {"atgeir": Atgeir}
+WEAPON_CLASSES = {"atgeir": Atgeir, "sax": Sax, "slongva": Slongva, "stafur": Galdrastafur}

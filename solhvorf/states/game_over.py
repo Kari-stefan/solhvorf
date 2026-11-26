@@ -1,8 +1,8 @@
 """GameOverState: yfirlit eftir dauða (kafli 14, „Skjár: Game over og sigur“; kafli 21).
 
 Ekki overlay. `enter(summary=...)` sendir `run_ended` nákvæmlega einu sinni
-(silfrið lagt inn; MetaProgression og vistun koma í M8). „Í baðstofuna“ byrjar
-nýtt run (`game.start_run()`) þar til baðstofan kemur í M8 (ákvörðun #38).
+(MetaProgression leggur silfrið inn og Game vistar). „Í baðstofuna“ byrjar
+baðstofuna (`game.open_hub()`, kafli 21).
 
 VictoryState (states/victory.py) erfir rammann: textarnir, tölurnar, run_ended og
 bakgrunnurinn eru í aðskildum aðferðum sem hann yfirskrifar.
@@ -57,10 +57,10 @@ class GameOverState(GameState):
             self.game.events.emit("run_ended", **self.run_ended_data())
 
     def run_ended_data(self):
-        """Gögn run_ended (result, time_s, silver, biome)."""
+        """Gögn run_ended (result, time_s, silver, biome); biome er hæðin sem náðist (1–3)."""
         s = self.summary
         return {"result": s.get("result", "death"), "time_s": s.get("time_s", 0.0),
-                "silver": self.silver_amount(), "biome": s.get("biome")}
+                "silver": self.silver_amount(), "biome": s.get("biome_index", 1)}
 
     def silver_amount(self):
         """Silfrið sem er lagt inn (Game over: int(silver × kept_on_death))."""
@@ -100,8 +100,7 @@ class GameOverState(GameState):
 
     # ── Aðgerðir ──────────────────────────────────
     def _to_hub(self):
-        # Baðstofan kemur í M8: þangað til byrjar nýtt run.
-        self.game.start_run()
+        self.game.open_hub()
 
     def _to_menu(self):
         from .main_menu import MainMenuState

@@ -1,12 +1,13 @@
-"""UI-einingar: Button, textateikning og lóðréttur hnappalisti (kafli 14).
+"""UI-einingar: Button, Slider, Toggle, textateikning og lóðréttur hnappalisti (kafli 14).
 
 Allt UI er teiknað í 1280 × 720. Fókus fær ramma í UI["focus"] (#FFD166).
 """
 
 import pygame
 
+from .. import strings
 from ..config import UI
-from .layout import BUTTON_FONT
+from .layout import BUTTON_FONT, SETTINGS_ROW
 
 BORDER_PX = 2               # rammi hnappa og spjalda
 
@@ -60,6 +61,114 @@ class Button:
         draw_panel(surf, self.rect, focused)
         color = UI["text"] if self.enabled else UI["text_dim"]
         draw_text(surf, assets, self.label, self.rect.center, BUTTON_FONT, color)
+
+
+# ── Slider og Toggle (línur í SettingsState) ──────
+SLIDER_MIN, SLIDER_MAX = 0, 100
+
+
+def _row_label(surf, assets, rect, label):
+    spec = SETTINGS_ROW["label"]
+    draw_text(surf, assets, label, (rect.x + spec["dx"], rect.centery), spec["size"],
+              UI["text"], "left")
+
+
+def _row_value(surf, assets, rect, text, color):
+    spec = SETTINGS_ROW["value"]
+    draw_text(surf, assets, text, (rect.right - spec["right_dx"], rect.centery),
+              spec["size"], color, "right")
+
+
+class Slider:
+    """Sleði 0–100 (heiltala): heiti vinstra megin, braut og tala hægra megin."""
+
+    def __init__(self, rect, label, value=0, step=5):
+        self.rect = pygame.Rect(rect)
+        self.label = label
+        self.step = int(step)
+        self.focused = False
+        self.value = SLIDER_MIN
+        self.set(value)
+
+    def set(self, value):
+        self.value = int(max(SLIDER_MIN, min(SLIDER_MAX, round(value))))
+        return self.value
+
+    def adjust(self, direction):
+        return self.set(self.value + self.step * (1 if direction > 0 else -1))
+
+    def track_rect(self):
+        spec = SETTINGS_ROW["track"]
+        left = self.rect.x + spec["dx"]
+        right = self.rect.right - spec["right_dx"]
+        r = pygame.Rect(left, 0, right - left, spec["h"])
+        r.centery = self.rect.centery
+        return r
+
+    def set_from_x(self, x):
+        track = self.track_rect()
+        span = max(1, track.width - 1)
+        t = (x - track.left) / span
+        return self.set(SLIDER_MIN + t * (SLIDER_MAX - SLIDER_MIN))
+
+    def hit_track(self, pos):
+        """Er pos á brautinni (lárétt) og innan línunnar (lóðrétt)?"""
+        track = self.track_rect()
+        return (track.left <= pos[0] < track.right
+                and self.rect.top <= pos[1] < self.rect.bottom)
+
+    def draw(self, surf, assets):
+        draw_panel(surf, self.rect, self.focused)
+        _row_label(surf, assets, self.rect, self.label)
+        track = self.track_rect()
+        pygame.draw.rect(surf, pygame.Color(UI["line"]), track)
+        t = (self.value - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)
+        fill_w = int(round(track.width * t))
+        if fill_w > 0:
+            pygame.draw.rect(surf, pygame.Color(UI["focus"]),
+                             (track.x, track.y, fill_w, track.height))
+        k = SETTINGS_ROW["knob"]
+        knob = pygame.Rect(0, 0, k["w"], k["h"])
+        knob.center = (track.x + min(fill_w, track.width - 1), track.centery)
+        pygame.draw.rect(surf, pygame.Color(UI["text"]), knob)
+        _row_value(surf, assets, self.rect, strings.SETTINGS["percent"].format(n=self.value),
+                   UI["text"])
+
+
+class Toggle:
+    """Rofi af/á: heiti vinstra megin, rofi og „Á“ / „Af“ hægra megin."""
+
+    def __init__(self, rect, label, value=False):
+        self.rect = pygame.Rect(rect)
+        self.label = label
+        self.value = bool(value)
+        self.focused = False
+
+    def toggle(self):
+        self.value = not self.value
+        return self.value
+
+    def switch_rect(self):
+        spec = SETTINGS_ROW["switch"]
+        w, h = spec["size"]
+        r = pygame.Rect(0, 0, w, h)
+        r.midright = (self.rect.right - spec["right_dx"], self.rect.centery)
+        return r
+
+    def draw(self, surf, assets):
+        draw_panel(surf, self.rect, self.focused)
+        _row_label(surf, assets, self.rect, self.label)
+        sw = self.switch_rect()
+        radius = sw.height // 2
+        pygame.draw.rect(surf, pygame.Color(UI["ok"] if self.value else UI["line"]), sw,
+                         border_radius=radius)
+        knob_x = sw.right - radius if self.value else sw.left + radius
+        pygame.draw.circle(surf, pygame.Color(UI["text"] if self.value else UI["text_dim"]),
+                           (knob_x, sw.centery), radius - BORDER_PX)
+        if self.value:
+            _row_value(surf, assets, self.rect, strings.SETTINGS["on"], UI["ok"])
+        else:
+            _row_value(surf, assets, self.rect, strings.SETTINGS["off"], UI["text_dim"])
 
 
 # ── Lóðréttur hnappalisti ─────────────────────────

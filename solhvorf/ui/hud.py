@@ -33,6 +33,7 @@ DASH_ARROW_W = 14               # tvöföld ör í Dash-sloti: breidd hvors þr�
 DASH_ARROW_H = 24               # hæð hvors þríhyrnings
 SLOT_KEYS = ("slot_lmb", "slot_rmb", "slot_flare", "slot_dash")
 FLARE_ICON = "eldstaedi_lit"
+HINT_EPS_MS = 1e-6              # tímamælir ábendingar undir þessu (ms) telst búinn
 
 
 def format_time(seconds):
@@ -74,6 +75,10 @@ class HUD:
         self.banner_text = None
         self.banner_ms = 0.0
         self.darkness = None                # (lit, total) meðan Myrkur Grýlu varir (fastur borði)
+        # Ábendingar í fyrsta runi (kafli 14): ein í einu, hver í TIMING["hint_ms"].
+        self.hint_text = None
+        self.hint_ms = 0.0
+        self.hint_queue = []
         # Eining 12 (Boss-stikan): sýnileg frá boss_started þar til boss_defeated.
         self.boss_id = None
         self.boss_hp = 0
@@ -142,6 +147,23 @@ class HUD:
         for cd in self.cooldowns.values():
             if cd[0] > 0:
                 cd[0] = max(0.0, cd[0] - ms)
+        if self.hint_text is not None:
+            self.hint_ms -= ms
+            if self.hint_ms <= HINT_EPS_MS:
+                self.hint_text = None
+                self.hint_ms = 0.0
+                self._next_hint()
+
+    def hint(self, text):
+        """Ábending (kafli 14): sýnd í TIMING["hint_ms"]; bíður ef önnur er sýnd."""
+        self.hint_queue.append(text)
+        if self.hint_text is None:
+            self._next_hint()
+
+    def _next_hint(self):
+        if self.hint_queue:
+            self.hint_text = self.hint_queue.pop(0)
+            self.hint_ms = float(TIMING["hint_ms"])
 
     def banner(self, text):
         self.banner_text = text
@@ -366,6 +388,10 @@ class HUD:
         self._draw_slots(surf)
         self._draw_boss_bar(surf)
         self._draw_banner(surf)
+        if self.hint_text is not None:
+            spec = L["hint"]
+            self._blit_text(surf, self.hint_text, spec["pos"], spec["size"], COLORS["focus"],
+                            spec["align"])
         if prompt:
             spec = L["prompt"]
             self._blit_text(surf, prompt, spec["pos"], spec["size"], UI["text"], spec["align"])

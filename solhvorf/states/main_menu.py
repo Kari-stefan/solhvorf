@@ -151,7 +151,7 @@ class MainMenuState(GameState):
             Button(L["btn_play"]["rect"], M["play"], self._play),
             Button(L["btn_ach"]["rect"], M["achievements"], enabled=False),
             Button(L["btn_stats"]["rect"], M["stats"], enabled=False),
-            Button(L["btn_settings"]["rect"], M["settings"], enabled=False),
+            Button(L["btn_settings"]["rect"], M["settings"], self._settings),
             Button(L["btn_quit"]["rect"], M["quit"], self._quit),
         ]
         focus_first(self.buttons)
@@ -160,7 +160,11 @@ class MainMenuState(GameState):
 
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):
-        self.game.start_run()
+        self.game.open_hub()            # „Byrja“ → baðstofan (kafli 21)
+
+    def _settings(self):
+        from .settings import SettingsState
+        self.game.stack.push(SettingsState(self.game))
 
     def _quit(self):
         self.game.quit()
@@ -183,7 +187,7 @@ class MainMenuState(GameState):
                        L["story"], UI["text"])
         for b in self.buttons:
             b.draw(surf, assets)
-        draw_text_spec(surf, assets, strings.MENU["silver"].format(n=0),
+        draw_text_spec(surf, assets, strings.MENU["silver"].format(n=self.game.meta.silver),
                        L["silver"], COLORS["silver"])
         draw_text_spec(surf, assets, strings.MENU["version"].format(v=VERSION),
                        L["version"], UI["text_dim"])

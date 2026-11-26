@@ -14,13 +14,16 @@ M5: rúnir (RuneManager í ctx.rune_manager): take_rune(id), stat(name, base) og
 reveal_map (rúnin Vegvísir). Sérherbergin: Chest, RuneStone og Npc (Huldukonan);
 open_rune_choice (RuneChoiceState), MerchantState og F9 (debug).
 M6: Boss-salurinn (kafli 12): hliðið skellur aftur, myndavélin læsist, innkoma
-með nafnspjaldi (sleppt með Bili ef game.intros_seen), tunna á HALL_BARREL_S
+með nafnspjaldi (sleppt með Bili ef meta.intro_seen), tunna á HALL_BARREL_S
 fresti, sjónlína yfir allan salinn; eftir sigur opnast hliðið, stiginn birtist
 og rúnaval opnast. F10 (debug) og F5 sem hreinsar fyrst (líka notað af smoke).
 M7: Jólakötturinn í sal 2. hæðar; dimmur salur (ambient helmingað meðan hann lifir).
 Grýla í sal 3. hæðar (hall_braziers fyrir Myrkrið); eftir dauða hennar endar runið
 (_finish_run_victory → VictoryState) í stað rúnavals og stiga. `biome_index` í enter
 er upphafshæðin (1–3; aðeins smoke og próf nota annað en 1).
+M8: stat(name, base) tekur flíkur Ömmu (afrit úr game.meta í enter) fyrst og rúnir
+ofan á; Sunna byrjar með meta.start_max_hp() og ctx.weapon = meta.selected_weapon.
+Innkomur sem má sleppa eru í meta (vistast). abandon(): run_ended("abandoned").
 
 `test_room=True` heldur prufuherbergi M1: Floor(24, 16) með 20 × 12 tiles af
 gólfi í (2, 2)–(21, 13), 2 tiles af vegg allt í kring og þremur 2 × 2
@@ -38,7 +41,7 @@ from ..combat.collision import CollisionSystem
 from ..combat.weapons import WEAPON_CLASSES
 from ..combat.collision import TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX
 from ..config import (COLORS, ELITE, ENEMIES, FEEL, FIXED_DT, FLARE, HALL_BARREL_S, LAMP,
-                      PALETTE, PLAYER, POOLS, RUNE_OFFERS, SLOWMO,
+                      PALETTE, PLAYER, POOLS, RUNE_OFFERS, SILVER, SLOWMO,
                       SCALE, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
@@ -92,6 +95,15 @@ FLARE_LIGHT_STEPS = 8                   # ljós Blossa dofnar í 8 þrepum (fær
 FLARE_FLASH_COLOR = (255, 255, 255)     # hvítur blossi yfir skjáinn (lag 7)
 FLARE_FLASH_ALPHA = 40
 FLARE_FLASH_MS = 120
+
+# ── Ljós og sprengingar skota (kafli 15, ljósataflan; kafli 16), ekki í config.py ──
+PROJECTILE_LIGHT_COLOR = (200, 220, 255)    # Ljósör Galdrastafs (radíus: light_radius skotsins)
+BLAST_LIGHT_COLOR = (255, 150, 90)          # Glóðarsteinn (radíus blast_radius, light_ms)
+BLAST_LIGHT_STEPS = FLARE_LIGHT_STEPS       # dofnar í þrepum eins og Blossaljósið
+BLAST_PARTICLES = "death_big"               # agnir sprengingar í appelsínugulum lit
+BLAST_PARTICLE_COLORS = ("#F08A3C", "#FFD166")
+BLAST_TRAUMA_MULT = 0.5                     # trauma: „Elite deyr“ (hljóðið explosion) × 0.5
+DEFAULT_WEAPON = "atgeir"                   # óþekkt vopn í vistun: Atgeir
 
 # ── Agnir (kafli 13 og 16), ekki í config.py ──
 LAMP_EMBER_OFFSET = (4, -3)             # lampinn í hendi Sunnu (x speglast með facing)
@@ -150,6 +162,10 @@ DEBUG_SPAWN_RADIUS_TILES = 12           # F8 á gangi: innan 12 tiles frá Sunnu
 
 _TIMER_EPS_MS = 1e-6                    # tímamælir undir þessu (ms) telst búinn
 
+# Ábendingar í fyrsta runi (kafli 14)
+HINT_DASH_WALK_PX = 100                 # „Bil: Dash“ eftir 100 px göngu samtals
+HINT_PROP_RADIUS_PX = 60                # tunna / slökkt eldstæði innan 60 px
+
 
 def ambient_drift(biome_id):
     """Fastur hraði ambient-agna (kafli 13: neistar upp, snjór á ská, reykur upp)."""
@@ -191,6 +207,28 @@ class ActiveFlare:
         color = tuple(int(c * f) for c in FLARE_RING_COLOR)
         center = (round(self.pos.x - cam[0]), round(self.pos.y - cam[1]))
         pygame.draw.circle(surf, color, center, r, FLARE_RING_WIDTH)
+
+
+class ActiveBlast:
+    """Sprenging (Glóðarsteinn) sem lýsir: staður, radíus, líftími og sjónlína."""
+
+    def __init__(self, pos, radius, ms, tiles=None):
+        self.pos = Vector2(pos)
+        self.radius = float(radius)
+        self.ms = float(ms)
+        self.tiles = tiles
+        self.age_ms = 0.0
+
+    @property
+    def fraction(self):
+        """Hlutfall sem eftir er af ljósinu (1 → 0 á ms)."""
+        if self.ms <= 0:
+            return 0.0
+        return max(0.0, 1.0 - self.age_ms / self.ms)
+
+    @property
+    def alive(self):
+        return self.age_ms < self.ms - _TIMER_EPS_MS
 
 
 class Zone:
@@ -340,6 +378,7 @@ class RunState(GameState):
         self.merchant_sold = False
         self.particles = ParticleSystem()
         self.flares = []                # ActiveFlare sem lýsa
+        self.blasts = []                # ActiveBlast (sprengingar Glóðarsteins) sem lýsa
         self.collision = CollisionSystem(None)
         self.enemies = []
         self.spawn_queue = []
@@ -369,12 +408,17 @@ class RunState(GameState):
         self._death_ms = None           # ms frá dauða Sunnu (None = lifandi)
         self._death_summary = None
         self._pending_game_over = False
+        self._ended_sent = False        # run_ended sent fyrir runið (dauði, sigur, abandon)
+        self.garments = None            # GarmentStats: afrit af flíkunum í byrjun runs (M8)
         # Boss-salur (M6)
         self._intro_skippable = False   # Bil sleppir innkomunni (Bossinn hefur sést áður)
         self._intro_rock_ms = 0.0
         self._intro_rng = random.Random(0)
         self._hall_barrel_ms = 0.0      # tími án tunnu í salnum meðan bardaginn stendur
         self._card_band = None
+        # Ábendingar (kafli 14)
+        self._walked_px = 0.0           # gengið samtals í runinu („Bil: Dash“)
+        self._fights_begun = 0          # bardagar sem hafa hafist í runinu
 
     # ── time_s fylgir ctx.time_s ──────────────────
     @property
@@ -386,9 +430,17 @@ class RunState(GameState):
         self.ctx.time_s = value
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, seed=None, test_room=False, biome_index=1, **kwargs):
+    def enter(self, seed=None, test_room=False, biome_index=1, weapon=None, **kwargs):
         seed = WORLD["fallback_seed"] if seed is None else int(seed)
+        meta = getattr(self.game, "meta", None)
+        self.garments = meta.snapshot() if meta is not None else None
         self.ctx = RunContext(seed, rune_manager=RuneManager(self, self._bus))
+        if meta is not None:
+            self.ctx.weapon = meta.selected_weapon      # vopnið úr vopnakistunni (vistun)
+        if weapon is not None:                          # aðeins smoke og próf
+            self.ctx.weapon = weapon
+        if self.ctx.weapon not in WEAPON_CLASSES:       # skemmd vistun: Atgeir
+            self.ctx.weapon = DEFAULT_WEAPON
         biome_index = int(biome_index)
         if not 1 <= biome_index <= len(BIOME_ORDER):
             raise ValueError(f"biome_index {biome_index}")
@@ -406,6 +458,7 @@ class RunState(GameState):
         self._death_ms = None
         self._death_summary = None
         self._pending_game_over = False
+        self._ended_sent = False
         if self.game is not None:
             self.minimap = Minimap(self.game.assets)
             if self.hud is not None:
@@ -413,10 +466,13 @@ class RunState(GameState):
             self.hud = HUD(self.game.assets, self.game.events, self.minimap)
             self._subscribe(self.game.events)
             self.game.events.emit("run_started", weapon=self.ctx.weapon, seed=self.seed)
+        self._walked_px = 0.0
+        self._fights_begun = 0
         if self.test_room:
             self._load_test_room()
         else:
             self.load_floor()
+        self._hint("move")
 
     def exit(self):
         self.ctx.rune_manager.clear()
@@ -443,6 +499,8 @@ class RunState(GameState):
         bus.subscribe("boss_phase", self._on_boss_phase, owner=self)
         bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
         bus.subscribe("daybreak", self._on_daybreak, owner=self)
+        bus.subscribe("projectile_exploded", self._on_projectile_exploded, owner=self)
+        bus.subscribe("settings_changed", self._on_settings_changed, owner=self)
 
     @property
     def _bus(self):
@@ -459,9 +517,18 @@ class RunState(GameState):
         return self.reveal_all or self.reveal_map
 
     # ── Rúnir (kafli 10) ──────────────────────────
-    def stat(self, name, base):
-        """Breytt tala úr rúnum runsins (heimsviðmótið)."""
+    def base_stat(self, name, base):
+        """Flíkur Ömmu fyrst, rúnir runsins ofan á (án vopnsins; Player.stat notar þetta)."""
+        if self.garments is not None:
+            base = self.garments.stat(name, base)
         return self.ctx.rune_manager.stat(name, base)
+
+    def stat(self, name, base):
+        """Breytt tala (heimsviðmótið): flíkur, rúnir og svo passive vopnsins
+        (gegnum Player.stat); án Sunnu aðeins flíkur og rúnir."""
+        if self.player is not None:
+            return self.player.stat(name, base)
+        return self.base_stat(name, base)
 
     def take_rune(self, rune_id):
         """Tekur rúnina (RuneManager.take) og uppfærir það sem les tölur hennar."""
@@ -499,6 +566,7 @@ class RunState(GameState):
         self.merchant_sold = False
         self.pickups = []
         self.flares = []
+        self.blasts = []
         self.particles.clear()
         self.collision = CollisionSystem(self.floor, self._bus)
         self.enemies = []
@@ -534,15 +602,30 @@ class RunState(GameState):
         if self.player is None:
             bus = self.game.events if self.game is not None else None
             self.player = Player(Vector2(pos), self.floor, bus=bus)
-            self.player.equip(WEAPON_CLASSES[self.ctx.weapon](self.player, self))
-            self.player.stat_source = self.ctx.rune_manager
+            cls = WEAPON_CLASSES.get(self.ctx.weapon, WEAPON_CLASSES[DEFAULT_WEAPON])
+            self.player.equip(cls(self.player, self))
+            self.player.stat_source = self     # flíkur og rúnir (RunState.stat)
+            if self.garments is not None:
+                self.player.max_hp = self.player.hp = self.garments.start_max_hp()
         else:
             self.player.place(pos, self.floor)
         self._apply_rune_stats()
         self.camera = Camera()
+        self.camera.shake_scale = self._setting("screen_shake", 1.0)   # kafli 16
         self.camera.set_bounds(self.floor.w * TILE, self.floor.h * TILE)
         self.camera.follow(self.player.pos)
         self.camera.snap()
+
+    def _setting(self, key, default):
+        """Stilling úr vistuninni (game.settings), eða default ef enginn Game fylgir."""
+        settings = getattr(self.game, "settings", None)
+        if not isinstance(settings, dict) or key not in settings:
+            return default
+        return settings[key]
+
+    def _on_settings_changed(self, settings=None, **_):
+        if settings and self.camera is not None and "screen_shake" in settings:
+            self.camera.shake_scale = float(settings["screen_shake"])
 
     def _reset_hud(self):
         """Byrjun hæðar: HUD fær upphafsgildin og vignette fylgir lýsinu."""
@@ -551,7 +634,13 @@ class RunState(GameState):
         self.fx.set_vignette(vignette_strength(oil))
         if self.hud is not None:
             self.hud.reset(player.hp, player.max_hp, oil, self.ctx.silver,
-                           self.ctx.biome_index, self.ctx.biome.name, runes=self.ctx.runes)
+                           self.ctx.biome_index, self.ctx.biome.name,
+                           weapon=self._weapon_id(), runes=self.ctx.runes)
+
+    def _weapon_id(self):
+        weapon = self.player.weapon if self.player is not None else None
+        wid = getattr(weapon, "weapon_id", None)
+        return wid if wid in WEAPON_CLASSES else DEFAULT_WEAPON
 
     def _clear_buffer(self):
         if self.game is not None:
@@ -730,6 +819,7 @@ class RunState(GameState):
     def _finish_run_victory(self):
         """Runið er unnið (Grýla dauð): VictoryState með yfirliti runsins."""
         self._pending_victory = False
+        self._ended_sent = True         # VictoryState sendir run_ended
         from .victory import VictoryState
         summary = self.summary(result="victory")
         self.game.fade()
@@ -890,10 +980,10 @@ class RunState(GameState):
         self.camera.snap()
         boss = self.spawn_boss(boss_id, self.boss_spawn_pos())
         ctx.boss_fight = True
-        seen = getattr(self.game, "intros_seen", None)
-        self._intro_skippable = seen is not None and boss_id in seen
-        if seen is not None:
-            seen.add(boss_id)
+        meta = getattr(self.game, "meta", None)
+        self._intro_skippable = meta is not None and meta.intro_seen(boss_id)
+        if meta is not None:
+            meta.mark_intro_seen(boss_id)
         self._intro_rock_ms = 0.0
         self._hall_barrel_ms = 0.0
         self._emit("boss_started", boss_id=boss_id, max_hp=boss.max_hp,
@@ -1032,7 +1122,10 @@ class RunState(GameState):
         self._check_boss_fight()
         director = self.director
         if director.active:
+            waves_left = len(director.waves)
             director.update(dt)
+            if len(director.waves) < waves_left:
+                self._hint("flare")             # önnur wave hófst
             if director.cleared:
                 self._finish_fight()
             return
@@ -1057,6 +1150,10 @@ class RunState(GameState):
             gate.close()
         self._gates_changed()
         self._emit("doors_locked", index=room.index)
+        self._fights_begun += 1
+        self._hint("attack")
+        if self._fights_begun >= 2:
+            self._hint("flare")
         ctx = self.ctx
         biome = ctx.biome
         elite_id = None
@@ -1150,6 +1247,68 @@ class RunState(GameState):
         self._death_summary = self.summary(killed_by=source_id)
         self.fx.fade_out(TIMING["game_over_fade_ms"])
 
+    def abandon(self):
+        """Runið endar sem "abandoned" (leiknum lokað eða „Hætta í runi“, kafli 21):
+        run_ended með silfrinu (int(silver × kept_on_death)) og hæðinni er sent og
+        afhent. Ekkert gerist ef runið hefur þegar sent run_ended eða Sunna er dauð.
+        Skilar True ef run_ended var sent."""
+        if self._ended_sent or self.game is None:
+            return False
+        if self.player is None or self.player.dead or self._death_ms is not None:
+            return False
+        self._ended_sent = True
+        ctx = self.ctx
+        self.game.events.emit("run_ended", result="abandoned", time_s=ctx.time_s,
+                              silver=int(ctx.silver * SILVER["kept_on_death"]),
+                              biome=ctx.biome_index)
+        self.game.events.flush()
+        return True
+
+    def end_on_close(self):
+        """Leiknum lokað (Game.close): run í gangi endar sem "abandoned"; hafi Sunna
+        dáið en Game over ekki opnast (run_ended ósent) er "death" sent með sömu
+        upphæð og Game over hefði lagt inn. Skilar True ef run_ended var sent."""
+        if self.abandon():
+            return True
+        if self._ended_sent or self.game is None or self.player is None:
+            return False
+        if not (self.player.dead or self._death_ms is not None):
+            return False
+        from .game_over import kept_silver
+        self._ended_sent = True
+        summary = self._death_summary or self.summary()
+        self.game.events.emit("run_ended", result="death", time_s=summary["time_s"],
+                              silver=kept_silver(summary["silver"]),
+                              biome=summary["biome_index"])
+        self.game.events.flush()
+        return True
+
+    # ── Ábendingar í fyrsta runi (kafli 14) ──
+    def _hint(self, hint_id):
+        """Sýnir ábendinguna einu sinni á ævi vistunarinnar (meta.hints_seen)."""
+        meta = getattr(self.game, "meta", None)
+        if meta is None or self.hud is None or meta.hint_seen(hint_id):
+            return False
+        meta.mark_hint_seen(hint_id)
+        cost = FLARE["cost"] if hint_id == "flare" else LAMP["brazier_cost"]
+        self.hud.hint(strings.HINTS[hint_id].format(cost=cost))
+        return True
+
+    def _update_hints(self):
+        meta = getattr(self.game, "meta", None)
+        if meta is None or self.player is None:
+            return
+        if self._walked_px >= HINT_DASH_WALK_PX:
+            self._hint("dash")
+        pos = self.player.pos
+        r2 = HINT_PROP_RADIUS_PX ** 2
+        if not meta.hint_seen("barrel") and any(
+                b.alive and (b.pos - pos).length_squared() <= r2 for b in self.barrels):
+            self._hint("barrel")
+        if not meta.hint_seen("brazier") and any(
+                not b.lit and (b.pos - pos).length_squared() <= r2 for b in self.braziers):
+            self._hint("brazier")
+
     def summary(self, killed_by=None, result="death"):
         ctx = self.ctx
         return {
@@ -1170,6 +1329,7 @@ class RunState(GameState):
     def _game_over(self):
         from .game_over import GameOverState
         self._pending_game_over = False
+        self._ended_sent = True         # GameOverState sendir run_ended
         self.game.fade()
         self.game.stack.switch(GameOverState(self.game), summary=self._death_summary)
 
@@ -1194,6 +1354,27 @@ class RunState(GameState):
         """F5 (og smoke): ef stiginn er kominn er hann notaður (næsta hæð); annars er
         hreinsað fyrst og Sunna færð í næsta herbergi."""
         self._debug_skip_room()
+
+    def debug_boss_step(self):
+        """Smoke, Boss-ham: einu skrefi nær sigri. Stigi til → næsta hæð; Boss
+        hæðarinnar lifandi í bardaga → hann deyr (eins og F5: die()); annars, ef
+        Bossinn er ósigraður → Sunna inn í salinn (eins og F10). Skilar heiti
+        aðgerðarinnar ("stairs", "kill", "hall") eða None (bíður, t.d. dauðafade)."""
+        if self.test_room or self.floor is None or self.player is None or self.player.dead:
+            return None
+        if self.stairs() is not None:
+            self.next_floor()
+            return "stairs"
+        boss = self.boss
+        if self.ctx.boss_fight:
+            if boss is not None and not boss.dead:
+                self._debug_kill_all()
+                return "kill"
+            return None
+        if boss is None and self.hall_boss_id() is not None:
+            self._debug_boss()
+            return "hall"
+        return None
 
     def stairs(self):
         """Stigi hæðarinnar (birtist eftir sigur á Boss), eða None."""
@@ -1335,7 +1516,8 @@ class RunState(GameState):
         self.ctx.damage_dealt += amount
         if pos is None or (target is not None and target is self.player):
             return                  # damage sem Sunna tekur sýnir enga tölu
-        self.damage_numbers.spawn(amount, pos, crit)
+        if self._setting("damage_numbers", True):
+            self.damage_numbers.spawn(amount, pos, crit)
         if crit:
             self._apply_feel("crit", pos)
             return
@@ -1384,6 +1566,18 @@ class RunState(GameState):
         self.flares.append(ActiveFlare(pos, tiles))
         self._apply_feel("flare", pos)
         self.fx.flash(FLARE_FLASH_COLOR, FLARE_FLASH_ALPHA, FLARE_FLASH_MS)
+
+    def _on_projectile_exploded(self, pos, radius, light_ms=0.0, **_):
+        """Glóðarsteinn springur: ljós sem dofnar á light_ms, agnir og trauma."""
+        tiles = None
+        if not self.test_room and self.floor is not None:
+            tx, ty = self.floor.tile_at(pos)
+            tiles = frozenset(Fov.compute(self.floor, tx, ty, sight_radius_tiles(radius)))
+        if light_ms > 0:
+            self.blasts.append(ActiveBlast(pos, radius, light_ms, tiles))
+        self.particles.emit(BLAST_PARTICLES, Vector2(pos), color=list(BLAST_PARTICLE_COLORS))
+        if self.camera is not None:
+            self.camera.add_trauma(self._feel("elite_die")["trauma"] * BLAST_TRAUMA_MULT)
 
     def _on_oil_changed(self, oil, **_):
         self.fx.set_vignette(vignette_strength(oil))
@@ -1532,6 +1726,19 @@ class RunState(GameState):
                 continue
             color = tuple(int(c * f) for c in FLARE["color"])
             lightmap.add_light(fl.pos, FLARE["radius"], color, kind="flare", tiles=fl.tiles)
+        # Sprengingar Glóðarsteins: dofna línulega á light_ms í BLAST_LIGHT_STEPS þrepum.
+        for bl in self.blasts:
+            f = round(bl.fraction * BLAST_LIGHT_STEPS) / BLAST_LIGHT_STEPS
+            if f <= 0:
+                continue
+            color = tuple(int(c * f) for c in BLAST_LIGHT_COLOR)
+            lightmap.add_light(bl.pos, bl.radius, color, kind="projectile", tiles=bl.tiles)
+        # Skot Sunnu sem lýsa (Ljósör): telja í is_lit.
+        for p in self.projectiles.active:
+            if not p.alive or p.owner != "player" or p.light_radius <= 0:
+                continue
+            ppos = Vector2(p.pos) if alpha is None else p.render_pos(alpha)
+            lightmap.add_light(ppos, p.light_radius, PROJECTILE_LIGHT_COLOR, kind="projectile")
         # Rúnasteinar: aðeins útlit (kind "rune" telur ekki í is_lit).
         m = LIGHT_CULL_MARGIN + RUNE_STONE_LIGHT_RADIUS
         for stone in self.rune_stones:
@@ -1630,7 +1837,11 @@ class RunState(GameState):
             inp.consume("interact")
 
         # 2. Player (Lantern brennur) og glóandi sprungur
+        walk_start = Vector2(player.pos)
         player.update(dt)
+        if player.state in ("move", "attack"):
+            self._walked_px += (player.pos - walk_start).length()
+        self._update_hints()
         self._update_cracks(dt)
 
         # 3. Er-í-ljósi: ljósalistinn með raunstöðu Sunnu; herbergi og WaveDirector;
@@ -1673,6 +1884,10 @@ class RunState(GameState):
             fl.age_ms += dt * 1000.0
         if self.flares:
             self.flares = [fl for fl in self.flares if fl.age_ms < FLARE["light_ms"]]
+        for bl in self.blasts:
+            bl.age_ms += dt * 1000.0
+        if self.blasts:
+            self.blasts = [bl for bl in self.blasts if bl.alive]
         self.camera.update(dt)
         self.camera.follow(player.pos)
         if self.hud is not None:

@@ -563,6 +563,8 @@ class CollisionSystem:
         p.alive = False
         if p.owner == "player" and p.blast_radius > 0:
             self._blast(p, pos)
+            self._emit("projectile_exploded", pos=Vector2(pos), radius=p.blast_radius,
+                       light_ms=p.light_ms)
 
     def _blast(self, p, center):
         """Skot sem springur: damage á óvini innan blast_radius sem skotið hitti ekki beint."""

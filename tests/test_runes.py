@@ -696,7 +696,7 @@ def test_runstate_exit_clears_runes(run_game):
 
 def test_runstate_player_stat_source(run_game):
     run = run_game.stack.top
-    assert run.player.stat_source is run.ctx.rune_manager
+    assert run.player.stat_source is run        # RunState.stat: flíkur fyrst, rúnir ofan á
     assert run.stat("speed_mult", 1.0) == 1.0
     run.take_rune("reid")
     assert run.stat("speed_mult", 1.0) == pytest.approx(1.12)

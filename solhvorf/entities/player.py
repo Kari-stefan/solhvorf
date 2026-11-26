@@ -86,10 +86,18 @@ class Player(Actor):
         return int(elapsed // half_period) % 2 == 1
 
     def stat(self, name, base):
-        """Breytt tala úr stat_source (rúnir), annars base."""
-        if self.stat_source is None:
-            return base
-        return self.stat_source.stat(name, base)
+        """Breytt tala: stat_source (flíkur og rúnir) fyrst, svo passive vopnsins
+        (weapon.modify_stat). Hafi stat_source `base_stat` (RunState, þar sem stat
+        fer sjálft í gegnum vopnið) er það notað svo vopnið gildi aðeins einu sinni."""
+        value = base
+        source = self.stat_source
+        if source is not None:
+            value = getattr(source, "base_stat", source.stat)(name, base)
+        weapon = self.weapon
+        modify = getattr(weapon, "modify_stat", None) if weapon is not None else None
+        if modify is not None:
+            value = modify(name, value)
+        return value
 
     @property
     def walk_speed(self):

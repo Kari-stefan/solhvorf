@@ -272,7 +272,9 @@ class Enemy(Actor):
         silver = self.cfg.get("silver")
         if silver:
             spawn("silver", pos, rng.randint(*silver))
-        if rng.random() < LAMP["drop_chance"]:
+        stat = getattr(world, "stat", None)
+        chance = stat("drop_chance", LAMP["drop_chance"]) if stat is not None             else LAMP["drop_chance"]
+        if rng.random() < chance:
             spawn("oil", pos, LAMP["drop_oil"])
         if self.elite:
             spawn("silver", pos, ELITE["silver"])

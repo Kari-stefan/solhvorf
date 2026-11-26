@@ -264,7 +264,7 @@ class RuneStone(Prop):
 
 
 NPC_SPRITES = {"merchant": "huldukona", "amma": "amma"}
-NPC_PROMPTS = {"merchant": "merchant"}      # Amma (baðstofan) kemur í M8
+NPC_PROMPTS = {"merchant": "merchant", "amma": "amma"}
 
 
 class Npc(Prop):

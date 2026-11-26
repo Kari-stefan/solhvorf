@@ -329,3 +329,447 @@ def test_projectile_sprite_rotated_to_heading():
         assert surf.get_bounding_rect().w > 0
     finally:
         Entity.assets = old
+
+
+# ══ M8-2: Sax, Slöngva og Galdrastafur ═══════════
+from solhvorf.combat.weapons import Galdrastafur, Sax, Slongva  # noqa: E402
+from solhvorf.config import FLARE, PLAYER  # noqa: E402
+
+SAX = WEAPONS["sax"]
+SLONGVA = WEAPONS["slongva"]
+STAFUR = WEAPONS["stafur"]
+MS = FIXED_DT * 1000
+
+
+class Stats:
+    """Gervi-stat_source: bætir föstum gildum við base (eins og StatRune "add")."""
+
+    def __init__(self, **add):
+        self.add = add
+
+    def stat(self, name, base):
+        return base + self.add.get(name, 0.0)
+
+
+def wsetup(cls, player_x=20 * TILE + 8, floor=None, oil=50.0, stats=None):
+    world, player, _ = setup(player_x=player_x, floor=floor, oil=oil)
+    if stats is not None:
+        player.stat_source = stats
+    weapon = cls(player, world)
+    player.equip(weapon)
+    world.stat = player.stat
+    return world, player, weapon
+
+
+def tough(world, pos, radius=None):
+    d = place(world, pos, radius=radius)
+    d.hp = d.max_hp = 1000
+    return d
+
+
+def dealt_to(world, target):
+    return [e["amount"] for e in world.bus.of("damage_dealt") if e["target"] is target]
+
+
+def fly(world, projectiles, enemies, player, steps=200):
+    n = 0
+    while any(p.alive for p in projectiles) and n < steps:
+        world.collision.rebuild(enemies)
+        world.collision.step_projectiles([p for p in projectiles if p.alive], enemies,
+                                         player, FIXED_DT)
+        n += 1
+    return n
+
+
+def heading(p):
+    return math.degrees(math.atan2(p.velocity.y, p.velocity.x))
+
+
+# ── Sax ───────────────────────────────────────────
+def test_sax_combo_8_8_14_then_restarts():
+    world, player, weapon = wsetup(Sax)
+    d = tough(world, at(player, 0, 15))
+    for _ in range(4):
+        assert swing(world, weapon, [d])
+        weapon.update(SAX["lmb"]["interval_ms"] / 1000)
+    assert dealt_to(world, d) == [8, 8, 14, 8]
+
+
+def test_sax_combo_resets_after_500_ms():
+    world, player, weapon = wsetup(Sax)
+    d = tough(world, at(player, 0, 15))
+    assert swing(world, weapon, [d])
+    weapon.update(0.3)
+    assert swing(world, weapon, [d])                     # 300 ms: annað högg
+    weapon.update((SAX["lmb"]["combo_window_ms"] + 20) / 1000)
+    assert swing(world, weapon, [d])                     # 520 ms: aftur fyrsta
+    assert dealt_to(world, d) == [8, 8, 8]
+
+
+def test_sax_interval_240_when_held():
+    world, player, weapon = wsetup(Sax)
+    steps = []
+    for i in range(60):
+        if weapon.primary(pressed=(i == 0), held=True, dt=FIXED_DT):
+            steps.append(i)
+        player.update(FIXED_DT)
+    for a, b in zip(steps, steps[1:]):
+        gap = (b - a) * MS
+        assert SAX["lmb"]["interval_ms"] <= gap < SAX["lmb"]["interval_ms"] + MS
+    assert len(steps) == 4                               # 240 ms = 15 skref
+    assert world.bus.of("attack_used")[0] == {"slot": "lmb", "cooldown_ms": 240}
+
+
+@pytest.mark.parametrize("deg,hit", [(39, True), (-39, True), (41, False), (-41, False)])
+def test_sax_arc_80(deg, hit):
+    world, player, weapon = wsetup(Sax)
+    d = place(world, at(player, deg, 15), radius=0)
+    swing(world, weapon, [d])
+    assert (d.hp < 24) is hit
+
+
+def test_sax_range_22_and_oil_once_per_hit():
+    world, player, weapon = wsetup(Sax, oil=50.0)
+    r = 6
+    inside = [place(world, at(player, a, SAX["lmb"]["range"] + r - 0.5), radius=r)
+              for a in (-20, 0, 20)]
+    swing(world, weapon, inside)
+    assert [d.hp for d in inside] == [16, 16, 16]
+    assert player.lantern.oil == pytest.approx(51.0)
+    world, player, weapon = wsetup(Sax, oil=50.0)
+    outside = place(world, at(player, 0, SAX["lmb"]["range"] + r + 0.5), radius=r)
+    swing(world, weapon, [outside])
+    assert outside.hp == 24 and player.lantern.oil == pytest.approx(50.0)
+
+
+def test_sax_swing_breaks_barrel():
+    world, player, weapon = wsetup(Sax)
+    barrel = Barrel(at(player, 0, 15), bus=world.bus)
+    world.props.append(barrel)
+    swing(world, weapon, [])
+    assert not barrel.alive
+    assert len(world.bus.of("weapon_swing")) == 1
+
+
+def test_sax_knife_throw_three_in_fan():
+    world, player, weapon = wsetup(Sax, player_x=4 * TILE, oil=50.0)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert player.lantern.oil == pytest.approx(50.0 - SAX["rmb"]["cost"])
+    ps = world.projectiles
+    assert len(ps) == 3
+    angles = sorted(heading(p) for p in ps)
+    for got, want in zip(angles, (-12, 0, 12)):
+        assert got == pytest.approx(want, abs=0.5)
+    for p in ps:
+        assert p.damage == 7 and p.velocity.length() == pytest.approx(300)
+        assert p.max_range == 160 and p.pierce == 1 and p.sprite == "w_sax"
+        assert p.owner == "player" and p.radius == 3
+    fly(world, ps, [], player)
+    assert all(p.traveled == pytest.approx(160) for p in ps)
+    assert world.bus.of("attack_used") == [{"slot": "rmb", "cooldown_ms": 600}]
+
+
+def test_sax_knife_cooldown_600_and_stops_at_first_enemy():
+    world, player, weapon = wsetup(Sax, player_x=4 * TILE, oil=50.0)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    weapon.update(0.58)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    weapon.update(0.02)
+    mid = min(world.projectiles, key=lambda p: abs(heading(p)))
+    ds = [tough(world, at(player, 0, d)) for d in (40, 80)]
+    fly(world, [mid], ds, player)
+    assert dealt_to(world, ds[0]) == [7] and dealt_to(world, ds[1]) == []
+    assert not mid.alive
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+
+
+def test_sax_dash_cooldown_720_and_504_with_logur():
+    from tests.test_runes import rune_world
+    world, player, weapon = wsetup(Sax)
+    assert player.dash()
+    assert player.dash_cooldown_ms == pytest.approx(720.0)
+    world, player, _, manager = rune_world()
+    player.equip(Sax(player, world))
+    manager.take("logur")
+    assert player.dash()
+    assert player.dash_cooldown_ms == pytest.approx(PLAYER["dash_cooldown_ms"] * 0.7 * 0.8)
+    assert player.dash_cooldown_ms == pytest.approx(504.0)
+
+
+# ── Slöngva ───────────────────────────────────────
+def test_slongva_stone_9_damage_no_oil_no_swing():
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, oil=50.0)
+    ahead = place(world, at(player, 0, 60))
+    beside = place(world, at(player, 90, 10))            # upp við Sunnu, ekki í skotlínu
+    world.collision.rebuild([ahead, beside])
+    assert weapon.primary(pressed=True, held=False, dt=FIXED_DT)
+    assert beside.hp == 24 and ahead.hp == 24             # engin sveifla
+    p = world.projectiles[0]
+    assert p.velocity.length() == pytest.approx(280) and p.max_range == 190
+    assert p.pierce == 1 and p.radius == 3 and p.owner == "player"
+    fly(world, [p], [ahead, beside], player)
+    assert ahead.hp == 24 - 9 and beside.hp == 24
+    assert player.lantern.oil == pytest.approx(50.0)
+    assert world.bus.of("weapon_swing") == []
+
+
+def test_slongva_stone_range_190_and_interval_380_held():
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE)
+    steps = []
+    for i in range(60):
+        if weapon.primary(pressed=False, held=True, dt=FIXED_DT):
+            steps.append(i)
+        player.update(FIXED_DT)
+    assert len(steps) == 3
+    for a, b in zip(steps, steps[1:]):
+        gap = (b - a) * MS
+        assert SLONGVA["lmb"]["interval_ms"] <= gap < SLONGVA["lmb"]["interval_ms"] + MS
+    p = world.projectiles[0]
+    fly(world, [p], [], player)
+    assert p.traveled == pytest.approx(190)
+
+
+def test_glodarsteinn_costs_12_blast_28():
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, oil=50.0)
+    a = tough(world, at(player, 0, 60))
+    near = tough(world, a.pos + Vector2(0, 20))
+    far = tough(world, a.pos + Vector2(0, 40))
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert player.lantern.oil == pytest.approx(50.0 - 12)
+    p = world.projectiles[0]
+    assert p.velocity.length() == pytest.approx(240) and p.radius == 4
+    fly(world, [p], [a, near, far], player)
+    assert not p.alive
+    assert dealt_to(world, a) == [26]                    # aðeins einu sinni
+    assert dealt_to(world, near) == [26]
+    assert dealt_to(world, far) == []
+    ex = world.bus.of("projectile_exploded")
+    assert len(ex) == 1 and ex[0]["radius"] == 28 and ex[0]["light_ms"] == 1000
+    assert ex[0]["pos"].distance_to(a.pos) <= p.radius + a.radius   # þar sem skotið hitti
+    assert world.bus.of("attack_used") == [{"slot": "rmb", "cooldown_ms": 1200}]
+
+
+def test_glodarsteinn_explodes_at_wall():
+    floor = make_floor(wall_col=10)                      # veggur x = 160–176
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, floor=floor)
+    d = tough(world, (150, CY + 14))                     # nálægt veggnum, ekki í skotlínu
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    p = world.projectiles[0]
+    fly(world, [p], [d], player)
+    ex = world.bus.of("projectile_exploded")
+    assert len(ex) == 1 and ex[0]["pos"].x == pytest.approx(160, abs=0.5)
+    assert dealt_to(world, d) == [26]
+    assert p.traveled < 200
+
+
+def test_glodarsteinn_explodes_at_full_range_and_cooldown_1200():
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, oil=50.0)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    p = world.projectiles[0]
+    end = player.pos + Vector2(200, 0)
+    d = tough(world, end + Vector2(0, 15))
+    fly(world, [p], [d], player)
+    assert p.traveled == pytest.approx(200)
+    ex = world.bus.of("projectile_exploded")
+    assert len(ex) == 1 and ex[0]["pos"].distance_to(end) < 0.5
+    assert dealt_to(world, d) == [26]
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    weapon.update(1.18)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    weapon.update(0.02)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+
+
+def _drop_rate(cls, seed=1234, n=2000):
+    world, player, weapon = wsetup(cls, player_x=300)
+    world.rng.seed(seed)
+    drops = 0
+    for _ in range(n):
+        world.pickups = []
+        d = Draugur(world, (100, CY))
+        d.take_damage(1000)
+        if any(kind == "oil" for kind, _, _ in world.pickups):
+            drops += 1
+    return drops / n
+
+
+def test_slongva_oil_drops_30_percent_atgeir_20():
+    assert abs(_drop_rate(Slongva) - SLONGVA["drop_chance"]) <= 0.03
+    assert abs(_drop_rate(Atgeir) - LAMP["drop_chance"]) <= 0.03
+
+
+# ── Galdrastafur ──────────────────────────────────
+def test_ljosblik_gives_2_oil_once_7_damage():
+    world, player, weapon = wsetup(Galdrastafur, oil=50.0)
+    ds = [place(world, at(player, a, 25)) for a in (-20, 0, 20)]
+    swing(world, weapon, ds)
+    assert [d.hp for d in ds] == [17, 17, 17]
+    assert player.lantern.oil == pytest.approx(52.0)
+    assert world.bus.of("attack_used") == [{"slot": "lmb", "cooldown_ms": 300}]
+
+
+@pytest.mark.parametrize("deg,dist,hit", [(29, 20, True), (-29, 20, True), (31, 20, False),
+                                          (-31, 20, False), (0, 35.5, True), (0, 36.5, False)])
+def test_ljosblik_arc_60_range_36(deg, dist, hit):
+    world, player, weapon = wsetup(Galdrastafur)
+    d = place(world, at(player, deg, dist), radius=0)
+    swing(world, weapon, [d])
+    assert (d.hp < 24) is hit
+
+
+def test_ljosblik_interval_300_and_light_blue_arc():
+    import pygame
+    from solhvorf.config import PALETTE
+    world, player, weapon = wsetup(Galdrastafur)
+    steps = []
+    for i in range(60):
+        if weapon.primary(pressed=False, held=True, dt=FIXED_DT):
+            steps.append(i)
+        player.update(FIXED_DT)
+    for a, b in zip(steps, steps[1:]):
+        assert 300 <= (b - a) * MS < 300 + MS
+    assert len(steps) == 4
+    weapon.primary_cd_ms = 0.0
+    swing(world, weapon, [])
+    surf = pygame.Surface((640, 360))
+    cam = (player.pos.x - 320, player.pos.y - 180)
+    weapon.draw_emissive(surf, cam)
+    c = pygame.Color(PALETTE["c"])
+    x = round(player.pos.x - cam[0] + STAFUR["lmb"]["range"] - 1)
+    y = round(player.pos.y - cam[1])
+    assert tuple(surf.get_at((x, y)))[:3] == (c.r, c.g, c.b)
+
+
+def test_ljosor_pierces_three_and_lights():
+    world, player, weapon = wsetup(Galdrastafur, player_x=4 * TILE, oil=50.0)
+    ds = [tough(world, at(player, 0, d)) for d in (40, 80, 120, 160)]
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert player.lantern.oil == pytest.approx(40.0)
+    p = world.projectiles[0]
+    assert p.light_radius == 30 and p.velocity.length() == pytest.approx(200)
+    assert p.max_range == 240 and p.pierce == 3
+    fly(world, [p], ds, player)
+    assert [dealt_to(world, d) for d in ds] == [[24], [24], [24], []]
+    assert not p.alive
+    assert p.traveled < 130
+
+
+def test_ljosor_range_240_and_cooldown_800():
+    world, player, weapon = wsetup(Galdrastafur, player_x=4 * TILE, oil=50.0)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    p = world.projectiles[0]
+    fly(world, [p], [], player)
+    assert p.traveled == pytest.approx(240)
+    weapon.update(0.78)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    weapon.update(0.02)
+    assert weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert world.bus.of("attack_used")[0] == {"slot": "rmb", "cooldown_ms": 800}
+
+
+def test_ljosor_drawn_as_light_blue_streak():
+    import pygame
+    from solhvorf.config import PALETTE
+    world, player, weapon = wsetup(Galdrastafur, oil=50.0)
+    weapon.secondary(pressed=True, dt=FIXED_DT)
+    p = world.projectiles[0]
+    surf = pygame.Surface((100, 100))
+    p.prev_pos = Vector2(p.pos)
+    cam = (round(p.pos.x) - 50, round(p.pos.y) - 50)
+    p.draw_emissive(surf, cam, 1.0)
+    c = pygame.Color(PALETTE["c"])
+    assert tuple(surf.get_at((50, 50)))[:3] == (c.r, c.g, c.b)
+    assert tuple(surf.get_at((45, 50)))[:3] == (c.r, c.g, c.b)   # strik aftur úr
+
+
+def test_galdrastafur_flare_costs_20_atgeir_25_oss_10():
+    from tests.test_runes import rune_world
+    world, player, weapon = wsetup(Galdrastafur, oil=100.0)
+    assert player.flare_cost == 20
+    assert player.flare()
+    assert player.lantern.oil == pytest.approx(80.0)
+    world, player, weapon = wsetup(Atgeir, oil=100.0)
+    assert player.flare_cost == FLARE["cost"] == 25
+    world, player, _, manager = rune_world(oil=100.0)
+    player.equip(Galdrastafur(player, world))
+    manager.take("oss")
+    assert player.flare_cost == 10
+    assert player.flare()
+    assert player.lantern.oil == pytest.approx(90.0)
+
+
+# ── Öll vopnin ────────────────────────────────────
+@pytest.mark.parametrize("wid", ["atgeir", "sax", "slongva", "stafur"])
+def test_special_without_oil_does_nothing(wid):
+    cost = WEAPONS[wid]["rmb"]["cost"]
+    world, player, weapon = wsetup(WEAPON_CLASSES[wid], oil=cost - 0.5)
+    assert not weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert world.projectiles == []
+    assert player.lantern.oil == pytest.approx(cost - 0.5)
+    assert weapon.secondary_cd_ms == 0.0
+    assert world.bus.of("attack_used") == []
+
+
+def test_tyr_applies_to_sax_and_ljosblik_not_stone_or_specials():
+    tyr = Stats(melee_bonus=0.2)
+    world, player, weapon = wsetup(Sax, player_x=4 * TILE, oil=50.0, stats=tyr)
+    d = tough(world, at(player, 0, 15))
+    swing(world, weapon, [d])
+    assert dealt_to(world, d) == [10]                    # 8 × 1.2 = 9.6 → 10
+    weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert all(p.bonus == 0.0 for p in world.projectiles)
+
+    world, player, weapon = wsetup(Galdrastafur, player_x=4 * TILE, oil=50.0, stats=tyr)
+    d = tough(world, at(player, 0, 20))
+    swing(world, weapon, [d])
+    assert dealt_to(world, d) == [8]                     # 7 × 1.2 = 8.4 → 8
+    weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert world.projectiles[0].bonus == 0.0
+
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, oil=50.0, stats=tyr)
+    d = tough(world, at(player, 0, 60))
+    weapon.primary(pressed=True, held=False, dt=FIXED_DT)
+    fly(world, list(world.projectiles), [d], player)
+    assert dealt_to(world, d) == [9]
+
+
+def test_damage_bonus_applies_to_everything():
+    vett = Stats(damage_bonus=0.12)                      # Vettlingar level 3
+    world, player, weapon = wsetup(Sax, player_x=4 * TILE, oil=50.0, stats=vett)
+    d = tough(world, at(player, 0, 15))
+    swing(world, weapon, [d])
+    assert dealt_to(world, d) == [9]                     # 8 × 1.12 = 8.96 → 9
+    weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert all(p.bonus == pytest.approx(0.12) for p in world.projectiles)
+
+    world, player, weapon = wsetup(Slongva, player_x=4 * TILE, oil=50.0, stats=vett)
+    d = tough(world, at(player, 0, 60))
+    weapon.primary(pressed=True, held=False, dt=FIXED_DT)
+    fly(world, list(world.projectiles), [d], player)
+    assert dealt_to(world, d) == [10]                    # 9 × 1.12 = 10.08 → 10
+    weapon.secondary(pressed=True, dt=FIXED_DT)
+    assert world.projectiles[-1].bonus == pytest.approx(0.12)
+
+    world, player, weapon = wsetup(Galdrastafur, oil=50.0, stats=vett)
+    d = tough(world, at(player, 0, 20))
+    swing(world, weapon, [d])
+    assert dealt_to(world, d) == [8]                     # 7 × 1.12 = 7.84 → 8
+
+
+def test_weapon_classes_has_all_four():
+    assert set(WEAPON_CLASSES) == set(WEAPONS)
+    for wid, cls in WEAPON_CLASSES.items():
+        assert cls.__name__ == WEAPONS[wid]["cls"]
+        assert cls.weapon_id == wid and issubclass(cls, Weapon)
+
+
+def test_weapons_inherit_directly_from_weapon():
+    import inspect
+
+    from solhvorf.combat import weapons as mod
+    for cls in (Atgeir, Sax, Slongva, Galdrastafur):
+        assert cls.__bases__ == (Weapon,)
+    defined = {name for name, obj in vars(mod).items()
+               if inspect.isclass(obj) and obj.__module__ == mod.__name__}
+    assert defined == {"Weapon", "Atgeir", "Sax", "Slongva", "Galdrastafur"}

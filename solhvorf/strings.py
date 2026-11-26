@@ -131,6 +131,12 @@ SMOKE_REPORT = {
     "rooms_cleared": "herbergi hreinsuð: {n}",
     "boss_started": "Boss-bardagar hafnir ({boss}): {n}",
     "boss_defeated": "Bossar sigraðir ({boss}): {n}",
+    "weapon_runs": "run með vopni ({weapon}): {n}",
+    "hub_visits": "heimsóknir í baðstofuna: {n}",
+    "mode_runs": {
+        "boss": "run í Boss-ham: {n}",
+        "explore": "run í könnunarham: {n}",
+    },
 }
 
 # ── [E]-ábendingar (HUD-eining 14) ─────────────────
@@ -141,6 +147,78 @@ PROMPTS = {
     "chest": "[E] Opna kistu",
     "rune_stone": "[E] Lesa rúnir",
     "merchant": "[E] Versla",
+    "amma": "[E] Tala við Ömmu",
+    "weapon_chest": "[E] Opna vopnakistuna",
+    "door": "[E] Út í nóttina",
+}
+
+# ── Ábendingar í fyrsta runi (kafli 14; einu sinni hver, hints_seen) ──
+# {cost}: LAMP["brazier_cost"] og FLARE["cost"] (10 og 25 í kafla 14).
+HINTS = {
+    "move": "WASD: hreyfa",
+    "attack": "LMB: árás",
+    "dash": "Bil: Dash",
+    "barrel": "E: taka lýsi",
+    "brazier": "E: kveikja ({cost} lýsi)",
+    "flare": "Q: Blossi ({cost} lýsi)",
+}
+
+# ── Baðstofan (kafli 6 og 14) ──────────────────────
+HUB = {
+    "silver": "Silfur: {n}",
+}
+
+# Flíkur Ömmu (kafli 6, taflan „Flíkur Ömmu“), í röð GARMENTS.
+GARMENT_NAMES = {
+    "vettlingar": "Vettlingar",
+    "hufa": "Húfa",
+    "skor": "Sauðskinnsskór",
+    "sokkar": "Sokkar",
+    "trefill": "Trefill",
+    "peysa": "Lopapeysa",
+}
+GARMENT_EFFECTS = {
+    "vettlingar": "+4% damage á level",
+    "hufa": "Lýsi brennur 5% hægar á level",
+    "skor": "Dash cooldown 5% styttra á level",
+    "sokkar": "+3% hraði á level",
+    "trefill": "+10% silfur á level",
+    "peysa": "+1 hámarkslíf á level",
+}
+
+# Vopnin (kafli 6 og 9: nafn, leikstíll og skilyrði).
+WEAPON_NAMES = {
+    "atgeir": "Atgeir",
+    "sax": "Sax",
+    "slongva": "Slöngva",
+    "stafur": "Galdrastafur",
+}
+WEAPON_STYLES = {
+    "atgeir": "Jafnvægi: breið sveifla og kast sem fer í gegnum allt.",
+    "sax": "Hraði: þriggja högga combo upp við óvininn.",
+    "slongva": "Fjarlægð: öruggt en sveltir lampann.",
+    "stafur": "Ljós: stutt blik sem fyllir lampann og ljósör sem lýsir.",
+}
+WEAPON_REQUIREMENTS = {
+    "slongva": "Nátttröllið sigrað einu sinni",
+    "stafur": "Jólakötturinn sigraður einu sinni",
+}
+
+# ── Skjár: Amma prjónar (kafli 14) ─────────────────
+AMMA = {
+    "title": "AMMA PRJÓNAR",
+    "silver": "Silfur: {n}",
+    "full": "Fullt",
+    "hint": "[W/S] velja · [Enter] kaupa · [Esc] loka",
+}
+
+# ── Vopnakistan (kafli 14, „Aðrir skjáir“) ─────────
+WEAPON_CHEST = {
+    "title": "VOPNAKISTAN",
+    "silver": "Silfur: {n}",
+    "selected": "Valið",
+    "select": "Velja",
+    "hint": "[W/S] velja · [Enter] velja eða kaupa · [Esc] loka",
 }
 
 # ── Lyklar í FEEL (config.py, kafli 16) ────────────
@@ -248,4 +326,22 @@ MERCHANT = {
     "heart_desc": "+{n} líf",
     "sold": "Selt",
     "hint": "[W/S] velja · [Enter] kaupa · [Esc] loka",
+}
+
+# ── Stillingar (kafli 14, „Aðrir skjáir“; kafli 25) ──
+SETTINGS = {
+    "title": "STILLINGAR",
+    "hint": "[W/S] velja · [A/D] breyta · [Esc] loka",
+    "on": "Á",
+    "off": "Af",
+    "percent": "{n}%",
+    "master_volume": "Heild",
+    "sfx_volume": "Hljóðbrellur",
+    "music_volume": "Tónlist",
+    "muted": "Hljóð af",
+    "fullscreen": "Fullscreen",
+    "vsync": "VSync",
+    "damage_numbers": "Damage numbers",
+    "show_fps": "FPS",
+    "screen_shake": "Screen shake",
 }

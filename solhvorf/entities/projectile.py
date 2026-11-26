@@ -17,7 +17,7 @@ DEFAULT_COLOR = COLORS["lamp"]      # litur skots án sprite og án litar
 # Skot með sprite er teiknað snúið í flugstefnu; snúnar myndir í cache í 15° þrepum.
 ROTATION_STEP_DEG = 15
 # Stefna sprite-sins í gridinu (gráður rangsælis frá +x á skjá). Annað: 0 (til hægri).
-SPRITE_HEADING_DEG = {"w_atgeir": 45}      # atgeirinn vísar upp til hægri
+SPRITE_HEADING_DEG = {"w_atgeir": 45, "w_sax": 45}   # atgeirinn og saxið vísa upp til hægri
 
 _rotated = {}
 
@@ -61,10 +61,13 @@ class Projectile(Entity):
         self._source_id = None
         self.light_radius = 0.0
         self.blast_radius = 0.0
+        self.light_ms = 0.0         # ljós sprengingar (ms) þegar skot með blast_radius springur
+        self.streak = 0.0           # > 0: teiknað sem strik (px) aftur úr skotinu (Ljósör)
 
     def reset(self, pos, velocity, damage, owner, radius, max_range, pierce=1,
               sprite=None, color=None, source=None, source_id=None,
-              light_radius=0.0, blast_radius=0.0, bonus=0.0, crit=False):
+              light_radius=0.0, blast_radius=0.0, bonus=0.0, crit=False, light_ms=0.0,
+              streak=0.0):
         self.pos = Vector2(pos)
         self.prev_pos = Vector2(self.pos)
         self.velocity = Vector2(velocity)
@@ -81,6 +84,8 @@ class Projectile(Entity):
         self._source_id = source_id
         self.light_radius = float(light_radius)
         self.blast_radius = float(blast_radius)
+        self.light_ms = float(light_ms)
+        self.streak = float(streak)
         self.traveled = 0.0
         self.hit_ids = set()
         self.alive = True
@@ -120,4 +125,11 @@ class Projectile(Entity):
             surf.blit(img, (sx - img.get_width() // 2, sy - img.get_height() // 2))
             return
         color = pygame.Color(self.color if self.color is not None else DEFAULT_COLOR)
+        if self.streak > 0 and self.velocity.length_squared() > 0:
+            tail = self.velocity.normalize() * self.streak
+            width = max(1, round(self.radius / 2))
+            pygame.draw.line(surf, color, (sx - round(tail.x), sy - round(tail.y)), (sx, sy),
+                             width)
+            pygame.draw.circle(surf, color, (sx, sy), width)
+            return
         pygame.draw.circle(surf, color, (sx, sy), max(1, round(self.radius)))

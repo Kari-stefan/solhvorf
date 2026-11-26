@@ -78,6 +78,58 @@ MERCHANT = {
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},
 }
 
+# ── Skjár: Amma prjónar (HubState, spjald; kafli 14) ──
+AMMA = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "silver": {"pos": (640, 118), "size": 24, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "row_pitch": 69,                     # 6 línur, 69 px hver
+    "row_pad": 12,                       # lína (252, 159 + n × 69), 776 × 60
+    "row_top": 9,                        # 9 px inndráttur efst svo sex línur rúmist í 414 px (kafli 14 segir 162: 3 px út fyrir)
+    "row_h": 60,
+    "name": {"dx": 20, "size": 24},      # vinstrijafnað, miðjað lóðrétt í línu
+    "effect": {"dx": 200, "size": 18},
+    "dots": {"right": 860, "radius": 7, "gap": 22, "width": 2},   # hægri brún síðasta punkts
+    "btn_buy": {"rect": (880, 169, 140, 40)},                     # y + n × 69
+    "btn_size": 24,
+    "amma": {"rect": (120, 300, 96, 96), "sprite_scale": 6},
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
+
+# ── Vopnakistan (HubState, spjald; kafli 14, „Aðrir skjáir“) ──
+WEAPON_CHEST = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "silver": {"pos": (640, 118), "size": 24, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "row_pitch": 103,                    # 4 línur, 103 px hver
+    "row_pad": 12,                       # lína (252, 162 + n × 103), 776 × 85
+    "row_h": 85,
+    "icon": {"dx": 24, "size": (64, 64), "sprite_scale": 4},
+    "name": {"dx": 112, "dy": 28, "size": 28},
+    "style": {"dx": 112, "dy": 60, "size": 18},
+    "status": {"dx": 24, "dy": 28, "size": 24},   # hægrijafnað, dx frá hægri brún línu
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
+
+# ── Stillingar (SettingsState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──
+SETTINGS = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "row_pitch": 46,                     # 9 línur, 46 px hver
+    "row_pad": 12,                       # lína (252, 154 + n × 46), 776 × 40
+    "row_top": 4,                        # 4 px inndráttur efst svo níu línur rúmist í 414 px
+    "row_h": 40,
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
+# Lína með Slider eða Toggle (ui/widgets.py); dx frá vinstri brún línu, right_dx frá hægri.
+SETTINGS_ROW = {
+    "label": {"dx": 20, "size": 22},                     # vinstrijafnað, miðjað lóðrétt
+    "track": {"dx": 360, "right_dx": 90, "h": 8},        # sleðabraut
+    "knob": {"w": 6, "h": 20},                           # merki við gildið á brautinni
+    "switch": {"right_dx": 90, "size": (52, 24)},        # rofi (hægri brún í right_dx)
+    "value": {"right_dx": 20, "size": 22},               # „80%“ / „Á“ / „Af“, hægrijafnað
+}
+
 # ── Skjár: Game over og sigur (GameOverState / VictoryState) ──
 GAME_OVER = {
     "title": {"pos": (640, 150), "size": 72, "align": "center"},
@@ -115,6 +167,7 @@ HUD = {
     "boss_bar": {"rect": (400, 664, 480, 18), "name_size": 28},          # 12
     "banner": {"pos": (640, 96), "size": 44, "align": "center"},         # 13
     "prompt": {"pos": (640, 570), "size": 24, "align": "center"},        # 14
+    "hint": {"pos": (640, 530), "size": 24, "align": "center"},          # ábendingar
 }
 HUD_SPRITE_SCALE = 3       # hjörtu, silfur og tákn í slots: sprite skalað ×3
 HUD_TEXT_GAP = 10          # bil frá mæli/tákni að tölu til hægri

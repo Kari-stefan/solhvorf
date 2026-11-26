@@ -50,8 +50,8 @@ class PauseState(GameState):
         P = strings.PAUSE
         self.buttons = [
             Button(L["btn_resume"]["rect"], P["resume"], self._resume),
-            Button(L["btn_settings"]["rect"], P["settings"], enabled=False),
-            Button(L["btn_abandon"]["rect"], P["abandon"], self._to_menu),
+            Button(L["btn_settings"]["rect"], P["settings"], self._settings),
+            Button(L["btn_abandon"]["rect"], P["abandon"], self._abandon),
             Button(L["btn_menu"]["rect"], P["menu"], self._to_menu),
         ]
         focus_first(self.buttons)
@@ -66,8 +66,35 @@ class PauseState(GameState):
     def _resume(self):
         self.game.stack.pop()
 
+    def _settings(self):
+        from .settings import SettingsState
+        self.game.stack.push(SettingsState(self.game))
+
+    def _run_state(self):
+        """Runið undir pásunni (self.run, annars RunState í staflanum)."""
+        if self.run is not None:
+            return self.run
+        from .run import RunState
+        for state in reversed(self.game.stack.states):
+            if isinstance(state, RunState):
+                return state
+        return None
+
+    def _end_run(self):
+        """Runið endar sem "abandoned": silfrið lagt inn (RunState.abandon)."""
+        run = self._run_state()
+        if run is not None:
+            run.abandon()
+
+    def _abandon(self):
+        """„Hætta í runi“ → baðstofan (kafli 21)."""
+        self._end_run()
+        self.game.stack.pop()
+        self.game.open_hub()
+
     def _to_menu(self):
         from .main_menu import MainMenuState
+        self._end_run()
         self.game.fade()
         self.game.stack.pop()
         self.game.stack.switch(MainMenuState(self.game))
