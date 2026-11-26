@@ -37,6 +37,9 @@ from . import Addon
 # ══ Sprite-grid pakkans eru í sprites.py (kafli P13 í EXTRA_SPRITES) ══
 GRIDS = {name: EXTRA_SPRITES[name]["grid"] for name in ("g_gryla_dazed", "g_sack", "g_sack_feet", "g_sack_hang", "g_sack_open", "g_bones", "g_ladle", "g_rack", "g_smallpot", "g_lid", "g_cage", "g_cage_open")}
 
+# ══ Stóra sólarbúrið (P24b) er í sprites.py (kafli P24b í EXTRA_SPRITES); utan GRIDS ══
+P24B_GRIDS = {name: EXTRA_SPRITES[name]["grid"] for name in ("g_cage_big", "g_cage_big_open")}
+
 
 # ══ Sjónrænir fastar ════════════════════════════════
 SHOW_SEED_SALT = 0x6E71A13
@@ -132,6 +135,8 @@ BUBBLE_PERIOD = (0.7, 1.25)         # s
 STEAM_WISPS = 8
 STEAM_PERIOD = (1.9, 2.9)           # s
 STEAM_RISE = 30                     # px
+STEAM_SIZE = (2, 6)                 # P24b: radíus stróksins (byrjun, lok)
+STEAM_LOBES = ((0.0, 0.0, 1.0), (-0.65, 0.35, 0.7), (0.6, 0.25, 0.72))  # (dx, dy, r) × stærð
 STEAM_GLOW = 0.9                   # gufan glóir dauft (sést líka í myrkri)
 POT_GLOW_R = 36
 POT_GLOW_COLOR = (26, 70, 38)
@@ -143,11 +148,23 @@ GEYSER_MS = 900
 GEYSER_COLUMN = (40, 120, 60)
 
 # ── Sólarbúrið ──
-CAGE_GLOW_R = 26
-CAGE_GLOW_COLOR = (92, 70, 22)
 CAGE_GLOW_PULSE_MS = 2300
 CAGE_RAYS = 9                       # geislar flóðsins
 CAGE_RAY_HALF_DEG = 78              # geislar breiðast niður frá búrinu ±78°
+# P24b: stærra búr (keðja, rimlar, sól sem glóandi kúla) og hægir geislar milli rimla
+CAGE_BIG = "g_cage_big"
+CAGE_BIG_OPEN = "g_cage_big_open"
+CAGE_BIG_TOP_DY = -16               # efri brún stóra búrsins (keðjan) miðað við innra gólf:
+                                    # efst á sýnilegri framhlið veggjarins
+CAGE_BIG_CX = 12                    # miðdálkur g_cage_big (sama x og miðja g_cage)
+CAGE_SUN_BIG = (12, 17)             # miðja sólarinnar í g_cage_big
+CAGE_SUN_GLOW_R = 12                # glóð kúlunnar sjálfrar (minni en gamli bjarminn)
+CAGE_SUN_GLOW = (120, 92, 30)
+CAGE_GAP_DEG = (-58, -24, 0, 24, 58)  # geislar sleppa út milli rimlanna (0° = beint niður)
+CAGE_GAP_LEN = (30, 54)             # lengd geisla (px), sveiflast hægt
+CAGE_GAP_PERIOD = (5.0, 8.5)        # s á sveiflu hvers geisla
+CAGE_GAP_SWAY = 4.0                 # gráður sem geisli sveiflast
+CAGE_GAP_COLOR = (92, 72, 24)       # dauft gull (ADD)
 
 # ── Innkoma (ms frá upphafi innkomu; tímar úr kafla 12) ──
 INTRO_STREAM = (0, 2900)            # gufustraumur frá pottinum að Grýlu
@@ -207,6 +224,7 @@ FLOOD_MAX = 0.8                     # þéttleiki flóðsins í hæsta þrepi
 FLOOD_RISE_MS = 160
 FLOOD_HOLD_MS = 1400
 FLOOD_STUN_MS = 6000
+FLOOD_HOLE_PAD = 1                  # P24b: flóðið nær ekki inn fyrir útlínu Grýlu og Sunnu
 
 # ── Dauði ──
 BEAM_LEVELS = 7
@@ -266,7 +284,7 @@ def grid_image(name, flip=False, dim=OBJ_DIM, outline=True):
     img = _CACHE.get(key)
     if img is not None:
         return img
-    grid = GRIDS[name]
+    grid = GRIDS[name] if name in GRIDS else P24B_GRIDS[name]
     w, h = len(grid[0]), len(grid)
     pad = 1 if outline else 0
     img = _surface((w + 2 * pad, h + 2 * pad), key=True)
@@ -500,6 +518,42 @@ def puff_image(r, color):
     return img
 
 
+def steam_image(r, color, level):
+    """P24b: mjúkur gufustrókur: hnoðri úr þremur hringjum (STEAM_LOBES) með ljósari
+    toppi og dithered jaðri; `level` 0–2 þynnir hann (köflótt, strjált). Í cache (litur
+    í 8-þrepum: fáir lyklar)."""
+    color = (color[0] & ~7, color[1] & ~7, color[2] & ~7)
+    key = ("steam", r, color, level)
+    img = _CACHE.get(key)
+    if img is not None:
+        return img
+    pad = r + 2
+    size = 2 * pad + 1
+    img = _surface((size, size), key=True)
+    hi = _shade(color, 1.22)
+    lobes = [(pad + dx * r, pad + dy * r, max(1.0, k * r + 0.4)) for dx, dy, k in STEAM_LOBES]
+    for y in range(size):
+        for x in range(size):
+            best = None
+            for cx, cy, rr in lobes:
+                d = math.hypot(x - cx, y - cy) / rr
+                if best is None or d < best:
+                    best = d
+            if best > 1.0:
+                continue
+            edge = best > 0.72
+            if edge and (x + y) % 2:
+                continue
+            if level == 1 and (x + y) % 2:
+                continue
+            if level >= 2 and (x % 2 or (y + x // 2) % 2):
+                continue
+            top = y < pad - r * 0.25
+            img.set_at((x, y), hi if top and not edge else color)
+    _CACHE[key] = img
+    return img
+
+
 # ══ Viðbótin ═══════════════════════════════════════
 class _Fx:
     """Eitt skammlíft áhrif (staða reiknuð úr aldri)."""
@@ -535,6 +589,9 @@ class ShowGrylaAddon(Addon):
         self._sack = None           # (x, y, stefna°, drægni) síðustu Pokasveiflu
         self._sack_end_t = None
         self._cage_under = None     # veggurinn undir búrinu (fyrir opna búrið)
+        self._flood_buf = None      # P24b: flóðið með útlínum Grýlu og Sunnu klipptum úr
+        self._holes = {}            # P24b: (rammi) -> gríma útlínu
+        self._alpha = 1.0
 
     # ── Hæð ──────────────────────────────────────
     def _floor_active(self):
@@ -794,9 +851,7 @@ class ShowGrylaAddon(Addon):
         for x, y in lay["smallpots"]:
             surf.blit(grid_image("g_smallpot"), (x - 1, y - 1))
         if lay["cage"] is not None:
-            x, y = lay["cage"]
-            r = pygame.Rect(x - 1, y - 1, len(GRIDS["g_cage"][0]) + 2, len(GRIDS["g_cage"]) + 2)
-            r = r.clip(surf.get_rect())
+            r = self._cage_rect().clip(surf.get_rect())
             _ALLOC[0] += 1
             self._cage_under = (r.topleft, surf.subsurface(r).copy())
             self._bake_cage(surf, cold, rng)
@@ -819,16 +874,38 @@ class ShowGrylaAddon(Addon):
             if (x + y) % 2 == 0:
                 surf.fill(_shade(STRAW_D, 0.45), (x, y, 1, 1))
 
+    def _cage_big_pos(self):
+        """Efra vinstra horn stóra búrsins (P24b): sólin á sama stað og í gamla búrinu,
+        keðjan nær upp á vegginn og búrið aðeins niður fyrir brún hans."""
+        x, _ = self.layout["cage"]
+        cx = x + len(GRIDS["g_cage"][0]) // 2
+        return cx - CAGE_BIG_CX, self.layout["Y0"] + CAGE_BIG_TOP_DY
+
+    def _cage_sun(self):
+        """Miðja sólarinnar í búrinu (heimshnit)."""
+        bx, by = self._cage_big_pos()
+        return bx + CAGE_SUN_BIG[0], by + CAGE_SUN_BIG[1]
+
+    def _cage_rect(self):
+        """Svæðið sem búrið (gamla og stóra, með útlínu) þekur."""
+        x, y = self.layout["cage"]
+        old = pygame.Rect(x - 1, y - 1, len(GRIDS["g_cage"][0]) + 2, len(GRIDS["g_cage"]) + 2)
+        bx, by = self._cage_big_pos()
+        big = pygame.Rect(bx - 1, by - 1, len(P24B_GRIDS[CAGE_BIG][0]) + 2,
+                          len(P24B_GRIDS[CAGE_BIG]) + 2)
+        return old.union(big)
+
     def _bake_cage(self, surf, cold, rng):
         x, y = self.layout["cage"]
-        name = "g_cage_open" if cold else "g_cage"
+        name = CAGE_BIG_OPEN if cold else CAGE_BIG
         img = grid_image(name, dim=0.9 if cold else 1.0)
-        surf.blit(img, (x - 1, y - 1))
+        bx, by = self._cage_big_pos()
+        surf.blit(img, (bx - 1, by - 1))
         if cold:
             return
         # dauft gull seytlar niður á gólfið undir búrinu
         cx = x + len(GRIDS["g_cage"][0]) // 2
-        top = self.layout["Y0"] + 1
+        top = by + len(P24B_GRIDS[CAGE_BIG]) - 1        # P24b: undir stóra búrinu
         for _ in range(CAGE_SEEP_DOTS):
             d = rng.random() ** 1.6
             yy = int(top + d * CAGE_SEEP_LEN)
@@ -1338,13 +1415,15 @@ class ShowGrylaAddon(Addon):
             x0 = (_hash(k, 13) - 0.5) * 2 * (LIQ_RX - 3)
             x = bx + x0 + math.sin(u * 5.0 + k) * 3.0 * u - ox
             y = ly - u * STEAM_RISE - oy
-            size = 1 + int(u * 4)
+            # P24b: mjúkir strókar sem stækka og þynnast (ekki tígullaga hnoðrar)
+            size = STEAM_SIZE[0] + int(u * (STEAM_SIZE[1] - STEAM_SIZE[0]))
+            level = 0 if u < 0.35 else (1 if u < 0.7 else 2)
             c = _mix((96, 150, 110), (70, 84, 80), round(u * 4) / 4)
             if emissive:
-                c = _shade(c, STEAM_GLOW * heat * (1.0 - u))
-            if u > 0.8 and int(t * 20 + k) % 2:
-                continue
-            surf.blit(puff_image(size, c), (int(x) - size, int(y) - size))
+                c = _shade(c, STEAM_GLOW * heat * (1.0 - u) * 0.6)
+            img = steam_image(size, c, level)
+            half = img.get_width() // 2
+            surf.blit(img, (int(x) - half, int(y) - half))
 
     def _draw_intro_steam(self, surf, ox, oy, ti, emissive=False):
         lay = self.layout
@@ -1503,6 +1582,7 @@ class ShowGrylaAddon(Addon):
     def draw_emissive(self, surf, cam, alpha):
         if not self._drawing():
             return
+        self._alpha = alpha if alpha is not None else 1.0
         ox, oy = int(cam[0]), int(cam[1])
         lay = self.layout
         t = self.t
@@ -1513,13 +1593,13 @@ class ShowGrylaAddon(Addon):
             self._draw_steam(surf, ox, oy, emissive=True)
         if lay["cage"] is not None and not self.cold and self._visible(
                 lay["cage"][0], lay["Y0"] + 2):
-            cx = lay["cage"][0] + len(GRIDS["g_cage"][0]) // 2
-            cy = lay["cage"][1] + 12
+            cx, cy = self._cage_sun()
             pulse = 0.5 + 0.5 * math.sin(t * 6.283 / (CAGE_GLOW_PULSE_MS / 1000.0))
             lv = 0.55 + 0.25 * pulse - 0.4 * dark
             if lv > 0.1:
-                img = _glow_image(CAGE_GLOW_R, CAGE_GLOW_COLOR, round(lv * 4) / 4.0)
-                surf.blit(img, (cx - CAGE_GLOW_R - ox, cy - CAGE_GLOW_R - oy),
+                self._emit_cage_rays(surf, cx - ox, cy - oy, lv)
+                img = _glow_image(CAGE_SUN_GLOW_R, CAGE_SUN_GLOW, round(lv * 4) / 4.0)
+                surf.blit(img, (cx - CAGE_SUN_GLOW_R - ox, cy - CAGE_SUN_GLOW_R - oy),
                           special_flags=pygame.BLEND_RGB_ADD)
         if g is None:
             return
@@ -1550,6 +1630,30 @@ class ShowGrylaAddon(Addon):
                 if u < 0.35:
                     pygame.draw.circle(surf, _shade(f.color, 0.4 * (1 - u / 0.35)),
                                        (int(f.x) - ox, int(f.y) - oy), max(1, r // 2), 1)
+
+    def _emit_cage_rays(self, surf, sx, sy, lv):
+        """P24b: hægir ljósgeislar sem sleppa út milli rimla búrsins, niður á vegginn og
+        gólfið (ADD): dauft gull sem dofnar út eftir geislanum í þrepum."""
+        t = self.t
+        lo, hi = CAGE_GAP_LEN
+        for i, deg in enumerate(CAGE_GAP_DEG):
+            per = CAGE_GAP_PERIOD[0] + (CAGE_GAP_PERIOD[1] - CAGE_GAP_PERIOD[0]) * _hash(i, 91)
+            ph = _hash(i, 92) * 6.283
+            s = math.sin(t * 6.283 / per + ph)
+            a = math.radians(90 + deg + s * CAGE_GAP_SWAY)
+            length = lo + (hi - lo) * (0.5 + 0.5 * math.sin(t * 6.283 / (per * 1.3) + ph * 2))
+            k = lv * (0.75 + 0.25 * s)
+            ca, sa = math.cos(a), math.sin(a)
+            start = 6
+            segs = 4
+            for j in range(segs):
+                d0 = start + (length - start) * j / segs
+                d1 = start + (length - start) * (j + 1) / segs
+                c = _shade(CAGE_GAP_COLOR, k * (1.0 - j / segs) ** 1.3)
+                p0 = (int(sx + ca * d0), int(sy + sa * d0))
+                p1 = (int(sx + ca * d1), int(sy + sa * d1))
+                w = 2 if j < 2 else 1
+                pygame.draw.line(surf, c, p0, p1, w)
 
     def _in_hall(self):
         run = self.run
@@ -1706,8 +1810,53 @@ class ShowGrylaAddon(Addon):
         if lv <= 0:
             return
         imgs, (x0, y0) = self._flood_images()
-        surf.blit(imgs[min(FLOOD_LEVELS, lv) - 1], (x0 - ox, y0 - oy),
-                  special_flags=pygame.BLEND_RGB_ADD)
+        img = imgs[min(FLOOD_LEVELS, lv) - 1]
+        # P24b: flóðið lýsir gólfið Í KRINGUM Grýlu og Sunnu: útlínur þeirra (posed
+        # rammi, 1 px spássía) eru klipptar úr því áður en það er lagt við.
+        buf = self._flood_buf
+        if buf is None or buf.get_size() != img.get_size():
+            buf = self._flood_buf = _surface(img.get_size())
+        buf.blit(img, (0, 0))
+        for ent in (self.gryla, self.run.player):
+            hole = self._hole(ent)
+            if hole is not None:
+                himg, (hx, hy) = hole
+                buf.blit(himg, (hx - x0, hy - y0), special_flags=pygame.BLEND_RGB_MULT)
+        surf.blit(buf, (x0 - ox, y0 - oy), special_flags=pygame.BLEND_RGB_ADD)
+
+    def _hole(self, ent):
+        """(gríma, heimsstaða efra vinstra horns): svart þar sem veran er teiknuð (posed
+        rammi hreyfimyndarinnar, útvíkkaður um FLOOD_HOLE_PAD), hvítt annars."""
+        if ent is None or not getattr(ent, "sprite", None):
+            return None
+        try:
+            from ..render import anim
+            img = ent.sprite_image()
+            pose = ent.anim_pose()
+            geom = ent.anim_geometry(bool(getattr(ent, "elite", False)))
+            frame, fx, fy = anim.frame(img, pose, geom)
+        except Exception:               # noqa: BLE001 (aðeins útlit)
+            return None
+        rp = ent.render_pos(self._alpha)
+        sx, sy = round(rp.x), round(rp.y)
+        left, top = ent.sprite_topleft(img, sx, sy)
+        pad = FLOOD_HOLE_PAD
+        key = ("hole", id(frame), frame.get_size())
+        hole = self._holes.get(key)
+        if hole is None or hole[0] is not frame:
+            w, h = frame.get_size()
+            m = _surface((w + 2 * pad, h + 2 * pad))
+            m.fill(WHITE)
+            sil = pygame.mask.from_surface(frame).to_surface(
+                setcolor=(0, 0, 0, 255), unsetcolor=(255, 255, 255, 255))
+            for dy in range(-pad, pad + 1):
+                for dx in range(-pad, pad + 1):
+                    m.blit(sil, (pad + dx, pad + dy), special_flags=pygame.BLEND_RGB_MIN)
+            if len(self._holes) > 96:
+                self._holes.clear()
+            hole = (frame, m)
+            self._holes[key] = hole
+        return hole[1], (left + fx + pose.dx - pad, top + fy + pose.dy - pad)
 
     def _beam_images(self):
         key = ("beam", self.layout["X0"], self.layout["Y0"])

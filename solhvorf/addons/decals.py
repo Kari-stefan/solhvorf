@@ -69,6 +69,9 @@ K_LIGHT = 0.84
 K_SOOT = 0.76
 K_DARK = 0.66
 K_DEEP = 0.56
+# P24b: þak á dekkingu. Ummerki sem lenda hvert ofan á öðru dekkja ekki pixil niður
+# fyrir K_FLOOR_MIN × birtu hreina gólfsins (eins og það var bakað, áður en ummerki komu).
+K_FLOOR_MIN = 0.5
 
 # Litir (alfa ofan á gólf; engin hættu-rauð)
 ASH_COLOR = PALETTE["g"]
@@ -114,6 +117,7 @@ DEATH_KIND = {
     "tilberi": "rib", "nykur": "wet", "skoffin": "ash",
 }
 OIL_THIEVES = ("tilberi", "kertasnikir")    # lýsispollur ef þeir dóu með lýsi
+SKULL_CHANCE = 0.25             # P24b: hauskúpa sjaldgæf (annars kjálki)
 DEATH_R = 7                     # grunnradíus (px) fyrir 16 px veru
 ELITE_SCALE = 1.35
 ELITE_RING_R = 17
@@ -156,6 +160,13 @@ A_SNOW_RIM = 105
 FOOT_CELLS = ((1, 0, 1), (1, 1, 1), (2, 0, 1), (2, 1, 1), (-1, 0, 0), (-1, 1, 0), (-2, 0, 0),
               (-2, 1, 0))
 FOOT_RIM = ((3, 0), (3, 1))
+# P24b: spor í snjó (u fram, v til hliðar; v speglast eftir fæti): (u, v, djúpt?)
+SNOW_CELLS = ((1, 0, 1), (1, 1, 1), (2, 0, 1), (2, 1, 0), (3, 0, 0),
+              (-1, 0, 1), (-1, 1, 1), (-2, 0, 0), (-2, 1, 0))
+SNOW_RIM = ((4, 0), (3, 1), (-3, 0), (-3, 1), (1, -1), (2, -1), (-1, -1))
+K_SNOW_DEEP = 0.62
+SNOW_SHADOW = (92, 110, 140)            # blágrár skuggi í sporinu
+A_SNOW_SHADOW = 120
 SOOT_STEPS = 4                  # dauf sótspor eftir að gengið er í gegnum sót
 K_SOOT_STEP = (0.95, 0.94, 0.93, 0.92)  # síðasta sporið daufast
 DASH_K = 0.82
@@ -272,7 +283,7 @@ class _Canvas:
                            max(1, int(round(r))))
 
     # ── teikning á gólf ──
-    def commit(self, image, tiles, fw, fh):
+    def commit(self, image, tiles, fw, fh, pristine=None):
         if self.empty or image is None:
             return False
         tx0, ty0 = self.ox // TILE, self.oy // TILE
@@ -303,7 +314,24 @@ class _Canvas:
             r = pygame.Rect(tx * TILE - self.ox, ty * TILE - self.oy, TILE, TILE)
             self.mul.fill(white, r)
             self.col.fill(clear, r)
-        image.blit(self.mul, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MULT)
+        region = pygame.Rect(self.ox, self.oy, self.w, self.h)
+        if pristine is not None and pristine.get_rect().contains(region) \
+                and image.get_rect().contains(region):
+            # P24b: þak á dekkingu (ummerki ofan á ummerki verða ekki biksvört).
+            # Útkoman = max(núna × mul, min(hreint gólf × K_FLOOR_MIN, núna)), aðeins á
+            # pixlum sem þetta ummerki dekkir; aldrei ljósara en það sem fyrir var.
+            cur = image.subsurface(region).copy()
+            image.blit(self.mul, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MULT)
+            floor_min = pristine.subsurface(region).copy()
+            floor_min.fill(_kv(K_FLOOR_MIN), special_flags=pygame.BLEND_RGB_MULT)
+            floor_min.blit(cur, (0, 0), special_flags=pygame.BLEND_RGB_MIN)
+            touched = pygame.mask.from_threshold(self.mul, white, (1, 1, 1, 255))
+            touched.invert()
+            floor_min.blit(touched.to_surface(setcolor=white, unsetcolor=(0, 0, 0)), (0, 0),
+                           special_flags=pygame.BLEND_RGB_MULT)
+            image.blit(floor_min, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MAX)
+        else:
+            image.blit(self.mul, (self.ox, self.oy), special_flags=pygame.BLEND_RGB_MULT)
         image.blit(self.col, (self.ox, self.oy))
         return True
 
@@ -340,6 +368,7 @@ class DecalsAddon(Addon):
         self._soot_left = 0
         self._dash_from = None
         self._floor = None
+        self._pristine = None       # P24b: afrit gólfmyndar áður en fyrsta ummerkið kom
         self.colors = {}
 
     def on_enter(self):
@@ -404,7 +433,10 @@ class DecalsAddon(Addon):
 
     def _end(self, kind, cv):
         floor = self._floor
-        if cv.commit(self.run.floor_image, floor.tiles, floor.w, floor.h):
+        image = self.run.floor_image
+        if self._pristine is None and image is not None:
+            self._pristine = image.copy()       # gólfið eins og það var bakað (P24b: þak)
+        if cv.commit(image, floor.tiles, floor.w, floor.h, self._pristine):
             self.count += 1
             self.kinds[kind] = self.kinds.get(kind, 0) + 1
             return True
@@ -533,6 +565,67 @@ class DecalsAddon(Addon):
         for xx in range(-2, 3):
             cv.dk(x + xx, y + 2, K_SOOT)
 
+    def _long_bone(self, cv, rng, x, y, ang, length):
+        """Leggur í hvaða horni sem er: skaft með skugga og einum hnúð í hvorum enda
+        (á sitt hvorri hlið, ekki tvöfaldur táknmyndarhnúður)."""
+        c = self.colors
+        ca, sa = math.cos(ang), math.sin(ang)
+        h = length / 2.0
+        pts = []
+        for i in range(int(length) + 1):
+            t = -h + i
+            pts.append((round(x + ca * t), round(y + sa * t)))
+        for px, py in pts:
+            cv.dk(px, py + 1, K_SOOT)
+        for j, (px, py) in enumerate(pts):
+            cv.px(px, py, c["bone"] if 0 < j < len(pts) - 1 else c["bone_dim"], A_BONE)
+        nx, ny = round(-sa), round(ca)
+        (x0, y0), (x1, y1) = pts[0], pts[-1]
+        cv.px(x0 + nx, y0 + ny, c["bone"], A_BONE)
+        cv.px(x1 - nx, y1 - ny, c["bone"], A_BONE)
+
+    def _rib(self, cv, rng, x, y):
+        """Stakt rif: stuttur, boginn bogi (3–5 px) í handahófskenndri stefnu."""
+        c = self.colors
+        a0 = rng.uniform(0, math.tau)
+        rr = rng.uniform(2.5, 3.5)
+        n = rng.randint(3, 5)
+        sweep = rng.choice((-1, 1)) * 0.45
+        for i in range(n):
+            a = a0 + sweep * i
+            px, py = x + math.cos(a) * rr, y + math.sin(a) * rr * 0.8
+            cv.dk(px, py + 1, K_LIGHT)
+            cv.px(px, py, c["bone"] if i < n - 1 else c["bone_dim"], A_BONE)
+
+    def _jaw(self, cv, rng, x, y):
+        """Kjálki: lítið V/U (5 px) með tveimur tönnum."""
+        c = self.colors
+        x, y = int(x), int(y)
+        flip = rng.choice((-1, 1))
+        for dx, dy in ((-2, -1), (-1, 0), (0, 1), (1, 0), (2, -1)):
+            cv.px(x + dx * flip, y + dy, c["bone"], A_BONE)
+            cv.dk(x + dx * flip, y + dy + 1, K_SOOT)
+        cv.px(x - flip, y - 1, c["bone_dim"], A_BONE)
+        cv.px(x + flip, y - 1, c["bone_dim"], A_BONE)
+
+    def _skull_side(self, cv, rng, x, y):
+        """Hauskúpa á hlið (4 × 4, prófíll): ein augntóft, kjálki skakkur."""
+        c = self.colors
+        x, y = int(x), int(y)
+        rows = (".bb.", "bbbb", "bbb.", ".b.b") if rng.random() < 0.5 else \
+            (".bb.", "bbbb", ".bbb", "b.b.")
+        flip = rng.random() < 0.5
+        for yy, row in enumerate(rows):
+            for xx, ch in enumerate(row):
+                if ch == ".":
+                    continue
+                cx = x + ((3 - xx) if flip else xx) - 2
+                cv.px(cx, y + yy - 2, c["bone"] if yy < 2 else c["bone_dim"], A_BONE)
+        eye = x + ((3 - 2) if flip else 2) - 2
+        cv.dk(eye, y - 1, K_DEEP)
+        for xx in range(-2, 2):
+            cv.dk(x + xx, y + 2, K_SOOT)
+
     def _plank(self, cv, rng, x, y, length):
         c = self.colors
         dx, dy = rng.choice(((1, 0), (0, 1), (1, 1), (1, -1)))
@@ -620,13 +713,22 @@ class DecalsAddon(Addon):
             cv.px(tx + 1, ty, c["cloth_l"], A_CLOTH)
             if rng.random() < 0.5:
                 cv.px(tx, ty + 1, c["cloth"], A_CLOTH)
-        n = 2 + (1 if r > DEATH_R else 0)
-        for i in range(n):
-            a = rng.uniform(0, math.tau)
-            d = rng.uniform(2, r * 0.8)
-            self._bone(cv, rng, int(x + math.cos(a) * d), int(y + math.sin(a) * d),
-                       length=rng.choice((5, 7)))
-        self._skull(cv, x + rng.uniform(-3, 3), y + rng.uniform(-3, 1))
+        # P24b: beinin dreifð náttúrulega (ekki táknmynd): einn leggur á ská, stök rif,
+        # kjálki; hauskúpan sjaldgæf og á hlið.
+        a0 = rng.uniform(0, math.tau)
+        d = rng.uniform(1, r * 0.5)
+        self._long_bone(cv, rng, x + math.cos(a0) * d, y + math.sin(a0) * d,
+                        rng.uniform(0, math.pi), rng.choice((6, 7)))
+        for k in range(2 + (1 if r > DEATH_R else 0)):
+            a = a0 + math.pi * (0.6 + 0.5 * k) + rng.uniform(-0.4, 0.4)
+            dd = rng.uniform(r * 0.35, r * 0.9)
+            self._rib(cv, rng, x + math.cos(a) * dd, y + math.sin(a) * dd)
+        a = a0 + math.pi + rng.uniform(-0.6, 0.6)
+        dd = rng.uniform(r * 0.2, r * 0.7)
+        if rng.random() < SKULL_CHANCE:
+            self._skull_side(cv, rng, x + math.cos(a) * dd, y + math.sin(a) * dd)
+        else:
+            self._jaw(cv, rng, x + math.cos(a) * dd, y + math.sin(a) * dd)
 
     def _death_rib(self, cv, rng, x, y, r):
         """Tilberi (rifbein vafið ull): bogið rif og ullarlagðar."""
@@ -700,24 +802,62 @@ class DecalsAddon(Addon):
         if cv is None:
             return False
         r = FLARE_R
-        cv.disc(x, y, r, K_FAINT)
-        # geislar út frá miðju (dithered), mislangir
-        for i in range(FLARE_RAYS):
-            a = math.tau * i / FLARE_RAYS + rng.uniform(-0.08, 0.08)
-            end = r * rng.uniform(0.85, 1.12)
-            for d in range(FLARE_CORE_R + 2, int(end)):
-                if (d + i) % 2 == 0 or d < r * 0.5:
-                    cv.dk(x + math.cos(a) * d, y + math.sin(a) * d, K_LIGHT)
-        # brún hringsins brotin og dithered
+        # P24b: óreglulegt (ekki hjól): ójafn sviðinn flötur, mislangir geislar í
+        # óreglulegum hornum (sumir greinast, sumir slitna), brotinn og hnikaður hringur
+        # og sótflekkir.
+        wob = [(rng.uniform(0, math.tau), rng.uniform(0.02, 0.05)) for _ in range(3)]
+        lim = BOUND["flare"] - 2
+
+        def rad(a):
+            return min(lim, r * (1.0 + sum(w * math.sin((k + 2) * a + p)
+                                           for k, (p, w) in enumerate(wob))))
+        for _ in range(9):                      # ójafn, daufur sviðinn flötur
+            a = rng.uniform(0, math.tau)
+            d = rng.uniform(0.15, 0.55) * r
+            cv.disc(x + math.cos(a) * d, y + math.sin(a) * d, r * rng.uniform(0.3, 0.5),
+                    K_FAINT)
+        cv.disc(x, y, r * 0.45, K_FAINT)
+        n_rays = FLARE_RAYS - 2 + rng.randint(0, 4)
+        a = rng.uniform(0, math.tau)
+        for i in range(n_rays):
+            a += math.tau / n_rays * rng.uniform(0.55, 1.45)
+            end = min(lim, rad(a) * rng.choice((0.45, 0.6, 0.8, 0.95, 1.08, 1.15)))
+            start = FLARE_CORE_R + rng.randint(1, 5)
+            gap_at = rng.uniform(0.4, 0.8) * end if rng.random() < 0.4 else None
+            bend = rng.uniform(-0.012, 0.012)
+            for d in range(start, int(end)):
+                if gap_at is not None and gap_at <= d < gap_at + rng.randint(2, 4):
+                    continue
+                aa = a + bend * d
+                if (d + i) % 2 == 0 or d < end * 0.6:
+                    cv.dk(x + math.cos(aa) * d, y + math.sin(aa) * d,
+                          K_SOOT if d < end * 0.4 else K_LIGHT)
+            if end > r * 0.7 and rng.random() < 0.5:       # grein
+                b = a + rng.choice((-1, 1)) * rng.uniform(0.15, 0.3)
+                for d in range(int(end * 0.55), int(end * 0.85)):
+                    if d % 2 == 0:
+                        cv.dk(x + math.cos(b) * d, y + math.sin(b) * d, K_LIGHT)
+        # brotinn hringur: bogar af ólíkri lengd með bilum, radíus hnikast
         n = int(math.tau * r)
-        for i in range(n):
-            if (i // 3) % 4 == 3:
-                continue
-            a = math.tau * i / n
-            cv.dk(x + math.cos(a) * r, y + math.sin(a) * r, K_LIGHT)
-            if i % 2 == 0:
-                cv.dk(x + math.cos(a) * (r - 1), y + math.sin(a) * (r - 1), K_LIGHT)
-        self._blot(cv, rng, x, y, FLARE_CORE_R, K_SOOT, lumps=3)
+        i = 0
+        while i < n:
+            seg = rng.randint(6, 22)
+            gap = rng.randint(2, 9)
+            for j in range(i, min(n, i + seg)):
+                a = math.tau * j / n
+                rr = rad(a) + (j // 5 % 3 - 1) * 0.6
+                cv.dk(x + math.cos(a) * rr, y + math.sin(a) * rr, K_SOOT)
+                if j % 2 == 0 or rng.random() < 0.5:
+                    cv.dk(x + math.cos(a) * (rr - 1), y + math.sin(a) * (rr - 1), K_LIGHT)
+            i += seg + gap
+        for _ in range(14):                     # sótflekkir á víð og dreif
+            a = rng.uniform(0, math.tau)
+            d = r * math.sqrt(rng.random()) * 0.95
+            fx, fy = x + math.cos(a) * d, y + math.sin(a) * d
+            cv.dk(fx, fy, K_SOOT)
+            if rng.random() < 0.5:
+                cv.dk(fx + 1, fy, K_LIGHT)
+        self._blot(cv, rng, x, y, FLARE_CORE_R, K_SOOT, lumps=4)
         ok = self._end("flare", cv)
         if ok:
             self.soot_spots.append((x, y, FLARE_CORE_R + 2))
@@ -1201,16 +1341,26 @@ class DecalsAddon(Addon):
         # Sporið í hnitum göngunnar (u fram, v til hliðar): tá og hæll með bili á milli,
         # snjór sem ýttist fram fyrir tána.
         ix, iy = int(x), int(y)
-        heel_k = 1.0 - (1.0 - k) * 0.7
-        for u, v, kk in FOOT_CELLS:
-            px = x + d.x * u + n.x * v
-            py = y + d.y * u + n.y * v
-            cv.dk(round(px), round(py), k if kk else heel_k)
         if kind == "step":
+            # P24b: djúpt spor í snjó: blágrár skuggi í tá og skýrum hæl (bil á milli),
+            # ljós brún (snjór sem ýttist upp) fyrir framan tána, aftan við hælinn og
+            # meðfram útjaðrinum, svo slóðin lesist sem slóð en ekki hrím.
             fc = self.colors["frost"]
-            for u, v in FOOT_RIM:
-                cv.px(round(x + d.x * u + n.x * v), round(y + d.y * u + n.y * v), fc,
-                      A_SNOW_RIM)
+
+            def at(u, v):
+                return round(x + d.x * u + n.x * v), round(y + d.y * u + n.y * v)
+            for u, v in SNOW_RIM:
+                cv.px(*at(u, v * side), fc, A_SNOW_RIM)
+            for u, v, deep in SNOW_CELLS:
+                px, py = at(u, v * side)
+                cv.dk(px, py, K_SNOW_DEEP if deep else K_SNOW)
+                cv.px(px, py, SNOW_SHADOW, A_SNOW_SHADOW if deep else A_SNOW_SHADOW // 2)
+        else:
+            heel_k = 1.0 - (1.0 - k) * 0.7
+            for u, v, kk in FOOT_CELLS:
+                px = x + d.x * u + n.x * v
+                py = y + d.y * u + n.y * v
+                cv.dk(round(px), round(py), k if kk else heel_k)
         if not self._end(kind, cv):
             return False
         self.prints.append((ix, iy, side))

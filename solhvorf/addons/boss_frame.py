@@ -50,6 +50,18 @@ PHASE_LB_H = 30                 # rendurnar blikka inn svona djúpt
 PHASE_LB_IN_MS, PHASE_LB_HOLD_MS, PHASE_LB_OUT_MS = 90, 160, 260
 PHASE_FLASH_MS = 240            # hvítur blossi í heiminum kringum Bossinn
 PHASE_FLASH_RADIUS = 170
+# P24b: blossinn lagðist ofan á hvíta PostFX-leiftrið (sama ramma) og fyrstu rammarnir
+# urðu of bjartir: hann kemur nú PHASE_FLASH_DELAY_MS seinna og er daufari.
+PHASE_FLASH_DELAY_MS = 110
+PHASE_FLASH_PEAK = 0.7          # hlutfall af fullum styrk (GLOW_LEVELS)
+# P24b: banahögg: stutt hvítt leiftur og hringur í heiminum STRAX (rauntími), áður en
+# stóra ljósbylgjan kemur í lok dauðans.
+KILL_MS = 420                   # líftími (rauntími, slow motion hægir ekki á honum)
+KILL_FLASH_MS = 160             # hvítur ljómi um Bossinn fyrstu ms
+KILL_FLASH_RADIUS = 120
+KILL_RING_R = (24, 230)         # radíus hringsins (skjá-px) í byrjun og lok
+KILL_RING_W = (10, 2)           # þykkt hringsins í byrjun og lok
+KILL_RING_COLOR = (255, 252, 240)
 GLOW_LEVELS = 12                # styrkstig ljóma (cache; ADD-blöndun)
 # Nafnspjald (layout.BOSS_CARD: borði y 244–396, nafn (640, 300), stærð 72)
 CARD_BAND_TOP, CARD_BAND_BOTTOM = 244, 396
@@ -295,6 +307,8 @@ class BossFrameAddon(Addon):
         self._phase = None
         self._phase_ms = None
         self._gray = 0.0
+        self._kill_ms = None        # P24b: tími frá banahöggi (rauntími)
+        self._kill_pos = None       # staður Bossins í heiminum við banahöggið
         self._cache = {}
         self._card = {}             # boss_id -> (skraut, staður)
 
@@ -303,6 +317,18 @@ class BossFrameAddon(Addon):
         bus = self.run.bus
         if bus is not None:
             bus.subscribe("boss_phase", self._on_boss_phase, owner=self)
+            bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
+
+    def _on_boss_defeated(self, boss_id=None, **_):
+        boss = self._boss()
+        if boss is None:
+            return
+        self._kill_ms = 0.0
+        self._kill_pos = self._world_center(boss)
+
+    def kill_flash_active(self):
+        """True meðan leiftrið og hringurinn við banahöggið sjást."""
+        return self._kill_ms is not None and self._kill_ms < KILL_MS
 
     def on_exit(self):
         bus = self.run.bus
@@ -332,6 +358,7 @@ class BossFrameAddon(Addon):
             return False
         return (self._intro_ms() is not None or self._lb_out_ms > 0
                 or self._phase_ms is not None or self._gray > 0
+                or self.kill_flash_active()
                 or wave_progress(self.run.boss) is not None)
 
     def letterbox_px(self):
@@ -356,7 +383,12 @@ class BossFrameAddon(Addon):
             self._phase_ms = None
             self._phase = None
             self._gray = 0.0
+            self._kill_ms = None
             return
+        if self._kill_ms is not None:
+            self._kill_ms += ms
+            if self._kill_ms >= KILL_MS:
+                self._kill_ms = None
         intro = self._intro_ms() is not None
         if self._was_intro and not intro:
             self._lb_out_ms = LB_OUT_MS
@@ -365,8 +397,8 @@ class BossFrameAddon(Addon):
         self._was_intro = intro
         if self._phase_ms is not None:
             self._phase_ms += ms
-            if self._phase_ms >= max(PHASE_NUM_MS, PHASE_FLASH_MS, PHASE_LB_IN_MS
-                                     + PHASE_LB_HOLD_MS + PHASE_LB_OUT_MS):
+            if self._phase_ms >= max(PHASE_NUM_MS, PHASE_FLASH_DELAY_MS + PHASE_FLASH_MS,
+                                     PHASE_LB_IN_MS + PHASE_LB_HOLD_MS + PHASE_LB_OUT_MS):
                 self._phase_ms = None
         dying = boss.dead or boss.fsm.state == "death"
         target = 1.0 if dying and getattr(self.run, "slowmo_ms", 0) > 0 else 0.0
@@ -384,6 +416,43 @@ class BossFrameAddon(Addon):
         x = (entity.pos.x - cam[0]) * SCALE
         y = (entity.pos.y + r - h * lift - cam[1]) * SCALE
         return int(x), int(y), h * SCALE
+
+    def _world_center(self, entity, lift=0.5):
+        h = self._sprite_h(getattr(entity, "sprite", ""))
+        r = getattr(entity, "radius", 0)
+        return (float(entity.pos.x), float(entity.pos.y + r - h * lift))
+
+    def _draw_kill(self, surf):
+        """Banahögg (P24b): hvítur ljómi um Bossinn fyrstu KILL_FLASH_MS og hvítur hringur
+        sem þenst hratt út og þynnist, á stað Bossins í heiminum."""
+        if self._kill_pos is None:
+            return
+        cam = self.run.camera.offset()
+        x = int((self._kill_pos[0] - cam[0]) * SCALE)
+        y = int((self._kill_pos[1] - cam[1]) * SCALE)
+        t = self._kill_ms
+        if t < KILL_FLASH_MS:
+            k = 1.0 - t / KILL_FLASH_MS
+            lv = int(round(k * GLOW_LEVELS))
+            if lv > 0:
+                levels = self._get("kill_glow", lambda: _glow_levels(KILL_FLASH_RADIUS,
+                                                                    (255, 255, 255), 1.2))
+                g = levels[lv - 1]
+                surf.blit(g, g.get_rect(center=(x, y)), special_flags=pygame.BLEND_RGB_ADD)
+        u = t / KILL_MS
+        e = _ease_out(u)
+        r = int(KILL_RING_R[0] + (KILL_RING_R[1] - KILL_RING_R[0]) * e) // UI_PX * UI_PX
+        w = max(UI_PX, int(KILL_RING_W[0] + (KILL_RING_W[1] - KILL_RING_W[0]) * u)
+                // UI_PX * UI_PX)
+        a = int(255 * (1.0 - u) ** 0.8)
+        if r > w and a > 0:
+            layer = self._get("wave_layer", lambda: pygame.Surface(WINDOW, pygame.SRCALPHA))
+            box = pygame.Rect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4).clip(layer.get_rect())
+            if box.w <= 0 or box.h <= 0:
+                return
+            layer.fill((0, 0, 0, 0), box)
+            pygame.draw.circle(layer, (*KILL_RING_COLOR, a), (x, y), r, w)
+            surf.blit(layer, box.topleft, box)
 
     def _sprite_h(self, name):
         assets = getattr(getattr(self.run, "game", None), "assets", None)
@@ -407,10 +476,13 @@ class BossFrameAddon(Addon):
         intro = self._intro_ms()
         if self._gray > 0:
             self._draw_gray(surf, boss)
+        if self.kill_flash_active():
+            self._draw_kill(surf)
         wave = wave_progress(boss)
         if wave is not None:
             self._draw_wave(surf, boss, wave)
-        if self._phase_ms is not None and self._phase_ms < PHASE_FLASH_MS:
+        if self._phase_ms is not None and \
+                PHASE_FLASH_DELAY_MS <= self._phase_ms < PHASE_FLASH_DELAY_MS + PHASE_FLASH_MS:
             self._draw_phase_flash(surf, boss)
         if intro is not None and self.run.boss_card_visible():
             self._draw_card_frame(surf, boss, intro)
@@ -533,7 +605,7 @@ class BossFrameAddon(Addon):
 
     # Fasaskipti
     def _draw_phase_flash(self, surf, boss):
-        k = 1.0 - self._phase_ms / PHASE_FLASH_MS
+        k = (1.0 - (self._phase_ms - PHASE_FLASH_DELAY_MS) / PHASE_FLASH_MS) * PHASE_FLASH_PEAK
         lv = int(round(k * GLOW_LEVELS))
         if lv <= 0:
             return

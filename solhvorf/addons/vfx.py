@@ -71,8 +71,16 @@ CRIT_RING_MS = 210
 CRIT_STAR = 8
 CRIT_RAYS = 13                  # lengd krossgeisla
 CRIT_RAYS_MS = 110
-SPARK_WHITE_MIX = 0.45
-SPARK_START_PX = 3              # neistar byrja utan við miðju (sjást í hit stop)          # litir neista: litur veru blandaður við hvítt
+SPARK_WHITE_MIX = 0.45          # litir neista: litur veru blandaður við hvítt
+SPARK_START_PX = 3              # neistar byrja utan við miðju (sjást í hit stop)
+# P24b: neistar og höggstjarna byrja UTAN við útlínu verunnar (í höggstefnu), í gylltum
+# og appelsínugulum lit með dökkri brún (sjást á hvítu höggblikki verunnar í hit stop).
+HIT_OUTSIDE_PAD = 2             # px utan við hálfa breidd sprite-sins
+HIT_OUTSIDE_MAX = 11            # mest þetta frá miðju (stærri verur)
+HIT_SPARK_COLORS = (PALE_GOLD, GOLD, ORANGE)
+HIT_EDGE_COLOR = _rgb(PALETTE["k"])     # dökk brún undir neistum (heimslag)
+HIT_STAR_COLOR = GOLD
+CRIT_STAR_COLOR = PALE_GOLD
 
 # Sveifla
 SWING_TRAIL_MS = 150
@@ -89,26 +97,39 @@ BLAST_SPARKS = 10
 BLAST_MS = 260
 
 # Dash
-DASH_DUST_START = 5             # hnoðrar þar sem Sunna leggur af stað
+DASH_DUST_START = 4             # hnoðrar þar sem Sunna leggur af stað (lágt, breitt ský)
 DASH_DUST_END = 3
 DASH_DUST_MS = 380
+DASH_CLOUD_MS = 440             # skýið við upphaf: þenst og þynnist
+DASH_CLOUD_W = 7                # hálf breidd skýsins (px)
+DASH_CLOUD_R = (2, 5)           # radíus hnoðranna (byrjun, lok)
 DASH_STREAK_MS = 130
 DASH_STREAK_ROWS = (-7, -3, 2)  # y-hliðrun ráka (px frá miðju Sunnu)
 DASH_STREAK_LEVEL = 0.55
 DASH_STREAK_GAP = 7          # rákirnar enda 7 px fyrir aftan Sunnu
 WALK_DUST_EVERY_PX = 12.0       # annað hvert skref (STRIDE 6 px)
-WALK_DUST_MS = 260
+WALK_DUST_MS = 340
+WALK_DUST_PUFFS = 2
 FEET_DY = 6
 DUST_COLORS = {1: (_rgb(PALETTE["g"]), _rgb(PALETTE["s"])),
                2: (_rgb(PALETTE["s"]), _rgb(PALETTE["w"])),
                3: (_rgb(PALETTE["T"]), _rgb(PALETTE["t"]))}
 
-# Dauði óvina
-DEATH_SMOKE_MS = 560
-DEATH_SHARD_MS = 520
-DEATH_WISP_MS = 700
+# Dauði óvina (P24b: stærri, skýrari lögun og lengri en lituðu korn agnakerfisins)
+DEATH_SMOKE_MS = 560            # reykur annars staðar (Blossi, sprengingar)
+DEATH_COLUMN_MS = 950           # ryksúla þar sem óvinur dó
+DEATH_COLUMN_DELAY = 40         # súlan rís rétt á eftir kornunum
+DEATH_COLUMN_H = 14             # hæð súlunnar (px) í byrjun
+DEATH_SHARD_MS = 520            # brot úr tunnum
+DEATH_BIG_SHARD_MS = 1000       # stór brot úr óvini liggja lengur
+DEATH_BIG_SHARDS = 3            # 2–3 stór brot ...
+DEATH_SMALL_SHARDS = 3          # ... og fáein smá
+DEATH_WISP_MS = 1050            # vofa sem stígur upp og leysist upp
+DEATH_GHOST_RISE = 16           # px sem vofan rís
+DEATH_GHOST_STEPS = 4           # upplausn í 4 römmum
+DEATH_GHOST_COLOR = tuple(int(a + (b - a) * 0.35) for a, b in zip(CREAM, ICE))
+DEATH_GHOST_EDGE = _rgb(PALETTE["s"])
 DEATH_PUFFS = 4
-DEATH_SHARDS = 6
 DEATH_WISPS = 4
 ELITE_MULT = 1.7
 ELITE_RING = (5, 22, 2)
@@ -137,9 +158,18 @@ BARREL_STAVES = 7
 BARREL_DROPS = 4
 CHEST_COINS = 8
 CHEST_MS = 700
-LID_MS = 400
-BEAM_MS = 520
-BEAM_H = 30
+# Lok kistunnar (P24b): skýst upp og til hliðar, lendir á gólfinu og dofnar þar strax.
+LID_VY = -80.0                  # px/s upp
+LID_VX = 26.0                   # px/s til hliðar
+LID_GRAVITY = 600.0
+LID_GROUND = 6.0                # px neðan við upphafsstað (gólfið við kistuna)
+LID_FADE_MS = 120               # dofnar (dither) á þessum tíma eftir lendingu
+LID_LAND_MS = 1000.0 * (-LID_VY + math.sqrt(LID_VY * LID_VY + 2 * LID_GRAVITY * LID_GROUND)) \
+    / LID_GRAVITY
+LID_MS = LID_LAND_MS + LID_FADE_MS
+BEAM_MS = 560
+BEAM_H = 34
+BEAM_W = 9                      # breidd geislans neðst (keila: mjókkar upp)
 RUNE_RING_MS = 420
 RUNE_SPARKS = 10
 RUNE_CONVERGE_MS = 480
@@ -201,10 +231,11 @@ def _ease_out(f):
 
 class Effect:
     __slots__ = ("kind", "layer", "x", "y", "age", "life", "delay", "angle", "size",
-                 "color", "data")
+                 "color", "data", "edge")
 
     def __init__(self):
         self.data = None
+        self.edge = False           # P24b: dökk brún á heimslaginu undir (neistar, stjarna)
 
 
 class VfxAddon(Addon):
@@ -217,7 +248,9 @@ class VfxAddon(Addon):
         self.active = []
         self.rng = random.Random(VFX_SEED_SALT)
         self._puffs = {}            # (r, color, hi, dither) -> Surface (cache)
+        self._ghosts = {}           # (sprite, þrep) -> vofumynd (cache)
         self._colors = {}           # sprite -> neistalitir
+        self._halfw = {}            # sprite -> hálf breidd (px)
         self._draw = {
             "sparks": self._d_sparks, "ring": self._d_ring, "star": self._d_star,
             "rays": self._d_rays, "swing": self._d_swing, "trail": self._d_trail,
@@ -283,7 +316,7 @@ class VfxAddon(Addon):
         return [e for e in self.active if e.kind == kind]
 
     def spawn(self, kind, pos, life, layer=EMISSIVE, delay=0.0, angle=0.0, size=0.0,
-              color=WHITE, data=None):
+              color=WHITE, data=None, edge=False):
         if self._free:
             e = self._free.pop()
         else:
@@ -292,6 +325,7 @@ class VfxAddon(Addon):
         e.x, e.y = float(pos[0]), float(pos[1])
         e.age, e.life, e.delay = 0.0, float(life), float(delay)
         e.angle, e.size, e.color, e.data = float(angle), float(size), color, data
+        e.edge = edge
         self.active.append(e)
         return e
 
@@ -345,6 +379,66 @@ class VfxAddon(Addon):
         except KeyError:
             return 16
 
+    def _assets(self):
+        return getattr(getattr(self.run, "game", None), "assets", None)
+
+    def _half_width(self, name):
+        """Hálf breidd sýnilega hluta sprite-sins (px, án útlínu); í cache."""
+        hw = self._halfw.get(name)
+        if hw is None:
+            hw = 7
+            assets = self._assets()
+            if assets is not None and name:
+                try:
+                    img = assets.sprite(name, outline=False)
+                    r = img.get_bounding_rect()
+                    if r.w > 0:
+                        hw = max(3, (r.w + 1) // 2)
+                except KeyError:
+                    pass
+            self._halfw[name] = hw
+        return hw
+
+    def _ghost(self, name, step):
+        """Vofa veru: ljós skuggamynd sprite-sins sem leysist upp í DEATH_GHOST_STEPS
+        þrepum (heil, köflótt, strjál, örfáir pixlar) og teygist upp; í cache."""
+        key = (name, step)
+        img = self._ghosts.get(key)
+        if img is not None:
+            return img
+        assets = self._assets()
+        src = None
+        if assets is not None and name:
+            try:
+                src = assets.sprite(name, outline=False)
+            except KeyError:
+                src = None
+        if src is None:
+            src = pygame.Surface((9, 10), pygame.SRCALPHA)
+            src.fill((255, 255, 255, 255))
+        w, h = src.get_size()
+        stretch = step                          # teygist upp um 1 px per þrep
+        img = pygame.Surface((w, h + stretch), pygame.SRCALPHA)
+        img.fill((0, 0, 0, 0))
+        solid = set()
+        for y in range(h):
+            for x in range(w):
+                if src.get_at((x, y)).a:
+                    solid.add((x, y))
+        for (x, y) in solid:
+            yy = y + stretch - (stretch * (h - y)) // max(1, h)    # efri hluti teygist
+            if step == 1 and (x + y) % 2:
+                continue
+            if step == 2 and (x % 2 or (y + x // 2) % 2):
+                continue
+            if step >= 3 and ((x * 7 + y * 3) % 5):
+                continue
+            edge = any((x + dx, y + dy) not in solid
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            img.set_at((x, yy), (*(DEATH_GHOST_EDGE if edge else DEATH_GHOST_COLOR), 255))
+        self._ghosts[key] = img
+        return img
+
     def _spark_data(self, n, angle, spread, dist, colors, length=HIT_SPARK_LEN):
         rng = self.rng
         out = []
@@ -356,8 +450,8 @@ class VfxAddon(Addon):
         return out
 
     def _sparks(self, pos, n, angle, spread, dist, colors, life, gravity=0.0, delay=0.0,
-                length=HIT_SPARK_LEN):
-        return self.spawn("sparks", pos, life, delay=delay, size=gravity,
+                length=HIT_SPARK_LEN, edge=False):
+        return self.spawn("sparks", pos, life, delay=delay, size=gravity, edge=edge,
                           data=self._spark_data(n, angle, spread, dist, colors, length))
 
     def _puff_data(self, n, spread_x, spread_y, r0, r1, rise, drift=(0.0, 0.0)):
@@ -376,6 +470,39 @@ class VfxAddon(Addon):
         return self.spawn(kind, pos, life, layer=OVER, color=cols, delay=delay,
                           data=self._puff_data(n, spread[0], spread[1], radius[0],
                                                radius[1], rise, drift))
+
+    def _column(self, base, n, life, k, colors):
+        """Ryksúla: hnoðrar raðaðir upp frá fótum veru, efri hnoðrar rísa hærra og
+        breiðast meira (lögunin les sem súla sem leysist upp)."""
+        rng = self.rng
+        data = []
+        for i in range(n):
+            t = i / max(1, n - 1)                    # 0 neðst … 1 efst
+            dy = -t * DEATH_COLUMN_H * k
+            r0 = 2 if t > 0.3 else 3
+            r1 = int(3 + 2 * k * t) + (i % 2)
+            rise = (4 + 14 * t) * k * rng.uniform(0.8, 1.0)
+            side = -1 if i % 2 else 1
+            x0 = side * (5 - 3 * t) * k * rng.uniform(0.6, 1.0)    # breiðari neðst
+            vx = side * rng.uniform(2.0, 6.0) * (1.4 - t) * k
+            data.append((x0, dy, r0, r1, rise, vx, 0.0))
+        return self.spawn("smoke", base, life, layer=OVER, color=colors,
+                          delay=DEATH_COLUMN_DELAY, size=2.0, data=data)
+
+    def _death_shards(self, raw, k):
+        """2–3 stór brot (með dökkri brún) sem þeytast út og lenda, og fáein smá."""
+        rng = self.rng
+        out = []
+        big = DEATH_BIG_SHARDS if k <= 1.0 else DEATH_BIG_SHARDS + 1
+        for i in range(big + DEATH_SMALL_SHARDS):
+            is_big = i < big
+            a = math.tau * (i + rng.uniform(0.1, 0.9)) / (big if is_big else DEATH_SMALL_SHARDS)
+            s = (38 if is_big else 52) * k * rng.uniform(0.6, 1.0)
+            col = raw[i % len(raw)]
+            size = (3 + (i % 2)) if is_big else 1 + (i % 2)
+            out.append((math.cos(a) * s, math.sin(a) * s * 0.5 - (55 if is_big else 40)
+                        * rng.uniform(0.7, 1.0), col, size, rng.uniform(4, 8)))
+        return out
 
     def _shard_data(self, n, colors, speed, up, size=1, angle=None, spread=360):
         rng = self.rng
@@ -402,28 +529,31 @@ class VfxAddon(Addon):
             ang = math.degrees(math.atan2(pos.y - origin.y, pos.x - origin.x))
         else:
             ang = 0.0
-        cols = self._sprite_colors(getattr(target, "sprite", None))
+        name = getattr(target, "sprite", None)
         y = pos.y - 2
         p = (pos.x, y)
-        # höggstjarnan situr á snertifletinum (hlið skotmarksins sem snýr að Sunnu)
-        rad = min(6.0, float(getattr(target, "radius", 4) or 4))
+        # P24b: neistar og höggstjarna byrja utan við útlínu verunnar, í höggstefnu
+        # (sjást á hvítu höggblikkinu í hit stop); gyllt/appelsínugult með dökkri brún.
         a = math.radians(ang)
-        contact = (pos.x - math.cos(a) * rad, y - math.sin(a) * rad)
+        out = min(HIT_OUTSIDE_MAX, self._half_width(name) + HIT_OUTSIDE_PAD)
+        ex = (pos.x + math.cos(a) * out, y + math.sin(a) * out)
         if crit:
-            colors = (PALE_GOLD, GOLD) + cols[:1]
-            self._sparks(p, CRIT_SPARKS, ang, HIT_SPARK_SPREAD + 25, CRIT_SPARK_DIST, colors,
-                         CRIT_SPARK_MS, length=HIT_SPARK_LEN + 1)
+            self._sparks(ex, CRIT_SPARKS, ang, HIT_SPARK_SPREAD + 25, CRIT_SPARK_DIST,
+                         HIT_SPARK_COLORS, CRIT_SPARK_MS, length=HIT_SPARK_LEN + 1,
+                         edge=True)
             r0, r1, w = CRIT_RING
             self.spawn("ring", p, CRIT_RING_MS, size=r1, color=GOLD, data=(r0, w))
-            self.spawn("star", contact, HIT_STAR_MS, size=CRIT_STAR, color=PALE_GOLD)
+            self.spawn("star", ex, HIT_STAR_MS, size=CRIT_STAR, color=CRIT_STAR_COLOR,
+                       edge=True)
             self.spawn("rays", p, CRIT_RAYS_MS, size=CRIT_RAYS, angle=45, color=GOLD,
                        data=4)
         else:
-            self._sparks(p, HIT_SPARKS, ang, HIT_SPARK_SPREAD, HIT_SPARK_DIST,
-                         (PALE_GOLD, WHITE) + cols, HIT_SPARK_MS)
+            self._sparks(ex, HIT_SPARKS, ang, HIT_SPARK_SPREAD, HIT_SPARK_DIST,
+                         HIT_SPARK_COLORS, HIT_SPARK_MS, edge=True)
             r0, r1, w = HIT_RING
             self.spawn("ring", p, HIT_RING_MS, size=r1, color=CREAM, data=(r0, w))
-            self.spawn("star", contact, HIT_STAR_MS, size=HIT_STAR, color=WHITE)
+            self.spawn("star", ex, HIT_STAR_MS, size=HIT_STAR, color=HIT_STAR_COLOR,
+                       edge=True)
 
     def _on_killed(self, enemy_id=None, elite=False, lit=True, had_loot=False, pos=None, **_):
         if pos is None:
@@ -437,24 +567,26 @@ class VfxAddon(Addon):
                        spread=(5 * k, 4 * k), radius=(2, 4 * k), rise=12 * k,
                        kind="smoke", colors=(SHADOW_SMOKE, SHADOW_SMOKE_HI))
         elif anim.style_of(enemy_id) == anim.HOVER:
+            # Vofa: ljós skuggamynd verunnar stígur upp og leysist upp í 4 römmum,
+            # með slæðum sem fylgja henni.
             light = (CREAM, _mix(raw[0], WHITE, 0.4), _rgb(PALETTE["s"]))
             rng = self.rng
             n = int(DEATH_WISPS * k)
-            wisps = [((i - (n - 1) / 2) * 3.0 + rng.uniform(-1, 1), rng.uniform(-3, 3),
-                      rng.uniform(12, 22) * k, rng.uniform(0, 6.28), rng.randint(5, 8),
+            wisps = [((i - (n - 1) / 2) * 4.0 + rng.uniform(-1, 1), rng.uniform(-2, 4),
+                      rng.uniform(14, 24) * k, rng.uniform(0, 6.28), rng.randint(6, 9),
                       light[i % len(light)])
                      for i in range(n)]
-            self.spawn("wisps", (pos.x, cy), DEATH_WISP_MS * k, layer=OVER, data=wisps)
+            self.spawn("wisps", (pos.x, cy), DEATH_WISP_MS * k, layer=OVER,
+                       size=DEATH_GHOST_RISE * k, data=(enemy_id, pos.y, wisps))
         else:
+            # Ryksúla (hnoðrar í lóðréttri súlu sem rísa og breiðast) og 2–3 stór brot.
             mid = raw[min(1, len(raw) - 1)]
             smoke = (_mix(SMOKE_HI, mid, 0.25), _mix(_rgb(PALETTE["s"]), mid, 0.15))
-            self._dust((pos.x, cy), int(DEATH_PUFFS * k) + 1, DEATH_SMOKE_MS * k,
-                       spread=(6 * k, 4 * k), radius=(2, 4 * k), rise=12 * k,
-                       kind="smoke", colors=smoke)
-            self.spawn("shards", (pos.x, cy), DEATH_SHARD_MS * k, layer=OVER,
+            self._column((pos.x, pos.y + 2), int(DEATH_PUFFS * k) + 2, DEATH_COLUMN_MS * k,
+                         k, smoke)
+            self.spawn("shards", (pos.x, cy), DEATH_BIG_SHARD_MS * k, layer=OVER,
                        size=h * 0.3 + 2,
-                       data=self._shard_data(int(DEATH_SHARDS * k), raw, 45 * k, 45,
-                                             size=2))
+                       data=self._death_shards(raw, k))
         if elite:
             r0, r1, w = ELITE_RING
             self.spawn("ring", (pos.x, cy), ELITE_RING_MS, size=r1, color=GOLD, data=(r0, w))
@@ -477,10 +609,21 @@ class VfxAddon(Addon):
         if pos is None or player is None:
             return
         d = getattr(player, "dash_dir", None)
-        back = math.degrees(math.atan2(-d.y, -d.x)) if d is not None and d.length_squared() else 180
-        self._dust((pos.x, pos.y + FEET_DY - 1), DASH_DUST_START, DASH_DUST_MS,
-                   spread=(5, 1), radius=(1, 2), rise=4,
-                   drift=(math.cos(math.radians(back)) * 10, math.sin(math.radians(back)) * 6))
+        bx, by = (-d.x, -d.y) if d is not None and d.length_squared() else (-1.0, 0.0)
+        # P24b: lágt, breitt ský (3–4 flatir hnoðrar) sem þenst út til hliðanna og
+        # þynnist; ekki hnöttóttur steinn.
+        rng = self.rng
+        n = DASH_DUST_START
+        data = []
+        for i in range(n):
+            side = -1 if i % 2 == 0 else 1
+            dx = side * (1 + (i // 2) * DASH_CLOUD_W * 0.6) + rng.uniform(-1, 1)
+            data.append((dx, rng.uniform(-0.5, 0.5), DASH_CLOUD_R[0], DASH_CLOUD_R[1] + (i % 2),
+                         rng.uniform(1.0, 2.5),
+                         side * rng.uniform(4, 7) + bx * 6, by * 3))
+        cols = DUST_COLORS.get(self._biome(), DUST_COLORS[1])
+        self.spawn("dust", (pos.x, pos.y + FEET_DY - 1), DASH_CLOUD_MS, layer=OVER, color=cols,
+                   size=1.0, data=data)
 
     def _on_flare(self, pos=None, **_):
         if pos is None:
@@ -531,7 +674,7 @@ class VfxAddon(Addon):
         if pos is None:
             return
         p = (pos.x, pos.y - 4)
-        self.spawn("lid", p, LID_MS, layer=OVER)
+        self.spawn("lid", p, LID_MS, layer=OVER, data=1 if self.rng.random() < 0.5 else -1)
         self.spawn("beam", p, BEAM_MS, size=BEAM_H, color=PALE_GOLD)
         n = max(3, min(CHEST_COINS, int(silver) or CHEST_COINS))
         self.spawn("shards", p, CHEST_MS, layer=OVER, size=7,
@@ -717,8 +860,9 @@ class VfxAddon(Addon):
             return
         if self._was_dash:
             self._was_dash = False
-            self._dust((pos.x, pos.y + FEET_DY - 1), DASH_DUST_END, DASH_DUST_MS * 0.8,
-                       spread=(4, 1), radius=(1, 2), rise=3)
+            e = self._dust((pos.x, pos.y + FEET_DY - 1), DASH_DUST_END, DASH_DUST_MS * 0.8,
+                           spread=(5, 0), radius=(1, 3), rise=2)
+            e.size = 1.0                # P24b: lágt ryk þar sem hún stoppar (ekki krossar)
         if last is None or state != "move" or not getattr(player, "moving", False):
             return
         self._walk_px += math.hypot(pos.x - last[0], pos.y - last[1])
@@ -726,8 +870,12 @@ class VfxAddon(Addon):
             self._walk_px -= WALK_DUST_EVERY_PX
             if self._walk_px > WALK_DUST_EVERY_PX:
                 self._walk_px = 0.0
-            self._dust((pos.x, pos.y + FEET_DY), 1, WALK_DUST_MS, spread=(1, 0),
-                       radius=(1, 1), rise=2)
+            # P24b: tveir litlir, flatir hnoðrar (sést en lágstemmt)
+            mvx = pos.x - last[0]
+            back = -6.0 if mvx > 0 else (6.0 if mvx < 0 else 0.0)
+            e = self._dust((pos.x, pos.y + FEET_DY), WALK_DUST_PUFFS, WALK_DUST_MS,
+                           spread=(2, 0), radius=(1, 2), rise=2, drift=(back, 0))
+            e.size = 1.0
 
     def _track_projectiles(self):
         pool = getattr(self.run, "projectiles", None)
@@ -744,6 +892,37 @@ class VfxAddon(Addon):
     def draw_over(self, surf, cam, alpha):
         if self.active:
             self._draw_layer(surf, cam, alpha, OVER)
+            self._draw_edges(surf, cam)
+
+    def _draw_edges(self, surf, cam):
+        """Dökk brún á heimslaginu undir neistum og höggstjörnu sem eru merkt `edge`
+        (meðan þau eru í fullri birtu): emissive-liturinn leggst ofan á dökkan grunn og
+        sker sig því frá hvítu höggblikki verunnar."""
+        ox, oy = cam
+        vis = self.visible
+        dark = HIT_EDGE_COLOR
+        line = pygame.draw.line
+        for e in self.active:
+            if not e.edge or e.age < e.delay or not vis(e.x, e.y):
+                continue
+            f = min(1.0, (e.age - e.delay) / e.life) if e.life > 0 else 1.0
+            if f >= 0.45:
+                continue
+            x, y = e.x - ox, e.y - oy
+            if e.kind == "sparks":
+                ease = _ease_out(f)
+                grav = e.size * f * f
+                for dx, dy, dist, _col, ln in e.data:
+                    d = SPARK_START_PX + dist * ease
+                    hx, hy = x + dx * d, y + dy * d + grav
+                    tail = max(1.0, ln * (1.0 - f))
+                    line(surf, dark, (round(hx), round(hy)),
+                         (round(hx - dx * tail), round(hy - dy * tail)), 3)
+            elif e.kind == "star":
+                s = int(e.size)
+                cx, cy = round(x), round(y)
+                surf.fill(dark, (cx - s - 1, cy - 1, 2 * s + 3, 3))
+                surf.fill(dark, (cx - 1, cy - s - 1, 3, 2 * s + 3))
 
     def draw_emissive(self, surf, cam, alpha):
         if self.active:
@@ -767,10 +946,11 @@ class VfxAddon(Addon):
         lvl = _level(f)
         grav = e.size * f * f
         line = pygame.draw.line
+        first = PALE_GOLD if e.edge else WHITE
         for dx, dy, dist, col, ln in e.data:
             d = SPARK_START_PX + dist * ease
             hx, hy = x + dx * d, y + dy * d + grav
-            c = _scale(WHITE if f < 0.2 else col, lvl)
+            c = _scale(first if f < 0.2 else col, lvl)
             tail = max(1.0, ln * (1.0 - f))
             line(surf, c, (round(hx), round(hy)), (round(hx - dx * tail), round(hy - dy * tail)))
 
@@ -795,7 +975,7 @@ class VfxAddon(Addon):
         for i in range(1, d + 1):
             for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
                 surf.set_at((cx + sx * i, cy + sy * i), dim)
-        fill(WHITE, (cx - 1, cy - 1, 3, 3))
+        fill(PALE_GOLD if e.edge else WHITE, (cx - 1, cy - 1, 3, 3))
 
     def _d_rays(self, surf, e, x, y, f, cam, alpha):
         n = int(e.data)
@@ -887,16 +1067,26 @@ class VfxAddon(Addon):
         surf.set_at((cx, base - h - 3), _scale(GOLD, lvl * 0.7))
 
     def _d_beam(self, surf, e, x, y, f, cam, alpha):
+        """Ljósgeisli kistunnar (P24b): keila sem mjókkar upp og dofnar upp á við og
+        með tímanum; strjálli (dithered) ofarlega, bjartur kjarni neðst."""
         h = int(e.size * _ease_out(min(1.0, f * 2.0)))
-        w = 6 if f < 0.4 else (4 if f < 0.7 else 2)
+        if h < 2:
+            return
         cx, base = round(x), round(y)
         lvl = _level(f)
-        seg = max(1, h // 3)
-        for i, k in enumerate((0.45, 0.28, 0.14)):
-            top = base - seg * (i + 1)
-            surf.fill(_scale(e.color, k * lvl), (cx - w // 2, top, w, seg))
-            surf.fill(_scale(WHITE, (k + 0.3) * lvl), (cx, top, 1, seg))     # bjartur kjarni
-        surf.fill(_scale(WHITE, 0.7 * lvl), (cx - w // 2 + 1, base - 2, max(1, w - 2), 2))
+        w0 = BEAM_W - int(4 * f)                 # keilan þrengist þegar hún dofnar
+        fill = surf.fill
+        for i in range(h):
+            u = i / h                            # 0 neðst … 1 efst
+            half = max(0, int(round((w0 / 2.0) * (1.0 - u) ** 1.3)))
+            k = (0.6 * (1.0 - u) ** 1.4 + 0.05) * lvl
+            yy = base - 1 - i
+            if u > 0.55 and (i + int(e.age // 60)) % 2:
+                continue                         # dither efst
+            if half > 0:
+                fill(_scale(e.color, k), (cx - half, yy, 2 * half + 1, 1))
+            fill(_scale(WHITE, min(1.0, k + 0.25)), (cx, yy, 1, 1))      # kjarni
+        fill(_scale(WHITE, 0.6 * lvl), (cx - 2, base - 2, 5, 2))
 
     def _d_converge(self, surf, e, x, y, f, cam, alpha):
         player = self._player()
@@ -917,8 +1107,8 @@ class VfxAddon(Addon):
                              (round(px - dx / dl * 2), round(py - dy / dl * 2)))
 
     # Heimslag (lýst)
-    def _puff(self, r, color, hi, dither):
-        key = (r, color, hi, dither)
+    def _puff(self, r, color, hi, dither, flat=False):
+        key = (r, color, hi, dither, flat)
         img = self._puffs.get(key)
         if img is None:
             size = 2 * r + 1
@@ -928,6 +1118,20 @@ class VfxAddon(Addon):
             for py in range(-r, r + 1):
                 for px in range(-r, r + 1):
                     d2 = px * px + py * py
+                    if flat:                    # flatur hnoðri: lágur sporbaugur (ryk við gólf)
+                        if py > 0:
+                            continue
+                        e2 = px * px + (1.35 * py) * (1.35 * py)
+                        if e2 > lim:
+                            continue
+                        if e2 > (r - 0.6) * (r - 0.6) and (px + py) % 2:
+                            continue
+                        if dither == 1 and (px + py) % 2:
+                            continue
+                        if dither == 2 and (px % 2 or py % 2):
+                            continue
+                        img.set_at((px + r, py + r), hi if py <= -r * 0.35 else color)
+                        continue
                     if d2 > lim:
                         continue
                     if r > 1 and d2 > core and (px + py) % 2:   # mjúkur, dithered jaðar
@@ -945,13 +1149,16 @@ class VfxAddon(Addon):
         color, hi = e.color
         dither = _dither_step(f)
         ease = _ease_out(f)
+        flat = e.size == 1.0
+        airy = e.size == 2.0                    # ryksúla: efri hnoðrar þynnri frá byrjun
         for dx, dy, r0, r1, rise, vx, vy in e.data:
             r = int(r0 + (r1 - r0) * ease)
             if r < 1:
                 r = 1
-            if f > 0.85:
+            if f > 0.85 and not flat:
                 r = max(1, r - 1)
-            img = self._puff(r, color, hi, dither)
+            d = min(2, dither + 1) if airy and dy < -4 else dither
+            img = self._puff(r, color, hi, d, flat)
             px = x + dx + vx * ease
             py = y + dy + vy * ease - rise * ease
             surf.blit(img, (round(px) - r, round(py) - r))
@@ -973,13 +1180,34 @@ class VfxAddon(Addon):
                 tl = _land_time(vy, ground)
                 px = x + vx * (tl + min(t - tl, 0.08) * 0.5)
                 py = y + ground
-            surf.fill(col, (round(px), round(py), sz, 1 if sz == 1 else max(1, sz - 1)))
+            rx, ry = round(px), round(py)
+            if sz >= 3:
+                # stórt brot: dökk brún, litur og ljós punktur efst til vinstri
+                hgt = sz - 1
+                surf.fill(HIT_EDGE_COLOR, (rx - 1, ry - 1, sz + 2, hgt + 2))
+                surf.fill(col, (rx, ry, sz, hgt))
+                surf.fill(_mix(col, WHITE, 0.45), (rx, ry, 1, 1))
+                surf.fill(_scale(col, 0.6), (rx + 1, ry + hgt - 1, sz - 1, 1))
+            else:
+                surf.fill(col, (rx, ry, sz, 1 if sz == 1 else max(1, sz - 1)))
 
     def _d_wisps(self, surf, e, x, y, f, cam, alpha):
         dither = _dither_step(f)
         # Slæða: borði sem stígur og bylgjast; breiðari neðst, mjókkar upp í odd.
         ease = _ease_out(f)
-        for i, (dx, dy, rise, ph, ln, col) in enumerate(e.data):
+        data = e.data
+        if isinstance(data, tuple):
+            name, foot_y, data = data
+            # Vofan: skuggamynd verunnar stígur upp og leysist upp í 4 þrepum.
+            step = min(DEATH_GHOST_STEPS - 1, int(f * DEATH_GHOST_STEPS * 1.15))
+            if f < 0.92:
+                img = self._ghost(name, step)
+                gw, gh = img.get_size()
+                rise = e.size * ease
+                sway = round(math.sin(f * 7.0) * 1.2)
+                gy = foot_y - (e.y - y) + 6 - gh - rise
+                surf.blit(img, (round(x - gw / 2) + sway, round(gy)))
+        for i, (dx, dy, rise, ph, ln, col) in enumerate(data):
             if dither == 2 and i % 2:
                 continue
             base_y = y + dy - rise * ease
@@ -997,18 +1225,40 @@ class VfxAddon(Addon):
                     surf.set_at((px + 1, py), dim)
 
     def _d_lid(self, surf, e, x, y, f, cam, alpha):
-        t = (e.age - e.delay) / 1000.0
-        vy = -95.0
-        dy = vy * t + 0.5 * 420.0 * t * t
-        if dy > 2:
-            dy = 2
-        w = max(2, int(round(10 * abs(math.cos(f * math.pi * 1.5)))))
-        if dy >= 2 and int(e.age // 40) % 2:      # lent: blikkar og hverfur
+        """Lokið skýst upp og til hliðar, snýst (breidd), lendir á gólfinu við kistuna
+        og dofnar þar á LID_FADE_MS (dither); situr aldrei blikkandi."""
+        ms = e.age - e.delay
+        side = e.data if e.data in (1, -1) else 1
+        landed = ms >= LID_LAND_MS
+        t = min(ms, LID_LAND_MS) / 1000.0
+        dy = LID_VY * t + 0.5 * LID_GRAVITY * t * t
+        dx = side * LID_VX * t
+        if landed:
+            dy = LID_GROUND
+            fade = (ms - LID_LAND_MS) / LID_FADE_MS
+            if fade >= 1.0:
+                return
+            w = 10
+        else:
+            fade = 0.0
+            w = max(2, int(round(10 * abs(math.cos(ms / LID_LAND_MS * math.pi * 1.5)))))
+        lx, ly = round(x + dx - w / 2), round(y - 4 + dy)
+        if fade <= 0.0:
+            surf.fill(WOOD_DARK, (lx - 1, ly - 1, w + 2, 5))
+            surf.fill(WOOD, (lx, ly, w, 3))
+            surf.fill(GOLD, (lx, ly + 1, w, 1))
             return
-        lx, ly = round(x - w / 2), round(y - 4 + dy)
-        surf.fill(WOOD_DARK, (lx - 1, ly - 1, w + 2, 5))
-        surf.fill(WOOD, (lx, ly, w, 3))
-        surf.fill(GOLD, (lx, ly + 1, w, 1))
+        # dofnar: köflótt, svo strjált
+        sparse = fade >= 0.5
+        for i in range(-1, w + 1):
+            for j in range(-1, 4):
+                if sparse and (i % 3 or j % 2):
+                    continue
+                if not sparse and (i + j) % 2:
+                    continue
+                c = WOOD_DARK if (i < 0 or i >= w or j < 0 or j > 2) else (
+                    GOLD if j == 1 else WOOD)
+                surf.set_at((lx + i, ly + j), c)
 
 
 def _land_time(vy, ground):

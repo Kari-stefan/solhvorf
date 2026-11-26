@@ -32,7 +32,8 @@ import random
 
 import pygame
 
-from ..config import LAMP, TILE, VIEW
+from ..config import LAMP, PALETTE, TILE, VIEW
+from ..render import anim as _anim
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_CRACK, T_ICE, T_WALL
 from . import Addon
@@ -53,18 +54,23 @@ CULL_MARGIN = 24            # px utan sýnar sem enn er reiknað
 
 # Bjarmi: lögun (gráskali) = þrep af (1 − d/r)^HALO_EXP
 HALO_EXP = 1.7
-HALO_BANDS = 4
+HALO_BANDS = 8              # P24b: fleiri, grynnri þrep (ekki skotskífa) ...
 HALO_R_STEP = 2             # radíus í heilum þrepum (færri myndir í cache)
 HALO_LEVELS = 16            # styrkur í 1/16 þrepum
-HALO_EDGE_LO = 0.62         # checker-rönd: frac í (LO, HI] fær næsta þrep á öðrum hverjum px
+HALO_EDGE_LO = 0.62         # (eldri checker-rönd; P24b notar Bayer-dither yfir allt þrepið)
 HALO_EDGE_HI = 0.86
+BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+HALO_WOBBLE = 0.07          # ... og ójafn jaðar: radíus sveiflast ±7 % eftir horni
+HALO_WOBBLE_WAVES = ((3, 0.55), (5, 0.30), (8, 0.15))    # (bylgjur á hring, vægi)
 
 # Lampi Sunnu
 LAMP_OFFSET = (5, -1)               # loginn í lampanum miðað við pos (x speglast; vinstri −6)
 LAMP_OFFSET_LEFT = -6
-LAMP_HALO_FRAC = 0.42               # radíus bjarma = 0.42 × ljósradíus
+_NEUTRAL_POSE = _anim.NEUTRAL
+LAMP_PIXEL = tuple(pygame.Color(PALETTE["Y"]))[:3]    # bjartasti pixill lampans í sprite Sunnu
+LAMP_HALO_FRAC = 0.34               # radíus bjarma × ljósradíus (P24b: 0.42 → 0.34; mýkri hali nær lengra)
 LAMP_HALO_CORE_R = 12               # heitur kjarni við lampann
-LAMP_HALO_PEAK = 0.42               # styrkur við fullt lýsi
+LAMP_HALO_PEAK = 0.48               # styrkur við fullt lýsi (P24b: 0.42 → 0.48)
 LAMP_HALO_MIN = 0.16                # styrkur við low_oil
 LAMP_CORE_COLOR = (255, 209, 102)
 LAMP_FLICKER_MS = 90
@@ -74,22 +80,25 @@ LAMP_FLAME = (                       # (dx, dy, litur) logans ofan á lampanum, 
     ((0, -1, (140, 120, 70)),),
 )
 LOW_FLICKER_MS = 70                 # lítið lýsi: nýtt flökt-þrep á 70 ms fresti
-LOW_LEVELS = (1.0, 0.85, 0.65, 0.45)
-KIPP_LEVEL = 0.15                   # bjarmi í kipp
-KIPP_DARKEN = (200, 196, 205)       # heimurinn margfaldaður í kipp (draw_over)
-KIPP_CHANCE = (0.06, 0.30)          # líkur á kipp per bil: við low_oil → við 0
+LOW_LEVELS = (1.0, 0.8, 0.55, 0.3)  # P24b: dramatískara flökt (dökknar og kviknar)
+LOW_SURGE = 1.25                    # P24b: loginn blossar upp eftir kipp (kviknar aftur)
+KIPP_LEVEL = 0.08                   # bjarmi í kipp
+KIPP_DARKEN = (176, 170, 184)       # heimurinn margfaldaður í kipp (draw_over)
+KIPP_CHANCE = (0.08, 0.34)          # líkur á kipp per bil: við low_oil → við 0
 WICK_COLOR = (200, 80, 25)          # kveikurinn við 0 lýsi
 WICK_HALO_R = 5
 WICK_PERIOD = 1.7
-SOOT_SLOTS = 8                      # reykslæða úr lampanum við lítið lýsi
-SOOT_LIFE = (0.9, 1.5)
-SOOT_COLOR = (34, 30, 36)
-SOOT_COLOR2 = (52, 46, 52)
+SOOT_SLOTS = 12                     # reykslæða úr lampanum við lítið lýsi (P24b: sýnileg)
+SOOT_LIFE = (1.0, 1.7)
+SOOT_RISE = 22.0                    # px sem sótið rís á líftímanum
+SOOT_COLOR = (58, 52, 58)           # neðst: þétt, dökkgrátt
+SOOT_COLOR2 = (92, 86, 92)          # ofar: ljósari, þynnri slæða
+SOOT_EDGE = (30, 27, 32)
 
 # Eldstæði
 BRAZIER_FLAME_Y = -4                # miðja logans miðað við pos
-BRAZIER_HALO_R = 52
-BRAZIER_HALO_LEVEL = 0.42
+BRAZIER_HALO_R = 46                 # P24b: 52 → 46 (mýkri hali nær lengra)
+BRAZIER_HALO_LEVEL = 0.52              # P24b: 0.42 → 0.52 (MAX-blöndun: skarast ekki í hvítt)
 BRAZIER_CORE_R = 18
 BRAZIER_CORE_LEVEL = 0.45
 BRAZIER_CORE_COLOR = (255, 190, 90)
@@ -187,6 +196,7 @@ DUST_LEVEL = 0.60
 DUST_SPEED = 3.0
 DUST_MIN_LIGHT = 0.18
 
+
 FALLOFF_EXP = 1.6               # eins og LightMap (aðeins til að meta birtu korna)
 
 _ALLOC = [0]                    # fjöldi Surface sem viðbótin hefur búið til (próf)
@@ -223,34 +233,43 @@ def _scale(color, k):
 
 
 def _shape(r):
-    """Gráskala bjarmamynd (2r × 2r): þrep og Bayer-dither, reiknað einu sinni."""
+    """Gráskala bjarmamynd (2r × 2r), reiknuð einu sinni per radíus.
+
+    P24b: HALO_BANDS grunn þrep með Bayer-dither yfir allt bilið milli þrepa (lesið
+    sem mjúkt ljós, ekki sammiðja hringir) og ójafn jaðar (radíusinn sveiflast lítillega
+    eftir horni, föst lögun per radíus). Pixel art: aðeins heil þrep, engin sléttun."""
     img = _SHAPES.get(r)
     if img is not None:
         return img
     size = 2 * r
-    img = _surface((size, size))
-    q = _surface((r, r))         # neðri hægri fjórðungur, speglaður
-    for y in range(r):
-        for x in range(r):
-            d = math.hypot(x + 0.5, y + 0.5)
+    buf = bytearray(size * size * 3)
+    ph = [_hash(r, k, 7) * math.tau for k in range(len(HALO_WOBBLE_WAVES))]
+    for y in range(size):
+        cy = y + 0.5 - r
+        brow = BAYER4[y & 3]
+        for x in range(size):
+            cx = x + 0.5 - r
+            d = math.hypot(cx, cy)
             if d >= r:
                 continue
-            i = (1.0 - d / r) ** HALO_EXP
+            a = math.atan2(cy, cx)
+            wob = 0.0
+            for (n, w), p in zip(HALO_WOBBLE_WAVES, ph):
+                wob += w * math.sin(n * a + p)
+            rr = r * (1.0 + HALO_WOBBLE * wob)
+            if d >= rr:
+                continue
+            i = (1.0 - d / rr) ** HALO_EXP
             raw = i * HALO_BANDS
             band = int(raw)
-            frac = raw - band
-            # Heil þrep; aðeins mjó checker-rönd við brún hvers þreps (pixel art)
-            if frac > HALO_EDGE_HI or (frac > HALO_EDGE_LO and (x + y) & 1):
+            if raw - band > (brow[x & 3] + 0.5) / 16.0:
                 band += 1
-            v = band / HALO_BANDS
-            if v > 0:
-                g = int(255 * min(1.0, v))
-                q.set_at((x, y), (g, g, g))
-    img.blit(q, (r, r))
-    img.blit(pygame.transform.flip(q, True, False), (0, r))
-    img.blit(pygame.transform.flip(q, False, True), (r, 0))
-    img.blit(pygame.transform.flip(q, True, True), (0, 0))
-    _ALLOC[0] += 3
+            if band > 0:
+                g = int(255 * min(1.0, band / HALO_BANDS))
+                o = (y * size + x) * 3
+                buf[o] = buf[o + 1] = buf[o + 2] = g
+    img = _surface((size, size))
+    img.blit(pygame.image.frombuffer(bytes(buf), (size, size), "RGB"), (0, 0))
     _SHAPES[r] = img
     return img
 
@@ -331,6 +350,9 @@ class AtmosphereAddon(Addon):
         self.soot_flakes = []
         self.dust = []
         self.layer = None
+        self._halo_layer = None         # P24b: bjarmar með MAX-blöndun
+        self._cores = []
+        self._lamp_cache = {}           # P24b: (mynd ramma) -> staða Y-pixils lampans
         self._window = None
         self._scaled = None
         self.counts = {"halos": 0, "particles": 0, "glints": 0}
@@ -476,7 +498,53 @@ class AtmosphereAddon(Addon):
         p = self.run.player
         rp = p.render_pos(alpha)
         dx = LAMP_OFFSET[0] if p.facing >= 0 else LAMP_OFFSET_LEFT
-        return rp.x + dx, rp.y + LAMP_OFFSET[1]
+        ax, ay = self._lamp_anim_offset(p)
+        return round(rp.x) + dx + ax, round(rp.y) + LAMP_OFFSET[1] + ay
+
+    def _lamp_anim_offset(self, p):
+        """P24b: hliðrun lampans í hreyfimynd Sunnu (render.anim: sveifla lampans,
+        hopp, halli, kremja ...) miðað við kyrrstöðu, svo loginn og bjarminn fylgi
+        hendinni. Lampinn (Y-pixill) er fundinn í rammanum (cache eftir ramma)."""
+        assets = getattr(getattr(self.run, "game", None), "assets", None)
+        if assets is None or not getattr(p, "sprite", None) or p.dead:
+            return 0, 0
+        try:
+            pose = p.anim_pose()
+        except Exception:               # noqa: BLE001 (aðeins útlit)
+            return 0, 0
+        if pose == _NEUTRAL_POSE:
+            return 0, 0
+        try:
+            src = p.sprite_image()
+            geom = p.anim_geometry()
+            frame, fx, fy = _anim.frame(src, pose, geom)
+        except Exception:               # noqa: BLE001
+            return 0, 0
+        base = self._find_lamp(src)
+        here = self._find_lamp(frame)
+        if base is None or here is None:
+            # (t.d. hvítt höggblikk): rúmfræðilegt mat
+            return pose.dx, pose.dy + pose.lamp
+        return (fx + pose.dx + here[0] - base[0], fy + pose.dy + here[1] - base[1])
+
+    def _find_lamp(self, img):
+        hit = self._lamp_cache.get(img, False)
+        if hit is not False:
+            return hit
+        found = None
+        w, h = img.get_size()
+        for y in range(h):
+            for x in range(w):
+                c = img.get_at((x, y))
+                if c.a and (c.r, c.g, c.b) == LAMP_PIXEL:
+                    found = (x, y)
+                    break
+            if found:
+                break
+        if len(self._lamp_cache) > 256:
+            self._lamp_cache.clear()
+        self._lamp_cache[img] = found
+        return found
 
     def _oil(self):
         return float(self.run.player.lantern.oil)
@@ -493,6 +561,8 @@ class AtmosphereAddon(Addon):
         h = _hash(self.seed, step, 77)
         if h < chance:
             return KIPP_LEVEL, True
+        if _hash(self.seed, step - 1, 77) < chance:
+            return LOW_SURGE, False         # kviknar aftur: blossar augnablik
         lv = LOW_LEVELS[int(_hash(self.seed, step, 78) * len(LOW_LEVELS))]
         return lv, False
 
@@ -544,6 +614,8 @@ class AtmosphereAddon(Addon):
         self.counts["over"] = n
 
     def _lamp_soot(self, surf, sx, sy, oil, visible, ox, oy):
+        """P24b: sýnileg reykslæða úr lampanum: hnoðrar sem stækka (1 → 3 px), hlykkjast
+        og þynnast (dither) á leið upp; dökk brún neðst svo hún sjáist á ljósu gólfi."""
         t = self.t
         k = 1.0 - oil / LAMP["low_oil"]
         n = 0
@@ -552,17 +624,24 @@ class AtmosphereAddon(Addon):
             u = t / life + _hash(self.seed, i, 4)
             cyc = int(u)
             age = u - cyc
-            if _hash(self.seed, i, cyc, 5) > 0.35 + 0.6 * k:
+            if _hash(self.seed, i, cyc, 5) > 0.45 + 0.55 * k:
                 continue
-            drift = (_hash(self.seed, i, cyc, 6) - 0.5) * 10.0
-            x = sx + drift * age + math.sin(age * 6.0 + i) * 1.5
-            y = sy - 2 - 16.0 * age
+            drift = (_hash(self.seed, i, cyc, 6) - 0.5) * 12.0
+            x = sx + drift * age + math.sin(age * 5.0 + i * 0.7) * (1.0 + 2.5 * age)
+            y = sy - 3 - SOOT_RISE * age
             px, py = int(x), int(y)
             if visible is not None and ((px + ox) // TILE, (py + oy) // TILE) not in visible:
                 continue
-            color = SOOT_COLOR if age < 0.5 else SOOT_COLOR2
-            w = 1 if age < 0.4 else 2
-            surf.fill(color, (px, py, w, 1))
+            if age < 0.3:
+                surf.fill(SOOT_EDGE, (px, py, 1, 2))
+                surf.fill(SOOT_COLOR, (px, py, 1, 1))
+            elif age < 0.65:
+                surf.fill(SOOT_COLOR, (px, py, 2, 2))
+                surf.fill(SOOT_COLOR2, (px, py, 1, 1))
+            else:
+                for dx, dy in ((0, 0), (2, 0), (1, 1), (0, 2), (2, 2)):
+                    if (dx + dy + cyc) % 2 == 0 or age < 0.85:
+                        surf.fill(SOOT_COLOR2, (px - 1 + dx, py - 1 + dy, 1, 1))
             n += 1
         return n
 
@@ -641,11 +720,11 @@ class AtmosphereAddon(Addon):
         x0, y0 = ox - CULL_MARGIN * 3, oy - CULL_MARGIN * 3
         x1, y1 = ox + VIEW[0] + CULL_MARGIN * 3, oy + VIEW[1] + CULL_MARGIN * 3
 
-        def add(prio, x, y, rx, ry, color, level):
+        def add(prio, x, y, rx, ry, color, level, core=False):
             if level <= 0 or rx < 1 or not (x0 <= x <= x1 and y0 <= y <= y1):
                 return
             d2 = (x - px) ** 2 + (y - py) ** 2
-            out.append((prio, d2, x, y, rx, ry, color, level))
+            out.append((prio, d2, x, y, rx, ry, color, level, core))
 
         t = self.t
         # Lampi Sunnu
@@ -665,7 +744,8 @@ class AtmosphereAddon(Addon):
                 r = lantern.visual_radius() * LAMP_HALO_FRAC
                 add(0, lx, ly, r, r, LAMP["color"], strength)
                 add(0, lx, ly, LAMP_HALO_CORE_R * (0.6 + 0.4 * lv),
-                    LAMP_HALO_CORE_R * (0.6 + 0.4 * lv), LAMP_CORE_COLOR, strength * 1.2)
+                    LAMP_HALO_CORE_R * (0.6 + 0.4 * lv), LAMP_CORE_COLOR, strength * 1.2,
+                    core=True)
             else:
                 pulse = 0.5 + 0.5 * math.sin(t * 2 * math.pi / WICK_PERIOD)
                 add(0, lx, ly, WICK_HALO_R, WICK_HALO_R, WICK_COLOR, 0.10 + 0.08 * pulse)
@@ -680,7 +760,7 @@ class AtmosphereAddon(Addon):
             r = (BRAZIER_HALO_R + (h - 0.5) * 4) * grow
             add(1, bx, by, r, r, LAMP["brazier_color"], BRAZIER_HALO_LEVEL * (0.85 + 0.3 * h))
             rc = BRAZIER_CORE_R * grow * (0.9 + 0.2 * _hash(self.seed, i, fl, 22))
-            add(1, bx, by, rc, rc, BRAZIER_CORE_COLOR, BRAZIER_CORE_LEVEL)
+            add(1, bx, by, rc, rc, BRAZIER_CORE_COLOR, BRAZIER_CORE_LEVEL, core=True)
         # Blossar
         for fl in getattr(run, "flares", ()):
             f = fl.fraction
@@ -722,10 +802,19 @@ class AtmosphereAddon(Addon):
             add(4, cx, cy, CORNER_HALO[0], CORNER_HALO[1], color, level * pulse)
 
     def _draw_halos(self, layer, halos, ox, oy):
+        """P24b: stóru bjarmarnir fara á eigið lag með MAX-blöndun (bjarmar ólíkra ljósa
+        sem skarast leggjast ekki saman í hvítt) og lagið er svo lagt við (ADD); litlu,
+        heitu kjarnarnir (lampi, eldstæði) eru lagðir beint við eins og áður."""
         halos.sort(key=lambda h: (h[0], h[1]))
-        add = pygame.BLEND_RGB_ADD
+        if self._halo_layer is None:
+            self._halo_layer = _surface(VIEW)
+        hl = self._halo_layer
+        hl.fill(BLACK)
+        cores = self._cores
+        cores.clear()
         n = 0
-        for prio, _d2, x, y, rx, ry, color, level in halos:
+        mx = pygame.BLEND_RGB_MAX
+        for prio, _d2, x, y, rx, ry, color, level, core in halos:
             if n >= MAX_HALOS:
                 break
             q = _quant(level)
@@ -734,8 +823,16 @@ class AtmosphereAddon(Addon):
             rxi = max(HALO_R_STEP, int(round(rx / HALO_R_STEP)) * HALO_R_STEP)
             ryi = max(1, int(round(ry / HALO_R_STEP)) * HALO_R_STEP) if ry != rx else rxi
             img = _halo_image(rxi, ryi, _scale(color, q / HALO_LEVELS))
-            layer.blit(img, (int(x) - ox - rxi, int(y) - oy - ryi), special_flags=add)
+            pos = (int(x) - ox - rxi, int(y) - oy - ryi)
+            if core:
+                cores.append((img, pos))
+            else:
+                hl.blit(img, pos, special_flags=mx)
             n += 1
+        if n:
+            layer.blit(hl, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+            for img, pos in cores:
+                layer.blit(img, pos, special_flags=pygame.BLEND_RGB_ADD)
         self.counts["halos"] = n
 
     # ── Logar ────────────────────────────────────

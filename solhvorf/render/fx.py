@@ -37,8 +37,15 @@ VIGNETTE_GRID = (160, 90)       # reiknað í lítilli upplausn og smoothscale u
 # ── Stefnuroði og hjartsláttur (áfangi 2 · P10; sjónrænir fastar) ──
 EDGE_DEPTH = (150, 100)         # dýpt roðans inn frá vinstri/hægri (px) og efri/neðri jaðri
 EDGE_EXP = 2.0                  # lögun: sterkast við jaðarinn
-HURT_EDGE_MS = 400              # stefnuroði við högg dofnar á 400 ms
-HURT_EDGE_ALPHA = 150           # mesta alpha jaðarsins sem höggið kom frá
+HURT_EDGE_MS = 500              # stefnuroði við högg (P24b: 400 → 500 ms; próf festa ≤ 500)
+HURT_EDGE_ALPHA = 200           # mesta alpha jaðarsins sem höggið kom frá (P24b: 150 → 200)
+# P24b: roðinn nær hámarki EFTIR að rauða leiftrið (200 ms) dofnar, svo hann drukkni ekki
+# í því: byrjar í HURT_EDGE_START, rís í 1 á HURT_EDGE_PEAK_MS, helst til HURT_EDGE_HOLD_MS
+# og dofnar svo í 0 við HURT_EDGE_MS.
+HURT_EDGE_START = 0.55
+HURT_EDGE_PEAK_MS = 190
+HURT_EDGE_HOLD_MS = 290
+HURT_EDGE_DEEP = 1.35           # jaðarinn sem höggið kom frá nær dýpra inn (× EDGE_DEPTH)
 HURT_EDGE_UNKNOWN = 0.7         # stefna óþekkt: allir jaðrar með þessum styrk
 HURT_EDGE_SIDE_MIN = 0.12       # stefna undir þessu á ás telst ekki koma frá þeim jaðri
 HEARTBEAT_PERIOD_MS = 1000.0    # 60 slög á mínútu
@@ -72,6 +79,20 @@ def _build_edge(side, depth, size=WINDOW):
     x = w - length if side == "right" else 0
     y = h - length if side == "bottom" else 0
     return surf, (x, y)
+
+
+def hurt_envelope(t_ms):
+    """Styrkur stefnuroðans (0–1) t_ms eftir högg (P24b): byrjar sýnilegur, nær hámarki
+    eftir rauða leiftrið, helst augnablik og dofnar í 0 við HURT_EDGE_MS."""
+    if t_ms < 0 or t_ms >= HURT_EDGE_MS:
+        return 0.0
+    if t_ms < HURT_EDGE_PEAK_MS:
+        u = t_ms / HURT_EDGE_PEAK_MS
+        return HURT_EDGE_START + (1.0 - HURT_EDGE_START) * u
+    if t_ms < HURT_EDGE_HOLD_MS:
+        return 1.0
+    u = (t_ms - HURT_EDGE_HOLD_MS) / (HURT_EDGE_MS - HURT_EDGE_HOLD_MS)
+    return (1.0 - u) ** 1.6
 
 
 def edge_weights(direction):
@@ -154,8 +175,8 @@ class PostFX:
         """Alpha roðans á jaðrinum `side` núna (0 ef enginn)."""
         if self._hurt_weights is None or self._hurt_t >= HURT_EDGE_MS:
             return 0
-        k = 1.0 - self._hurt_t / HURT_EDGE_MS
-        return int(round(HURT_EDGE_ALPHA * self._hurt_weights.get(side, 0.0) * k * k))
+        return int(round(HURT_EDGE_ALPHA * self._hurt_weights.get(side, 0.0)
+                         * hurt_envelope(self._hurt_t)))
 
     def set_low_hp(self, on):
         """Hjartsláttur á jaðri skjásins meðan on (Sunna á 1 líf eftir)."""
@@ -184,6 +205,8 @@ class PostFX:
                 self._edges[side] = _build_edge(side, depth, self.size)
                 beat_depth = max(1, int(round(depth * HEARTBEAT_EDGE)))
                 self._edges["beat_" + side] = _build_edge(side, beat_depth, self.size)
+                deep = int(round(depth * HURT_EDGE_DEEP))
+                self._edges["deep_" + side] = _build_edge(side, deep, self.size)
         return self._edges
 
     def _draw_edges(self, surf):
@@ -192,6 +215,13 @@ class PostFX:
         if beat <= 0 and not hurt:
             return
         edges = self._edge_surfs()
+        main = None
+        if hurt:
+            w = self._hurt_weights
+            best = max(w.values())
+            # P24b: jaðarinn sem höggið kom frá nær dýpra inn (ekki þegar stefnan er óþekkt)
+            if best > 0 and sum(1 for v in w.values() if v >= best - 1e-9) == 1:
+                main = max(w, key=w.get)
         for side in ("left", "right", "top", "bottom"):
             if beat > 0:
                 img, pos = edges["beat_" + side]
@@ -199,7 +229,7 @@ class PostFX:
                 surf.blit(img, pos)
             a = self.hurt_alpha(side) if hurt else 0
             if a > 0:
-                img, pos = edges[side]
+                img, pos = edges[("deep_" + side) if side == main else side]
                 img.set_alpha(a)
                 surf.blit(img, pos)
 
