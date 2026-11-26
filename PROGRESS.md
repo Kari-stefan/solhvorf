@@ -109,6 +109,16 @@ Fyrir- og eftir-myndir af sömu 51 senu (við `m9` á móti `v2`) eru í `build/
 
 **Þekkt frávik sem ekki eru vandamál:** stapp Grýlu nær 117 px en ekki 120 (virkur tími × hraði í config; config ekki breytt). Hljóðin `snuff`, `petrify` og `boss_phase` spilast ekki í `--smoke` (botinn drepur Bossa beint) en eru prófuð í einingaprófum.
 
+## Áætlun v3 (aðeins áætlun, ekki hafin)
+
+Fyrirmæli notandans 26. nóvember 2026: mjög ítarleg áætlun um að breyta leiknum úr skólaverkefni í fullbúinn leik; í lotunni var AÐEINS skipulagt og engum kóða leiksins breytt. Niðurstaðan er `PLAN-V3.md`: 50 verkpakkar (V01–V50) í 11 bylgjum (0–10) og þremur áföngum (A „Traustur“ `v3-alpha`, B „Djúpur“ `v3-beta`, C „Fágaður“ `v3`), og níu ákvarðanir sem notandinn svarar (10. kafli).
+
+Hvernig hún varð til: sjö úttektar-agentar (eitt svið hver: útlit, hljóð, efni, progression, fyrsta upplifun, jafnvægi og prófun, tækni) skrifuðu skýrslur með mælingum; aðallotan valdi og raðaði (`build/v3/plan/01_akvardanir.md`); átta ritarar skrifuðu pakkalýsingarnar; þrír óháðir gagnrýnendur fundu 137 atriði, og þrír agentar lögðu þau eftir ákvörðunum aðallotunnar (`build/v3/plan/04_akvardanir_gagnryni.md`). Úttektirnar, mælingarnar og vinnuskjölin eru í `build/v3/` (ekki í git); skriftur sem pakkarnir nota eru afritaðar í `tools/v3/` í bylgju 0.
+
+**Villa sem úttektin fann og er enn í leiknum (líka í zip-skránni handa kennaranum):** Skotta getur stokkið út úr læstu bardagaherbergi á 2. og 3. hæð (`Skotta.blink_spot()`, `entities/enemies/skotta.py:55–71`, velur stað án þess að athuga herbergið) og þá klárast bardaginn aldrei; mælt í 36 af 48 bardagaherbergjum við fyrsta Blink. Einnig minnisleki: deyi Sunna meðan Boss lifir situr Bossinn eftir sem hlustandi á `player_hit` (`entities/bosses/base.py:66–68`) og heldur öllu runinu í minni (147 → 803 MB á 45 000 smoke-skrefum). Hvorugt er lagað; bylgja 0 (V01, V02) lagar bæði ef notandinn samþykkir.
+
+Næsta skref: notandinn svarar ákvörðununum níu í 10. kafla `PLAN-V3.md`. Áður en bylgja 0 hefst uppfærir aðallotan `CLAUDE.md` eftir viðauka A.
+
 ## Eftir v2: lagfæringar eftir fyrstu spilun
 
 Notandinn spilaði leikinn 26. nóvember 2026 og bað um tvennt: „Fix the lighting engine, I hate the pixelated darkness that follows the player“ og „why can't I kill Skuggabaldur“. Síðar sama dag tilkynnti hann villu: „I was fighting the Jolakottur and he disappeared for like 2 minutes all of a sudden“.
