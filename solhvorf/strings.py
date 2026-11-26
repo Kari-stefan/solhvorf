@@ -704,6 +704,43 @@ PROMPTS.update({
 
 # ── Áfangi 2 · P21 ──
 
+# P21 · fundir: Fylgja og Óskasteinn (world/events.py, addons/events.py, states/event.py)
+EVENT_TEXT_P21 = {
+    "fylgja": {
+        "title": "Fylgja",
+        "prompt": "[E] Krjúpa hjá tófunni",
+        "lines": ("Lítil hvít tófa situr í myrkrinu og horfir á þig. Hún er varla þarna.",
+                  "Hverjum manni fylgir fylgja. Hún fer á undan og sér það sem koma skal."),
+        "options": {"hand": "Rétta henni höndina",
+                    "bite": "Gefa henni bita",
+                    "leave": "Láta hana vera"},
+        "results": {"hand": "Tófan þefar af hendinni og trítlar af stað á eftir þér.",
+                    "bite": "Hún étur úr lófa þínum. Nú fylgir hún þér alla leið.",
+                    "leave": "Tófan horfir lengi á þig og hverfur svo inn í myrkrið."},
+    },
+    "oskasteinn": {
+        "title": "Óskasteinn",
+        "prompt": "[E] Taka steininn",
+        "lines": ("Í gömlu hrafnshreiðri glitrar lítill, sléttur steinn.",
+                  "Sá sem heldur á óskasteini fær eina ósk uppfyllta. Aðeins eina."),
+        "options": {"light": "Óska þér ljóss",
+                    "life": "Óska þér lífs",
+                    "wealth": "Óska þér auðs"},
+        "results": {"light": "Steinninn hitnar og lampinn logar skært: +{n} lýsi.",
+                    "life": "Hlýja streymir um þig: +{n} líf. Steinninn molnar.",
+                    "wealth": "Silfur hrynur úr greipum þér: +{n} silfur. Steinninn molnar."},
+    },
+    "banners": {
+        "fylgja": "Fylgjan fer með þér.",
+        "wish": "Óskin rætist.",
+    },
+}
+
+PROMPTS.update({
+    "event_fylgja": "[E] Krjúpa hjá tófunni",
+    "event_oskasteinn": "[E] Taka steininn",
+})
+
 # ── Áfangi 2 · P22 ──
 
 # ── Áfangi 2 · P24b ──

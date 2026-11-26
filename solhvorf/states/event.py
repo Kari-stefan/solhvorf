@@ -67,7 +67,7 @@ STRIKE_PX = 2
 
 GLOW_COLORS = {"alfasteinn": PALETTE["c"], "haugaeldur": PALETTE["b"],
                "krummi": PALETTE["p"], "dvergasteinn": PALETTE["o"],
-               "draugaljos": "#B8FFE0"}
+               "draugaljos": "#B8FFE0", "fylgja": "#B8F0FF", "oskasteinn": PALETTE["Y"]}
 ART_BG = mix(UI["panel"], COLORS["bg"], 0.5)
 ART_HALO_R = 140
 ART_HALO_ALPHA = 90
@@ -110,7 +110,7 @@ def lore_lines(font, event_id):
     """[(lína, y)] stemningstextans, brotinn í TEXT_W."""
     out = []
     y = LORE_Y
-    for para in ev.EVENT_TEXT[event_id]["lines"]:
+    for para in ev.text(event_id)["lines"]:
         for line in wrap_text(font, para, TEXT_W):
             out.append((line, y))
             y += LORE_LINE_H
@@ -126,6 +126,7 @@ class EventState(GameState):
         self.run = None
         self.addon = None
         self.event_id = None
+        self.prop = None                # hluturinn (P21: fundur eða atburður hæðarinnar)
         self.options = ()
         self.focus = 0
         self.age_ms = 0.0
@@ -138,10 +139,11 @@ class EventState(GameState):
         self._texts = {}
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, run=None, addon=None, event_id=None, **kwargs):
+    def enter(self, run=None, addon=None, event_id=None, prop=None, **kwargs):
         self.run = run
         self.addon = addon
         self.event_id = event_id
+        self.prop = prop
         self.options = ev.options(event_id)
         self.age_ms = 0.0
         self.outcome = None
@@ -165,7 +167,11 @@ class EventState(GameState):
     def enabled(self, i):
         if self.outcome is not None or not (0 <= i < len(self.options)):
             return False
-        return self.addon is not None and self.addon.can_choose(self.options[i])
+        if self.addon is None:
+            return False
+        if self.prop is None:
+            return self.addon.can_choose(self.options[i])
+        return self.addon.can_choose(self.options[i], self.prop)
 
     def _focus_first(self):
         for i in range(len(self.options)):
@@ -197,7 +203,10 @@ class EventState(GameState):
     def choose(self, i):
         if self.closed or not self.enabled(i):
             return None
-        out = self.addon.choose(self.options[i])
+        if self.prop is None:
+            out = self.addon.choose(self.options[i])
+        else:
+            out = self.addon.choose(self.options[i], self.prop)
         if out is None:
             return None
         self.focus = i
@@ -317,7 +326,7 @@ class EventState(GameState):
         dc = mix(UI["line"], glow_c, 0.5)
         layer.fill(dc, (TEXT_X, DIVIDER_Y, TEXT_W, PX))
         layer.fill(pygame.Color(glow_c), (TEXT_X + TEXT_W // 2 - 3, DIVIDER_Y - 2, 6, 6))
-        glow, title = glow_text(assets, ev.EVENT_TEXT[eid]["title"].upper(), TITLE_SIZE,
+        glow, title = glow_text(assets, ev.text(eid)["title"].upper(), TITLE_SIZE,
                                 UI["text"], glow_c, spread=TITLE_GLOW_SPREAD, strength=2)
         self._static = {"layer": layer, "title": (glow, title, title.get_rect(center=TITLE_POS))}
 
@@ -362,8 +371,9 @@ class EventState(GameState):
         eid = self.event_id
         ax, ay, k = art_anchor(eid)
         t = self.addon.t if self.addon is not None else self.age_ms / MS_PER_S
-        spent = self.outcome is not None and eid in ("alfasteinn", "dvergasteinn") \
-            and self.outcome["option"] in ("knock", "leave")
+        spent = self.outcome is not None and (
+            (eid in ("alfasteinn", "dvergasteinn")
+             and self.outcome["option"] in ("knock", "leave")) or eid == "oskasteinn")
         state = "spent" if spent else "idle"
         clip = surf.get_clip()
         surf.set_clip(ART.inflate(-2 * PX, -2 * PX))
@@ -401,7 +411,7 @@ class EventState(GameState):
         pygame.draw.rect(surf, pygame.Color(bc), badge, PX)
         num = self._text(str(i + 1), OPT_COST_SIZE, COLORS["focus"] if focused else text_c)
         surf.blit(num, num.get_rect(center=badge.center))
-        label = self._text(ev.EVENT_TEXT[self.event_id]["options"][option], OPT_LABEL_SIZE, text_c)
+        label = self._text(ev.text(self.event_id)["options"][option], OPT_LABEL_SIZE, text_c)
         surf.blit(label, label.get_rect(midleft=(badge.right + OPT_PAD, rect.centery)))
         cost = ev.option_cost_text(self.event_id, option)
         if cost:

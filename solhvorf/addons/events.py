@@ -11,6 +11,11 @@ E opnar `EventState` (states/event.py) sem kallar á `EventsAddon.choose`.
 fara um run.spawn_enemy eftir rauða viðvörun (EVENTS["spawn_warn_ms"]). Allt slembi
 kemur úr eigin slembiröð atburðarins (aldrei run.rng). Áhrif „út hæðina“ og allt
 annað hverfur í on_floor. Ekkert er vistað.
+
+P21: auk atburðar hæðarinnar getur fundur (Fylgja, Óskasteinn) staðið í öðru
+bardagaherbergi (`EncounterProp`, ekki undirklasi EventProp). Sömu reglur: sést frá
+byrjun, nothæfur þegar herbergið er hreinsað, eigin slembiröð, sama spjald. Valið
+„Fylgja“ kallar á viðbótina `fylgja` (addons/fylgja.py).
 """
 
 import math
@@ -27,10 +32,15 @@ from . import Addon
 # ── Útlit (ekki spilunartölur) ────────────────────
 GLOW_COLORS = {"alfasteinn": (60, 150, 200), "haugaeldur": (50, 120, 210),
                "krummi": (90, 80, 120), "dvergasteinn": (220, 150, 60),
-               "draugaljos": (110, 230, 200)}
+               "draugaljos": (110, 230, 200),
+               "fylgja": (90, 130, 170), "oskasteinn": (130, 115, 80)}
 LIGHT_COLORS = {"alfasteinn": (40, 90, 130), "haugaeldur": (30, 70, 140),
                 "krummi": (40, 40, 60), "dvergasteinn": (130, 80, 30),
-                "draugaljos": (50, 120, 100)}
+                "draugaljos": (50, 120, 100),
+                "fylgja": (30, 45, 60), "oskasteinn": (45, 40, 28)}
+FOX_ALPHA = 200                     # tófan er hálfgegnsæ
+FOX_GLOW_DIM = (70, 80, 95)         # dauf eigin mynd tófunnar í emissive-laginu (MULT)
+GLINT_S = 1.9                       # Óskasteinninn glitrar
 LIGHT_KIND = "event"                # telur ekki í is_lit (ekki í LIT_KINDS)
 GLOW_RADIUS = 18                    # mjúkur bjarmi í emissive-laginu (px)
 GLOW_LEVELS = 8                     # forbakaðar styrkleikamyndir bjarmans
@@ -96,6 +106,17 @@ def layers(event_id, t, state="idle"):
         f = int(t * 6) % 3
         bob = int(round(2 * math.sin(t * 2.2)))
         return [(f"e_draugaljos_{f}", -6, -12 - 7 + bob)]
+    if event_id == "fylgja":
+        if spent:
+            return []
+        cyc = t % 3.7
+        f = 1 if 3.05 < cyc < 3.35 else 0             # deplar augum, skottið kippist
+        return [(f"f_tofa_{f}", -8, -14)]
+    if event_id == "oskasteinn":
+        if spent:
+            return [("e_oskasteinn_tomt", -11, -12)]
+        f = 1 if (t % GLINT_S) > GLINT_S * 0.55 else 0
+        return [(f"e_oskasteinn_{f}", -11, -12)]
     return []
 
 
@@ -111,9 +132,8 @@ def layers_bounds(event_id):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-class EventProp(Prop):
-    """Hlutur atburðarins í heiminum. prompt_key aðeins þegar herbergið er hreinsað og
-    atburðurinn ónotaður."""
+class _EventPropBase(Prop):
+    """Sameiginlegt EventProp (P16) og EncounterProp (P21)."""
 
     def __init__(self, pos, addon, event_id, room):
         super().__init__(pos, radius=PROP_RADIUS)
@@ -151,6 +171,18 @@ class EventProp(Prop):
             return 255
         return max(0, min(255, int(255 * self.fade_ms / FADE_MS)))
 
+    def _flip(self):
+        """Tófan snýr að Sunnu (gridin horfa til hægri)."""
+        if self.event_id != "fylgja":
+            return False
+        player = self.addon.run.player
+        return player is not None and player.pos.x < self.pos.x
+
+    def _layer_x(self, sx, ox, img):
+        if self._flip():
+            return sx - ox - img.get_width() + 1
+        return sx + ox - 1
+
     def draw(self, surf, cam, alpha):
         if self.hidden or Entity.assets is None:
             return
@@ -158,9 +190,12 @@ class EventProp(Prop):
         by = sy + PROP_RADIUS
         state = "spent" if self.used and self.fade_ms is None else "idle"
         a = self._alpha()
+        if self.event_id == "fylgja":
+            a = a * FOX_ALPHA // 255
+        flip = self._flip()
         for name, ox, oy in layers(self.event_id, self.addon.t, state):
-            img = Entity.assets.sprite(name)
-            self.blit_alpha(surf, img, (sx + ox - 1, by + oy - 1), a)
+            img = Entity.assets.sprite(name, flip=flip)
+            self.blit_alpha(surf, img, (self._layer_x(sx, ox, img), by + oy - 1), a)
 
     def draw_emissive(self, surf, cam, alpha):
         if self.hidden or Entity.assets is None:
@@ -181,9 +216,25 @@ class EventProp(Prop):
             addon.blit_clipped(surf, glow, (sx - GLOW_RADIUS, cy - GLOW_RADIUS), cam)
             if self.event_id in ("alfasteinn", "haugaeldur", "draugaljos"):
                 addon.draw_motes(surf, cam, sx, by - 10, GLOW_COLORS[self.event_id], k)
+        flip = self._flip()
         for name, ox, oy in layers(self.event_id, addon.t, state):
-            img = Entity.assets.sprite(name, eyes=True)
-            addon.blit_clipped(surf, img, (sx + ox - 1, by + oy - 1), cam)
+            if self.event_id == "fylgja":
+                kq = round(k * 8) / 8.0
+                ghost = addon.dim_image(name, flip, tuple(int(c * kq) for c in FOX_GLOW_DIM))
+                addon.blit_clipped(surf, ghost, (self._layer_x(sx, ox, ghost), by + oy - 1),
+                                   cam)
+            img = Entity.assets.sprite(name, eyes=True, flip=flip)
+            addon.blit_clipped(surf, img, (self._layer_x(sx, ox, img), by + oy - 1), cam)
+
+
+class EventProp(_EventPropBase):
+    """Hlutur atburðarins í heiminum. prompt_key aðeins þegar herbergið er hreinsað og
+    atburðurinn ónotaður."""
+
+
+class EncounterProp(_EventPropBase):
+    """Hlutur fundar (P21: Fylgja, Óskasteinn) í öðru bardagaherbergi. Sömu reglur og
+    EventProp en ekki undirklasi hans (atburður hæðarinnar er enn nákvæmlega einn)."""
 
 
 class EventsAddon(Addon):
@@ -206,6 +257,9 @@ class EventsAddon(Addon):
         self._late_banner = None
         self._glows = {}
         self._scratch = {}
+        self._dims = {}
+        self.encounter = None           # EncounterProp (P21) eða None
+        self.enc_rng = None             # eigin slembiröð fundarins (SALT_ENC_CHOICE)
 
     # ── Krókar ────────────────────────────────────
     def on_enter(self):
@@ -231,27 +285,64 @@ class EventsAddon(Addon):
         self.crow_fly = None
         self.follower = None
         self.wisp = None
+        self.encounter = None
+        self.enc_rng = None
         floor = run.floor
         if run.test_room or floor is None or not floor.rooms:
             return
         seed, n = run.ctx.seed, run.ctx.biome_index
         spot = ev.find_spot(floor, seed, n)
+        if spot is not None:
+            room, (tx, ty) = spot
+            self.event_id = ev.pick_event(seed, n)
+            self.rng = ev.event_rng(seed, n, ev.SALT_CHOICE)
+            self.prop = EventProp(((tx + 0.5) * TILE, (ty + 0.5) * TILE), self, self.event_id,
+                                  room)
+            run.props.append(self.prop)
+            run.entities.append(self.prop)
+        enc = ev.pick_encounter(seed, n)
+        if enc is not None:
+            self._place_encounter(enc)
+
+    def _place_encounter(self, enc_id):
+        run = self.run
+        seed, n = run.ctx.seed, run.ctx.biome_index
+        main = self.prop
+        avoid = (run.floor.tile_at(main.pos),) if main is not None else ()
+        spot = ev.find_encounter_spot(run.floor, seed, n,
+                                      exclude_room=main.room if main is not None else None,
+                                      avoid=avoid)
         if spot is None:
-            return
+            return None
         room, (tx, ty) = spot
-        self.event_id = ev.pick_event(seed, n)
-        self.rng = ev.event_rng(seed, n, ev.SALT_CHOICE)
-        self.prop = EventProp(((tx + 0.5) * TILE, (ty + 0.5) * TILE), self, self.event_id, room)
-        run.props.append(self.prop)
-        run.entities.append(self.prop)
+        self.enc_rng = ev.encounter_rng(seed, n, ev.SALT_ENC_CHOICE)
+        self.encounter = EncounterProp(((tx + 0.5) * TILE, (ty + 0.5) * TILE), self, enc_id,
+                                       room)
+        run.props.append(self.encounter)
+        run.entities.append(self.encounter)
+        return self.encounter
 
     def force_event(self, event_id):
-        """Aðeins senur og próf: atburður hæðarinnar verður `event_id` (sami staður)."""
+        """Aðeins senur og próf: atburður hæðarinnar verður `event_id` (sami staður).
+        Fundur (P21): fundur hæðarinnar verður `event_id`; ef enginn fundur er á hæðinni
+        er hann settur í annað bardagaherbergi."""
+        if event_id in ev.ENCOUNTER_IDS:
+            return self.force_encounter(event_id)
         if self.prop is None or event_id not in ev.EVENT_IDS:
             return None
         self.event_id = event_id
         self.prop.event_id = event_id
         return self.prop
+
+    def force_encounter(self, enc_id):
+        """Aðeins senur og próf: fundur hæðarinnar verður `enc_id`."""
+        run = self.run
+        if enc_id not in ev.ENCOUNTER_IDS or run.test_room or run.floor is None:
+            return None
+        if self.encounter is None:
+            return self._place_encounter(enc_id)
+        self.encounter.event_id = enc_id
+        return self.encounter
 
     def update_always(self, dt):
         self.t += dt
@@ -293,41 +384,53 @@ class EventsAddon(Addon):
         return value
 
     def add_lights(self, lightmap):
-        prop = self.prop
-        if prop is None or prop.used or prop.hidden:
-            return
         ox, oy = self.run.camera.offset()
         r = ev.EVENTS["light_radius"]
-        x, y = prop.pos.x, prop.pos.y - 6
-        if not (ox - r <= x <= ox + VIEW[0] + r and oy - r <= y <= oy + VIEW[1] + r):
-            return
-        lightmap.add_light((x, y), r, LIGHT_COLORS[self.event_id], kind=LIGHT_KIND)
+        for prop in (self.prop, self.encounter):
+            if prop is None or prop.used or prop.hidden:
+                continue
+            x, y = prop.pos.x, prop.pos.y - 6
+            if not (ox - r <= x <= ox + VIEW[0] + r and oy - r <= y <= oy + VIEW[1] + r):
+                continue
+            lightmap.add_light((x, y), r, LIGHT_COLORS[prop.event_id], kind=LIGHT_KIND)
 
     # ── Opnun og val ──────────────────────────────
     def open_panel(self, prop):
         run = self.run
-        if prop is not self.prop or not prop.active or not run.can_open_overlay():
+        if prop is None or (prop is not self.prop and prop is not self.encounter) \
+                or not prop.active or not run.can_open_overlay():
             return None
         from ..states.event import EventState
         state = EventState(run.game)
-        run.game.stack.push(state, run=run, addon=self, event_id=prop.event_id)
+        run.game.stack.push(state, run=run, addon=self, event_id=prop.event_id, prop=prop)
         return state
 
-    def can_choose(self, option):
+    def _event_of(self, prop):
+        return self.event_id if prop is self.prop else prop.event_id
+
+    def can_choose(self, option, prop=None):
         run = self.run
-        if self.event_id is None or option not in ev.options(self.event_id):
+        prop = self.prop if prop is None else prop
+        if prop is None:
+            return False
+        eid = self._event_of(prop)
+        if eid is None or option not in ev.options(eid):
             return False
         player = run.player
         oil = player.lantern.oil if player is not None else 0.0
-        return ev.can_afford(self.event_id, option, run.ctx.silver, oil)
+        hp = player.hp if player is not None else 0
+        max_hp = player.max_hp if player is not None else 0
+        return ev.available(eid, option, run.ctx.silver, oil, hp, max_hp)
 
-    def choose(self, option):
+    def choose(self, option, prop=None):
         """Beitir valinu einu sinni (atburðurinn er þá notaður). Skilar niðurstöðunni
-        (world.events.resolve) eða None ef ekki er hægt að velja."""
-        prop = self.prop
-        if prop is None or prop.used or not self.can_choose(option):
+        (world.events.resolve) eða None ef ekki er hægt að velja. `prop` (P21): fundurinn
+        í stað atburðar hæðarinnar."""
+        prop = self.prop if prop is None else prop
+        if prop is None or prop.used or not self.can_choose(option, prop):
             return None
-        outcome = ev.resolve(self.event_id, option, self.rng)
+        rng = self.rng if prop is self.prop else self.enc_rng
+        outcome = ev.resolve(self._event_of(prop), option, rng)
         prop.used = True
         self._apply(prop, outcome)
         return outcome
@@ -374,7 +477,21 @@ class EventsAddon(Addon):
                 prop.hidden = True
             else:
                 prop.fade_ms = float(FADE_MS)
-        if out["pickups"] and eid != "draugaljos":
+        elif eid == "fylgja":
+            if out["companion"]:
+                fylgja = run.addons.get("fylgja")
+                if fylgja is not None:
+                    fylgja.summon(out["companion"], prop.pos)
+                prop.hidden = True
+            else:
+                prop.fade_ms = float(FADE_MS)
+        elif eid == "oskasteinn":
+            run.particles.emit("petrify", prop.pos - Vector2(0, 8),
+                               color=["#B9BED0", "#8B90A3", "#FFF1B8"])
+        if out["pickups"] and out["pickup_at_player"] and player is not None:
+            for kind, amount in out["pickups"]:
+                run.spawn_pickup(kind, Vector2(player.pos) + Vector2(0, 6), amount)
+        elif out["pickups"] and eid != "draugaljos":
             for kind, amount in out["pickups"]:
                 run.spawn_pickup(kind, Vector2(prop.pos) + Vector2(0, 4), amount)
         if out["spawn"] is not None and eid != "draugaljos":
@@ -397,7 +514,7 @@ class EventsAddon(Addon):
             return
         hud = self.run.hud
         if hud is not None:
-            hud.banner(ev.EVENT_TEXT["banners"][key])
+            hud.banner(ev.banner_text(key))
 
     def panel_closed(self, state):
         if self.open_state is state:
@@ -510,6 +627,23 @@ class EventsAddon(Addon):
                 c = tuple(int(ch * k) for ch in color)
                 pygame.draw.circle(img, c, (radius, radius), r)
             self._glows[key] = img
+        return img
+
+    def dim_image(self, name, flip, dim):
+        """Sprite-ið (með útlínu) margfaldað með `dim` á svörtum grunni: dauf eigin mynd
+        í emissive-laginu (ADD). Í cache."""
+        key = (name, bool(flip), tuple(dim))
+        img = self._dims.get(key)
+        if img is None:
+            src = Entity.assets.sprite(name, flip=flip)
+            body = src.copy()
+            body.fill(tuple(dim) + (255,), special_flags=pygame.BLEND_RGBA_MULT)
+            img = pygame.Surface(src.get_size())
+            img.fill((0, 0, 0))
+            img.blit(body, (0, 0))
+            if len(self._dims) > 64:
+                self._dims.clear()
+            self._dims[key] = img
         return img
 
     def blit_clipped(self, surf, img, topleft, cam):

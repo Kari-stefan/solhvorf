@@ -1110,6 +1110,43 @@ STAVE_GLYPHS = {
 
 # ── Áfangi 2 · P21 ──
 
+# P21 · fundir: Fylgja og Óskasteinn (world/events.py, addons/events.py, addons/fylgja.py)
+EVENTS_P21 = {
+    "order": ("fylgja", "oskasteinn"),
+    "encounter_chance": 0.5,            # líkur á fundi á hverri hæð (eigin slembiröð)
+    "room_types": ("combat",),          # í ÖÐRU bardagaherbergi en atburður hæðarinnar
+    "seed_salt": 0x5E7E21,              # eigin slembiröð funda (ekki run.rng)
+    "fylgja": {
+        "options": ("hand", "bite", "leave"),
+        "hand": {"companion": "floor"},                 # fylgir Sunnu út hæðina
+        "bite": {"cost_silver": 10, "companion": "run"},  # fylgir út runið
+        "leave": {},
+    },
+    "oskasteinn": {
+        "options": ("light", "life", "wealth"),        # ókeypis; aðeins ein ósk
+        "light": {"oil": 60},
+        "life": {"heal": 2, "needs_hurt": True},        # grátt þegar lífið er fullt
+        "wealth": {"silver": 35},                       # pickup við fætur Sunnu
+    },
+    "companion": {                      # fylgjan sjálf (addons/fylgja.py): aðeins útlit
+        "follow_dist": 18,              # px á eftir Sunnu, eftir slóð hennar
+        "trail_step": 3,                # px milli punkta í slóðinni
+        "trail_len": 48,                # punktar í slóðinni
+        "speed": 105,                   # px/s (Sunna 90)
+        "catchup_speed": 210,           # px/s þegar hún er langt á eftir
+        "catchup_dist": 48,
+        "teleport_dist": 200,           # lengra en þetta: hún birtist við Sunnu
+        "sit_ms": 300,                  # Sunna kyrr svona lengi: fylgjan sest
+        "warn_range": 130,              # óupplýstur óvinur innan þessa: hún bendir
+        "pointer_dist": 14,             # neistinn er svona langt frá henni
+        "pointer_clear": 12,            # ekkert er teiknað nær óvininum en þetta
+        "dodge_range": 26,              # óvinur í aðdraganda svona nærri: hún stekkur frá
+        "dodge_px": 7,
+        "dodge_ms": 320,
+        "gate_px": 14,                  # í Boss-bardaga: situr svona langt utan hliðsins
+    },
+}
+
 # ── Áfangi 2 · P22 ──
 
 # ── Áfangi 2 · P24b ──
