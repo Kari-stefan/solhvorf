@@ -35,6 +35,7 @@ from pygame.math import Vector2
 from ..config import PALETTE, TILE
 from ..entities.bosses import natttroll as troll
 from ..entities.entity import shadow_surface_wh
+from ..render.dither import quantize as _quantize
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_FLOOR, T_WALL
 from . import Addon
@@ -141,6 +142,10 @@ PHASE_CEILING = 34
 BEAM = {"daybreak": dict(wb=30, wt=18, h=150, slant=24, base=0.30, pool=(21, 6)),
         "dawn": dict(wb=54, wt=30, h=196, slant=24, base=0.42, pool=(34, 9))}
 BEAM_FADE_IN_MS = 90
+BEAM_LEVELS = 8                 # V12: þrep geislans (Bayer-dither, sami stíll og bjarminn)
+BEAM_CORE = 0.9                 # V12: styrkur í miðju geislans (fellur sem 1 − e²)
+BEAM_FADE_TOP = 0.35            # geislinn dofnar inn efstu 35 % hæðarinnar
+BEAM_POOL = 0.55                # V12: ljóspollurinn á gólfinu (fellur sem 1 − d²)
 BEAM_MOTES = 9
 BEAM_MOTE_MS = (1400, 2600)
 DAWN_LEVELS = ((0, 0.35), (220, 0.6), (520, 1.0), (2050, 0.6), (2300, 0.3))
@@ -239,7 +244,11 @@ def _puff(r, level, color):
 
 def _beam(kind, k):
     """Ljósgeisli niður um rifuna (RGB, svartur grunnur, teiknað með ADD). Botnmiðjan er
-    í (bx, h) í myndinni; skilar (mynd, bx, h)."""
+    í (bx, h) í myndinni; skilar (mynd, bx, h).
+
+    V12: einn stíll á geislum. Styrkurinn (geislinn, dofnun efst og ljóspollurinn) er
+    samfelldur og settur í BEAM_LEVELS þrep með Bayer-dither (render.dither.quantize),
+    eins og bjarminn; liturinn í þrepi i er PALE_GOLD × base · k · i / (BEAM_LEVELS − 1)."""
     key = ("beam", kind, round(k, 3))
     hit = _cache.get(key)
     if hit is not None:
@@ -252,33 +261,36 @@ def _beam(kind, k):
     H = h + pry + 1
     img = _new_surface((W, H), alpha=False)
     base = p["base"] * k
+    top = BEAM_LEVELS - 1
+    colors = [_shade(PALE_GOLD, base * i / top) for i in range(BEAM_LEVELS)]
+    field = [[0.0] * W for _ in range(H)]          # styrkur 0..1 (1 = base)
     for y in range(h):
         frac = y / max(1, h - 1)                    # 0 efst, 1 við gólf
         width = wt + (wb - wt) * frac
         cx = bx + slant * (1.0 - frac)
-        fade = min(1.0, frac / 0.35)
+        fade = min(1.0, frac / BEAM_FADE_TOP)
+        row = field[y]
         for x in range(int(cx - width / 2) - 1, int(cx + width / 2) + 2):
             e = abs(x + 0.5 - cx) / max(1.0, width / 2)
             if e > 1.0 or not 0 <= x < W:
                 continue
-            inten = 0.9 if e < 0.45 else (0.55 if e < 0.8 else 0.3)
-            if e >= 0.8 and (x + y) % 2:
-                continue
-            if fade < 0.5 and (x + y) % 2:
-                continue
-            img.set_at((x, y), _shade(PALE_GOLD, base * inten * fade))
+            row[x] = BEAM_CORE * (1.0 - e * e) * fade
     for y in range(-pry, pry + 1):
         for x in range(-prx, prx + 1):
             d = (x / prx) ** 2 + (y / pry) ** 2
             if d > 1.0:
                 continue
-            if d > 0.55 and (x + y) % 2:
-                continue
             px, py = bx + x, h + y
             if 0 <= px < W and 0 <= py < H:
-                c = img.get_at((px, py))
-                add = _shade(PALE_GOLD, base * (0.55 if d < 0.55 else 0.35))
-                img.set_at((px, py), tuple(min(255, c[i] + add[i]) for i in range(3)))
+                field[py][px] += BEAM_POOL * (1.0 - d * d)
+    for y in range(H):
+        row = field[y]
+        for x in range(W):
+            v = row[x]
+            if v > 0.0:
+                i = _quantize(v, x, y, BEAM_LEVELS)
+                if i:
+                    img.set_at((x, y), colors[i])
     hit = (img, bx, h)
     _cache[key] = hit
     return hit

@@ -20,6 +20,10 @@ notað) og cache geislaljósa vex því ekki.
   - Öll biome: rykkorn í ljóshring lampans.
   - Lítið lýsi (< low_oil): óreglulegt flökt, kippir (heimurinn dökknar augnablik)
     og sót úr lampanum; við 0 aðeins dauf glóð í kveiknum.
+  - V12: bjarmalagið er margfaldað með skuggamynd Sunnu (SUNNA_HALO_KEEP) á undan
+    loga lampans, svo hún verði ekki gulhvít klessa í eigin ljósi; helmingur
+    glampanna á svelli liggur yfir brún flekans; hrímbrúnarlag detail (bakað einu
+    sinni per hæð) er lagt á gólfið í draw_floor.
 
 Korn eru reiknuð beint úr uppsöfnuðum leiktíma (self.t) og föstum færibreytum
 hvers korns (eigin random.Random úr run.ctx.seed og númeri hæðar; ALDREI run.rng):
@@ -30,13 +34,14 @@ Ekkert er teiknað í prufuherberginu.
 import bisect
 import math
 import random
+import weakref
 
 import pygame
 
 from ..config import LAMP, PALETTE, TILE, VIEW
 from ..render import anim as _anim
 from ..sprites import EXTRA_SPRITES
-from ..world.floor import T_CRACK, T_ICE, T_WALL
+from ..world.floor import T_CRACK, T_FLOOR, T_ICE, T_WALL
 from . import Addon
 
 # ══ Sjónrænir fastar ════════════════════════════════
@@ -95,6 +100,11 @@ SOOT_RISE = 22.0                    # px sem sótið rís á líftímanum
 SOOT_COLOR = (58, 52, 58)           # neðst: þétt, dökkgrátt
 SOOT_COLOR2 = (92, 86, 92)          # ofar: ljósari, þynnri slæða
 SOOT_EDGE = (30, 27, 32)
+# V12: Sunna ekki yfirlýst. Bjarmalagið er margfaldað með skuggamynd rammans sem Sunna er
+# teiknuð í: innan hennar helst SUNNA_HALO_KEEP / 255 af bjarmanum, utan hennar allt.
+SUNNA_HALO_KEEP = 64                # 25 % (viðbót ritara)
+SUNNA_SIL_MAX = 128                 # skuggamyndir í cache (ein per rammamynd)
+SUNNA_SIL_BUF = (64, 64)            # margföldunarmynd gatsins (búin til einu sinni)
 
 # Eldstæði
 BRAZIER_FLAME_Y = -4                # miðja logans miðað við pos
@@ -163,6 +173,9 @@ SNOW_LIGHT_BASE = 0.50          # snjór sést dauft utan ljóss (innan sjónsvi
 GLINT_COLOR = (214, 240, 250)
 GLINT_PERIOD = (2.2, 5.5)
 GLINT_ON = 0.40                 # sekúndur sem glitið varir
+GLINT_EDGE_SHARE = 0.5          # V12: hlutfall glampa með miðju á brún svellflekans
+GLINT_EDGE_INSET = 3            # ... ekki nær horni tile-sins en þetta (px)
+GLINT_EDGE_SALT = 97
 BREATH_PERIOD = 3.1
 BREATH_ON = 1.0
 BREATH_COLOR = (200, 225, 240)
@@ -204,6 +217,7 @@ _ALLOC = [0]                    # fjöldi Surface sem viðbótin hefur búið ti
 _SHAPES = {}                    # radíus -> gráskala bjarmamynd (sameiginlegt)
 _HALOS = {}                     # (rx, ry, litur) -> lituð mynd
 _FLAMES = {}                    # nafn -> mynd logatungu
+_SILS = weakref.WeakKeyDictionary()     # V12: rammamynd Sunnu -> (keep, skuggamynd)
 
 
 def alloc_count():
@@ -326,6 +340,20 @@ def _quant(level):
     return max(0, min(HALO_LEVELS, int(round(level * HALO_LEVELS))))
 
 
+def _silhouette(frame):
+    """V12: skuggamynd rammans (pygame.mask.Mask, ekki Surface: engin ný mynd þótt
+    nýr rammi birtist í miðjum bardaga). Búin til einu sinni per rammamynd (veik
+    tilvísun; mest SUNNA_SIL_MAX í cache)."""
+    hit = _SILS.get(frame)
+    if hit is not None:
+        return hit
+    if len(_SILS) >= SUNNA_SIL_MAX:
+        _SILS.clear()
+    hit = pygame.mask.from_surface(frame)
+    _SILS[frame] = hit
+    return hit
+
+
 def atmo_seed(seed, floor_no):
     return ((int(seed) * ATMO_SEED_MUL + int(floor_no) * ATMO_FLOOR_MUL)
             ^ ATMO_SEED_SALT) & 0xFFFFFFFFFFFF
@@ -367,6 +395,7 @@ class AtmosphereAddon(Addon):
         self.dust = []
         self.layer = None
         self._halo_layer = None         # P24b: bjarmar með MAX-blöndun
+        self._sil_buf = None            # V12: margföldunarmynd gatsins á Sunnu
         self._cores = []
         self._lamp_cache = {}           # P24b: (mynd ramma) -> staða Y-pixils lampans
         self._window = None
@@ -403,6 +432,7 @@ class AtmosphereAddon(Addon):
             self._scan_cracks(floor, surf, rng)
         if self.biome_id == 2 and surf is not None:
             self._scan_glints(floor, surf, rng)
+            self._edge_glints(floor)
         if self.biome_id == 3:
             self._scan_corners(floor, rng)
         self._fields(rng)
@@ -454,6 +484,33 @@ class AtmosphereAddon(Addon):
                 gx = tx * TILE + found[0] + 2
                 gy = ty * TILE + found[1]
                 self.glints.append((gx, gy, tx, ty, rng.uniform(*GLINT_PERIOD), rng.random()))
+
+    def _edge_glints(self, floor):
+        """V12: helmingur glampanna fær miðju á brún svellflekans (á svell-pixlinum næst
+        gólfinu), svo glampinn liggi yfir hana. Valið og staðan ráðast af _hash (engin
+        slembitala dregin: snjór og annað sem kemur á eftir helst eins)."""
+        glints = self.glints
+        tiles = floor.tiles
+        edge = []
+        for i, (_gx, _gy, tx, ty, _p, _ph) in enumerate(glints):
+            sides = [(dx, dy) for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0))
+                     if floor.in_bounds(tx + dx, ty + dy)
+                     and tiles[ty + dy][tx + dx] == T_FLOOR]
+            if sides:
+                edge.append((_hash(self.seed, tx, ty, GLINT_EDGE_SALT), i, sides))
+        edge.sort()
+        for _h, i, sides in edge[:int(len(glints) * GLINT_EDGE_SHARE)]:
+            _gx, _gy, tx, ty, period, phase = glints[i]
+            dx, dy = sides[int(_hash(self.seed, tx, ty, GLINT_EDGE_SALT + 1) * len(sides))]
+            along = GLINT_EDGE_INSET + int(_hash(self.seed, tx, ty, GLINT_EDGE_SALT + 2)
+                                           * (TILE - 2 * GLINT_EDGE_INSET))
+            if dx:
+                gx = tx * TILE + (0 if dx < 0 else TILE - 1)
+                gy = ty * TILE + along
+            else:
+                gx = tx * TILE + along
+                gy = ty * TILE + (0 if dy < 0 else TILE - 1)
+            glints[i] = (gx, gy, tx, ty, period, phase)
 
     def _scan_corners(self, floor, rng):
         tiles = floor.tiles
@@ -637,6 +694,18 @@ class AtmosphereAddon(Addon):
         return best
 
     # ── Teikning ─────────────────────────────────
+    def draw_floor(self, surf, cam, alpha):
+        """V12: hrímbrún meðfram svelli, lag sem detail bakar einu sinni per hæð
+        (DetailAddon.ice_rim, colorkey) lagt ofan á gólfið á undan verum og ljósi:
+        ljós og sjónlína gilda um hana eins og gólfið. Engin ný mynd per ramma."""
+        if not self._active():
+            return
+        det = self.run.addons.get("detail")
+        rim = getattr(det, "ice_rim", None)
+        if rim is None or det.rim_floor is not self.run.floor:
+            return
+        surf.blit(rim, (-int(cam[0]), -int(cam[1])))
+
     def draw_over(self, surf, cam, alpha):
         """Á heiminn á undan ljósi: sót (dökkt) og kippir lampans við lítið lýsi."""
         if not self._active():
@@ -733,6 +802,7 @@ class AtmosphereAddon(Addon):
         halos = []
         self._collect_halos(halos, alpha, ox, oy)
         self._draw_halos(layer, halos, ox, oy)
+        self._sunna_hole(layer, alpha, ox, oy)      # V12: á eftir bjarma, á undan loga lampans
         np = 0
         np += self._draw_flames(layer, ox, oy, visible)
         np += self._draw_lamp(layer, alpha, ox, oy)
@@ -911,6 +981,46 @@ class AtmosphereAddon(Addon):
             for img, pos in cores:
                 layer.blit(img, pos, special_flags=pygame.BLEND_RGB_ADD)
         self.counts["halos"] = n
+
+    # ── V12: gat í bjarmann þar sem Sunna er ─────
+    def _sunna_frame(self, alpha, ox, oy):
+        """(rammamynd, staða á skjánum) eins og Player.draw teiknar Sunnu (anim.frame,
+        sprite_topleft, dx/dy stöðunnar), eða None þegar hún er ekki teiknuð."""
+        p = self.run.player
+        if not getattr(p, "sprite", None) or getattr(p, "hurt_blink_hidden", False):
+            return None
+        try:
+            img = p.sprite_image()
+            pose = p.anim_pose()
+            frame, fx, fy = _anim.frame(img, pose, p.anim_geometry())
+            sx, sy = p.screen_pos((ox, oy), alpha)
+            left, top = p.sprite_topleft(img, sx, sy)
+        except Exception:               # noqa: BLE001 (aðeins útlit)
+            return None
+        return frame, (left + fx + pose.dx, top + fy + pose.dy)
+
+    def _sunna_hole(self, layer, alpha, ox, oy):
+        """V12: bjarmalagið margfaldað (BLEND_RGB_MULT) með skuggamynd Sunnu: innan
+        hennar helst SUNNA_HALO_KEEP / 255 af bjarmanum, utan hennar breytist ekkert.
+        Logi lampans og ryk eru teiknuð á eftir og haldast."""
+        keep = SUNNA_HALO_KEEP
+        if keep >= 255:
+            return
+        got = self._sunna_frame(alpha, ox, oy)
+        if got is None:
+            return
+        frame, pos = got
+        mask = _silhouette(frame)
+        w, h = mask.get_size()
+        buf = self._sil_buf
+        if buf is None or buf.get_width() < w or buf.get_height() < h:
+            bw, bh = SUNNA_SIL_BUF
+            if buf is not None:
+                bw, bh = max(bw, buf.get_width()), max(bh, buf.get_height())
+            buf = self._sil_buf = _surface((max(bw, w), max(bh, h)))
+        k = max(0, int(keep))
+        mask.to_surface(buf, setcolor=(k, k, k), unsetcolor=WHITE)
+        layer.blit(buf, pos, (0, 0, w, h), special_flags=pygame.BLEND_RGB_MULT)
 
     # ── Logar ────────────────────────────────────
     def _draw_flames(self, layer, ox, oy, visible):

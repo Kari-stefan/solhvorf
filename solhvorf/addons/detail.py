@@ -43,6 +43,19 @@ SHADOW_SIDE = (0.80, 0.91)                  # vinstri/hægri veggur (2 px)
 SHADOW_SOUTH = (0.88,)                      # veggur fyrir neðan (1 px)
 ICE_TAPER = (0.25, 0.5, 0.75)               # P24a: styrkur norðurskugga næst svelli (px 0, 1, 2)
 
+# V12 · Hrímbrún meðfram svelli: á gólf-tile sem liggur að svelli, 2–4 px inn á gólfið;
+# dýptin breytist um ±1 px á 2–4 px fresti. 1 px næst svellinu í ICE_RIM_EDGE, annars
+# ICE_RIM_COLOR (litir: viðbót ritara). Útihorn flekanna fá 2 × 2 hrímblett á ská.
+# Skraut fer í ANNAÐ lag ofan á gólfið: brúnin er bökuð einu sinni per hæð í eigið lag
+# (DetailAddon.ice_rim, colorkey svart) og run.floor_image er óbreytt; atmosphere
+# leggur lagið á heiminn í draw_floor.
+ICE_RIM_DEPTH = (2, 4)
+ICE_RIM_RUN = (2, 4)
+ICE_RIM_EDGE = PALETTE["c"]                 # #7FD3E8
+ICE_RIM_COLOR = PALETTE["s"]                # #B9BED0
+ICE_RIM_KEY = (0, 0, 0)                     # gegnsætt í laginu (brúnin er aldrei svört)
+ICE_RIM_SALT = 0x1CE12
+
 # Suð (mjúkt, þröskuldað) fyrir rof í troðnum slóðum. Stóru gólfblettirnir (felulitir)
 # eru horfnir í P24a: í þeirra stað koma hellur (SLABS).
 LIGHT_NOISE_CELL = 16
@@ -612,6 +625,7 @@ class _Baker:
                     busy.add((cx + dx, cy + dy))
         self.busy = busy
         self.stairs = None          # (tx, ty) vinstra tile uppgangsins (P24a)
+        self.rim = None             # V12: (hrímbrúnarlag, gólfið á eftir skugga) eða None
         self.clear_zones = []       # (cx, cy, r) px: ekkert tilviljunarskraut
         for room in floor.rooms:
             rr = FEATURE_CLEAR_R.get(room.type)
@@ -714,7 +728,13 @@ class _Baker:
         self.decals()
         self.wall_piles()
         self.room_features()
+        rim = self.ice_rim_layer()      # V12: hrímbrún í eigið lag (eigið slembi)
         self.shadows()
+        if rim is not None:
+            self.shadows(target=rim)    # sami skuggi við veggi og á gólfinu
+            # gólfið strax á eftir skugganum: það sem er teiknað síðar (veggir, hlutir,
+            # sýningar Bossa) hylur brúnina (DetailAddon.on_floor)
+            self.rim = (rim, self.surf.copy())
         self.wall_tiles()
         self.face_decor()
         self.corner_webs()
@@ -1212,6 +1232,104 @@ class _Baker:
                 for k in range(depth):
                     self.px(x + x0 + step * k, y + j, pal["f"])
 
+    # ── 2b. hrímbrún meðfram svelli (V12) ──
+    def is_ice(self, tx, ty):
+        return 0 <= tx < self.fw and 0 <= ty < self.fh and self.tiles[ty][tx] == T_ICE
+
+    def ice_rim_layer(self):
+        """Lag í stærð hæðarinnar (svart = gegnsætt) með hrímbrún á hverju gólf-tile
+        (T_FLOOR) sem liggur að svelli: 2–4 px inn á gólfið meðfram sameiginlegu
+        brúninni, dýptin breytist um ±1 px á 2–4 px fresti (slembiganga eftir allri
+        brúninni, líka yfir mörk tiles). 1 px næst svellinu í ICE_RIM_EDGE, annars
+        ICE_RIM_COLOR. Útihorn flekanna fá 2 × 2 hrímblett á ská. Ekkert er teiknað á
+        gólfmyndina sjálfa. Eigið random.Random, aldrei self.rng: önnur bökun helst
+        eins. None ef hæðin hefur ekkert svell."""
+        tiles = self.tiles
+        if not any(T_ICE in row for row in tiles):
+            return None
+        rng = random.Random(bake_seed(self.run.ctx.seed, self.bi) ^ ICE_RIM_SALT)
+        edge_c, body_c = _rgb(ICE_RIM_EDGE), _rgb(ICE_RIM_COLOR)
+        fw, fh = self.fw, self.fh
+        layer = pygame.Surface(self.size)
+        layer.fill(ICE_RIM_KEY)
+        fill = layer.fill
+        # (dx, dy): átt frá gólf-tile að svellinu
+        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            horizontal = dy != 0
+            lines = range(fh) if horizontal else range(fw)
+            span = fw if horizontal else fh
+            for a in lines:
+                b = 0
+                while b < span:
+                    tx, ty = (b, a) if horizontal else (a, b)
+                    if not (tiles[ty][tx] == T_FLOOR and self.is_ice(tx + dx, ty + dy)):
+                        b += 1
+                        continue
+                    start = b
+                    while b < span:
+                        tx, ty = (b, a) if horizontal else (a, b)
+                        if not (tiles[ty][tx] == T_FLOOR and self.is_ice(tx + dx, ty + dy)):
+                            break
+                        b += 1
+                    depths = self.rim_depths(rng, (b - start) * TILE)
+                    for i, d in enumerate(depths):
+                        p = start * TILE + i
+                        if horizontal:
+                            if dy < 0:          # svellið fyrir ofan: brúnin efst í tile-inu
+                                y0 = a * TILE
+                                fill(edge_c, (p, y0, 1, 1))
+                                fill(body_c, (p, y0 + 1, 1, d - 1))
+                            else:               # svellið fyrir neðan: neðst í tile-inu
+                                y1 = a * TILE + TILE - 1
+                                fill(edge_c, (p, y1, 1, 1))
+                                fill(body_c, (p, y1 - d + 1, 1, d - 1))
+                        else:
+                            if dx < 0:          # svellið til vinstri
+                                x0 = a * TILE
+                                fill(edge_c, (x0, p, 1, 1))
+                                fill(body_c, (x0 + 1, p, d - 1, 1))
+                            else:               # svellið til hægri
+                                x1 = a * TILE + TILE - 1
+                                fill(edge_c, (x1, p, 1, 1))
+                                fill(body_c, (x1 - d + 1, p, d - 1, 1))
+        # útihorn flekanna: 2 × 2 hrímblettur á gólf-tile á ská við hornið
+        for ty in range(fh):
+            for tx in range(fw):
+                if tiles[ty][tx] != T_ICE:
+                    continue
+                for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                    nx, ny = tx + sx, ty + sy
+                    if not (0 <= nx < fw and 0 <= ny < fh) or tiles[ny][nx] != T_FLOOR:
+                        continue
+                    if self.is_ice(nx, ty) or self.is_ice(tx, ny):
+                        continue
+                    x0 = nx * TILE + (0 if sx > 0 else TILE - 2)
+                    y0 = ny * TILE + (0 if sy > 0 else TILE - 2)
+                    fill(body_c, (x0, y0, 2, 2))
+                    fill(edge_c, (x0 + (0 if sx > 0 else 1), y0 + (0 if sy > 0 else 1), 1, 1))
+        return layer
+
+    @staticmethod
+    def rim_depths(rng, length):
+        """Dýpt hrímbrúnar (px) fyrir hvern pixil brúnar af lengd `length`: byrjar í
+        2–4 og breytist um ±1 (innan 2–4) á 2–4 px fresti."""
+        lo, hi = ICE_RIM_DEPTH
+        d = rng.randint(lo, hi)
+        left = rng.randint(*ICE_RIM_RUN)
+        out = []
+        for _ in range(length):
+            out.append(d)
+            left -= 1
+            if left <= 0:
+                if d <= lo:
+                    d += 1
+                elif d >= hi:
+                    d -= 1
+                else:
+                    d += rng.choice((-1, 1))
+                left = rng.randint(*ICE_RIM_RUN)
+        return out
+
     # ── 3. sérkenni herbergja ──
     def room_features(self):
         for room in self.floor.rooms:
@@ -1391,7 +1509,9 @@ class _Baker:
         self.groove_circle(c, 6, groove, light)
 
     # ── 4. skuggar ──
-    def shadows(self):
+    def shadows(self, target=None):
+        """Mjúkur skuggi við veggi (BLEND_RGB_MULT) á gólfmyndina, eða á `target`
+        (V12: hrímbrúnarlagið fær sama skugga; svart helst svart)."""
         strips = {}
 
         def strip(key, w, h, values, vertical):
@@ -1434,7 +1554,7 @@ class _Baker:
         w_ = strip("w", len(SHADOW_SIDE), TILE, SHADOW_SIDE, False)
         e_ = strip("e", len(SHADOW_SIDE), TILE, tuple(reversed(SHADOW_SIDE)), False)
         mult = pygame.BLEND_RGB_MULT
-        blit = self.surf.blit
+        blit = (self.surf if target is None else target).blit
         for (tx, ty) in sorted(self.floor_set, key=lambda t: (t[1], t[0])):
             x, y = tx * TILE, ty * TILE
             if not self.isf(tx, ty - 1):
@@ -1902,17 +2022,56 @@ class _Baker:
                         s.fill(BLACK, (n[0] * TILE, n[1] * TILE, TILE, TILE))
 
 
+def changed_mask(a, b):
+    """Mask pixla þar sem RGB myndanna a og b (sömu stærðar) er ólíkt."""
+    d = a.copy()
+    d.blit(b, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+    e = b.copy()
+    e.blit(a, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+    d.blit(e, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    m = pygame.mask.from_threshold(d, BLACK, (1, 1, 1, 255))
+    m.invert()
+    return m
+
+
 class DetailAddon(Addon):
-    """Dýpt og skraut hæða (P03): bakað einu sinni per hæð; ekkert per ramma."""
+    """Dýpt og skraut hæða (P03): bakað einu sinni per hæð; ekkert per ramma.
+
+    V12: hrímbrúnin meðfram svelli er í eigin lagi, `ice_rim` (Surface í stærð hæðarinnar,
+    colorkey svart, eða None), sem á við hæðina `rim_floor`; run.floor_image er óbreytt.
+    Lagið er klárað í on_floor (á eftir bake_floor allra viðbóta): þar sem eitthvað var
+    teiknað á gólfið á eftir skugganum (veggir, hlutir, salir Bossa) hverfur brúnin."""
     order = 20
+    ice_rim = None
+    rim_floor = None
+    _rim_raw = None
 
     def bake_floor(self, surf):
+        self.ice_rim = None
+        self.rim_floor = None
+        self._rim_raw = None
         run = self.run
         if run.test_room or run.floor is None or surf is None:
             return
         baker = _Baker(run, surf)
         baker.bake()
         self.stairs = baker.stairs
+        if baker.rim is not None:
+            self._rim_raw = (baker.rim[0], baker.rim[1], surf, run.floor)
+
+    def on_floor(self):
+        raw = self._rim_raw
+        self._rim_raw = None
+        if raw is None:
+            return
+        rim, ref, surf, floor = raw
+        if floor is not self.run.floor:
+            return
+        if surf.get_size() == ref.get_size():
+            changed_mask(ref, surf).to_surface(rim, setcolor=ICE_RIM_KEY, unsetcolor=None)
+        rim.set_colorkey(ICE_RIM_KEY, pygame.RLEACCEL)
+        self.ice_rim = rim
+        self.rim_floor = floor
 
 
 ADDON = DetailAddon

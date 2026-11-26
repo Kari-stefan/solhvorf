@@ -116,9 +116,11 @@ class ParticleSystem:
         return True
 
     def emit(self, preset, pos, color=None, direction=None, target=None, count=None,
-             area=None, drift=None):
+             area=None, drift=None, accept=None):
         """Býr til agnir eftir forskrift. `area=(x, y, w, h)` dreifir upphafsstöðum
-        um rétthyrning; `drift=(vx, vy)` er fastur hraði sem bætist við (ambient)."""
+        um rétthyrning; `drift=(vx, vy)` er fastur hraði sem bætist við (ambient).
+        `accept` (V12): fall (x, y) -> bool; ögn sem það hafnar verður ekki til, en
+        slembitölur hennar eru dregnar eins (sama slembiröð með og án síunar)."""
         spec = PARTICLES[preset]
         form = PRESETS[preset]
         if count is None:
@@ -127,17 +129,18 @@ class ParticleSystem:
         waves = form.get("waves", 1)
         if waves > 1 and count > 0:
             per = [count // waves + (1 if i < count % waves else 0) for i in range(waves)]
-            args = dict(color=color, direction=direction, target=target, area=area, drift=drift)
+            args = dict(color=color, direction=direction, target=target, area=area, drift=drift,
+                        accept=accept)
             self._emit_now(preset, pos, per[0], **args)
             for i in range(1, waves):
                 self._waves.append([i * form["wave_ms"], dict(preset=preset, pos=tuple(pos),
                                                               count=per[i], **args)])
             return
         self._emit_now(preset, pos, count, color=color, direction=direction,
-                       target=target, area=area, drift=drift)
+                       target=target, area=area, drift=drift, accept=accept)
 
     def _emit_now(self, preset, pos, count, color=None, direction=None, target=None,
-                  area=None, drift=None):
+                  area=None, drift=None, accept=None):
         if count <= 0 or self.count >= self.capacity:
             return
         spec = PARTICLES[preset]
@@ -174,20 +177,24 @@ class ParticleSystem:
             speed = smin + rng.random() * (smax - smin)
             life = lmin + rng.random() * (lmax - lmin)
             col = colors[0] if len(colors) == 1 else colors[rng.randrange(len(colors))]
+            if accept is not None and not accept(sx, sy):
+                continue                # V12: slembitölurnar dregnar, ögnin verður ekki til
             if not self._spawn(sx, sy, math.cos(angle) * speed + dvx,
                                math.sin(angle) * speed, life, size, col, drag,
                                rise + dvy, tx, ty):
                 return
 
-    def emit_rate(self, preset, pos, dt, color=None, area=None, key=None, drift=None):
+    def emit_rate(self, preset, pos, dt, color=None, area=None, key=None, drift=None,
+                  accept=None):
         """Samfelld forskrift („10/s“): safnar brotum milli kalla.
-        `key` skilur á milli uppsprettna með sömu forskrift (t.d. hvert eldstæði)."""
+        `key` skilur á milli uppsprettna með sömu forskrift (t.d. hvert eldstæði).
+        `accept` (V12): sjá emit; hafnaðar agnir teljast með í tíðninni."""
         k = preset if key is None else key
         acc = self._acc.get(k, 0.0) + rate_of(preset) * dt
         n = int(acc + _RATE_EPS)
         self._acc[k] = max(0.0, acc - n)
         if n > 0:
-            self._emit_now(preset, pos, n, color=color, area=area, drift=drift)
+            self._emit_now(preset, pos, n, color=color, area=area, drift=drift, accept=accept)
 
     # ── Uppfærsla ─────────────────────────────────
     def update(self, dt):

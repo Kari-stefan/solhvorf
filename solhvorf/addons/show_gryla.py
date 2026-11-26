@@ -30,6 +30,7 @@ import random
 import pygame
 
 from ..config import PALETTE, TILE
+from ..render.dither import BAYER4, quantize_surface
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_FLOOR, T_ICE, T_WALL
 from . import Addon
@@ -231,16 +232,17 @@ FLOOD_STUN_MS = 6000
 FLOOD_HOLE_PAD = 1                  # P24b: flóðið nær ekki inn fyrir útlínu Grýlu og Sunnu
 
 # ── Dauði ──
-BEAM_LEVELS = 7
+BEAM_LEVELS = 8                     # V12: 7 → 8 (geislamyndir og styrkþrep, Bayer-dither)
 BEAM_HALF_DEG = (7, 96)             # hálf breidd geislans í byrjun og þegar hann fyllir salinn
 BEAM_COLOR = (196, 156, 62)
+BEAM_SHADES = tuple(_shade(BEAM_COLOR, i / (BEAM_LEVELS - 1)) for i in range(BEAM_LEVELS))
 BEAM_FULL_AT = 0.72                 # hlutfall dauðans þegar geislinn nær yfir allan salinn
 CAGE_SHARDS = 18
 
 MAX_FX = 220                        # hámark áhrifa í einu
 
 GLOW_BANDS = 4
-BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+# V12: Bayer-fylkið er sameiginlegt (render.dither.BAYER4, sömu gildi og áður)
 
 class _CappedCache(dict):
     """P26: dict með þaki. Ný færsla í fullt cache tæmir það fyrst; færslurnar eru
@@ -1926,8 +1928,11 @@ class ShowGrylaAddon(Addon):
             core.fill((255, 255, 255), special_flags=pygame.BLEND_RGB_ADD)
             core.blit(rays, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
             wedge.blit(core, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-            m = dither_mask(wedge, 0.55 + 0.45 * f)
-            m.fill(BEAM_COLOR, special_flags=pygame.BLEND_RGB_MULT)
+            # V12: styrkurinn í BEAM_LEVELS þrepum með Bayer-dither (render.dither), sami
+            # stíll og bjarminn og geisli Nátttröllsins (ekki tvíundamaski)
+            v = max(0, min(255, int(round((0.55 + 0.45 * f) * 255))))
+            wedge.fill((v, v, v), special_flags=pygame.BLEND_RGB_MULT)
+            m = quantize_surface(wedge, BEAM_SHADES, dest=_surface((w, h)))
             out.append(m)
         hit = (out, pos)
         _CACHE[key] = hit
