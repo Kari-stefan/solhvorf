@@ -2531,6 +2531,70 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P22 ──
 
+EXTRA_SPRITES.update({
+    # P22 · Þorgeirsboli (entities/enemies/thorgeirsboli.py, addons/boli.py).
+    # Fleginn boli á hlið (snýr til hægri; speglun sér um hina áttina): dökkrauður
+    # skrokkur (R) með gráum sinum og húðtætlum (G, g, x), hvít glóandi augu, ljós horn.
+    "thorgeirsboli": dict(eye="#FFFFFF", grid=[
+        "................................",
+        "................................",
+        ".......................w....w...",
+        ".......................ws..sw...",
+        "..............xxxxxx....sGGs....",
+        "...........xxGGRRRRGxx.GgggGG...",
+        ".........xGGRRRRgRRRRRGggggggG..",
+        ".......xGRRRgRRRRgRRRRRGgg*ggG..",
+        ".....xGRRRRRgRRRRgRRRRRRGgggggG.",
+        "....xGRRRRRRRgRRRRgRRRRRGGgggGG.",
+        "...xGRRRRRRRRRRRRRRRRRRRRGGGgGG.",
+        "..x.GRRgRRRRRRRRRRRRRRRRRGGGGGGs",
+        "..x.GRRRgRRRRRRRRRRRRRRRRRGGGGGs",
+        ".x..GRRRRgRRRRRRRRRRRRRRRRGxGkG.",
+        ".x..xRRRRRKKKKKKKKKKKRRRRRxGGGx.",
+        ".x..xRRRRKKKGKKKKGKKKRRRRRx.xx..",
+        "..x.xRRRxxG..G..G..xRRRRx.......",
+        ".....xRRRx.........xRRRx........",
+        ".....xRgRx.........xRgRx........",
+        ".....xRgRx.........xRgRx........",
+        ".....xRRRx.........xRRRx........",
+        ".....xGGGx.........xGGGx........",
+        ".....kkkkk.........kkkkk........",
+        "................................",
+    ]),
+    # Húðin sem dregst á eftir honum (í taug aftan í halanum): krypplaður strangi.
+    "b_hud_dregin": dict(eye="#FFFFFF", grid=[
+        "....................",
+        "......nnnnnn........",
+        "...nnNNNTTNNnnn.....",
+        ".nnNNNNTTTNNNNNnn...",
+        "nNNTTNNNNNNNKNNNNnn.",
+        "nNNTTNNKNNNNNNTTNNn.",
+        ".nNNNNNNNNNNNTTTNNNn",
+        "..nnNNNTNNNNNNNNnnn.",
+        "....nnnnNNNnnnn.....",
+        "........nnn.........",
+    ]),
+    # Húðin á gólfinu (addons/boli.py)
+    "b_hud": dict(eye="#FFFFFF", grid=[
+        "........................",
+        "...nn...............nn..",
+        "..nNNn.....nnnn....nNNn.",
+        "...nNNnn..nTTNNn.nnNNn..",
+        "....nNTTnnNTTNNNnNNNn...",
+        "....nNTTTNNNNNNNNTTNn...",
+        "...nNNNTNNNNNNNNTTTNNn..",
+        "..nNNNNNNNNKKNNNNTNNNNn.",
+        "..nNNNNTTNNKKNNNNNNNNNnn",
+        "...nNNTTTNNNNNNNNNTNNn.n",
+        "....nNNTNNNNNNNNNTTTn...",
+        "....nNNNnnNNTTNNnnNNn...",
+        "...nNNnn..nNTTNn..nnNNn.",
+        "..nNNn.....nNNn.....nNn.",
+        "...nn.......nn.......n..",
+        "........................",
+    ]),
+})
+
 # ── Áfangi 2 · P24b ──
 
 # ── Áfangi 2 · lok bylgju 5 ──

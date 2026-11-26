@@ -743,6 +743,17 @@ PROMPTS.update({
 
 # ── Áfangi 2 · P22 ──
 
+# P22 · Þorgeirsboli (entities/enemies/thorgeirsboli.py, addons/boli.py)
+ENEMY_NAMES.update({
+    "thorgeirsboli": "Þorgeirsboli",
+})
+PROMPTS.update({
+    "boli_hide": "[E] Toga í húðina",
+})
+BANNERS.update({
+    "boli": "Þú heyrir baul í myrkrinu.",
+})
+
 # ── Áfangi 2 · P24b ──
 
 # ── Áfangi 2 · lok bylgju 5 ──

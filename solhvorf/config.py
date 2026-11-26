@@ -1149,6 +1149,47 @@ EVENTS_P21 = {
 
 # ── Áfangi 2 · P22 ──
 
+# P22 · Þorgeirsboli (entities/enemies/thorgeirsboli.py, addons/boli.py)
+ENEMIES.update({
+    "thorgeirsboli": {
+        "cls": "Thorgeirsboli", "biome": 2, "hp": 220,
+        "speed": 60, "damage": 2, "radius": 11,
+        "threat": 0, "silver": (40, 60), "size": 32,
+        "wall_radius": 7,               # hringur á móti veggjum og súlum (kemst um 1 tile skörð)
+        "heart_hp": 2, "loot_salt": 0xB0217,
+        # Áhlaup
+        "windup_ms": 800, "trigger_dist": 150, "charge_min_dist": 36,
+        "charge_len": 170, "charge_width": 18, "charge_speed": 230,
+        "charge_first_ms": 1200, "charge_cd_ms": 2400,
+        "stun_ms": 1200, "stun_damage_mult": 2.0, "recover_ms": 700,
+        "ice_slide_px": 70,
+        # Baul
+        "roar_dist": 50, "roar_after_ms": 1500, "roar_windup_ms": 700,
+        "roar_radius": 60, "roar_damage": 1, "roar_active_ms": 120,
+        "roar_push_px": 48, "roar_recover_ms": 700,
+        # Húðslóðin
+        "trail_radius": 14, "trail_ms": 2500, "trail_slow": 0.4,
+        "trail_step_px": 10, "trail_max": 24, "rope_px": 18,
+        # Innkoma og herbergið
+        "fetch_speed": 95, "fetch_max_ms": 4000, "fetch_reach": 8,
+        "heal_per_s": 3, "room_eps": 0.5,
+    },
+})
+
+# P22 · Þorgeirsboli: húðin og koma hans (addons/boli.py)
+BOLI = {
+    "biomes": (2, 3), "chance": 0.5,
+    "seed_mul": 1000003, "floor_mul": 7919,
+    "salt": 0xB0B1, "salt_loot": 0xB0B2,
+    "door_gap": 3,              # tiles (Manhattan) frá dyrum
+    "feature_gap": 2,           # tiles (Chebyshev) frá eldstæðum, tunnum og hlutum
+    "center_gap": 2,            # ekki á miðju herbergis (verðlaun falla þar)
+    "edge_gap": 2,              # tiles frá veggjum herbergisins
+    "arrive_ms": 1200,          # spawn-viðvörun í dimmasta horninu
+    "shake_trauma": 0.45,       # jörðin titrar (myndavél)
+    "corner_inset": 1,          # hornið: tiles inn frá brún herbergisins
+}
+
 # ── Áfangi 2 · P24b ──
 
 # ── Áfangi 2 · lok bylgju 5 ──

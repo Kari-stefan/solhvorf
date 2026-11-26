@@ -55,6 +55,7 @@ STYLES = {
     "utburdur": CRAWL,          # áfangi 2, P17
     "sending": HOVER,           # áfangi 2, P17
     "haugbui": HEAVY,           # áfangi 2, P18
+    "thorgeirsboli": TROT,      # áfangi 2, P22
 }
 DEFAULT_STYLE = WALK
 
