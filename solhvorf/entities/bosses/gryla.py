@@ -23,7 +23,10 @@ from pygame.math import Vector2
 
 from ...combat.collision import Attack
 from ...config import COLORS, PALETTE, TILE
-from .base import Boss
+from ...render import anim
+from ...sprites import EXTRA_SPRITES
+from ..entity import Entity
+from .base import Boss, surface_tint
 
 # ── Úr verklýsingu/kafla 12, ekki í config.py ──
 LADLE_RADIUS = 3                # sleif: radíus skots (px)
@@ -35,6 +38,36 @@ DARK_WARN_START_PX = 120        # radíus hringsins í byrjun viðvörunar
 DARK_WARN_WIDTH = 2
 SON_ID = "kertasnikir"
 _EPS_MS = 1e-6
+
+# ── Útlit (P13): aðeins teikning ──
+DAZED_SPRITE = "g_gryla_dazed"  # hendur fyrir augum (grid í kafla P13)
+INTRO_RISE_MS = (800, 2800)     # rís upp úr gufunni (innkoman, kafli 12)
+INTRO_RISE_PX = 22              # hve djúpt hún byrjar
+INTRO_ALPHA_STEPS = (70, 130, 190, 255)
+INTRO_EYES_MS = 1600            # augun kvikna
+INTRO_SACK_GLOW_MS = (1800, 3500)
+SACK_GLOW_PX = ((38, 18), (40, 17), (42, 19), (39, 21), (43, 22), (41, 23), (37, 24),
+                (44, 20), (40, 25), (42, 26))
+SACK_GLOW = ((150, 110, 30), (90, 64, 16))
+EYE_GRID_PX = ((17, 10), (18, 10), (17, 11), (18, 11), (31, 10), (32, 10), (31, 11),
+               (32, 11))
+EYE_GLOW = ((96, 20, 26), (60, 12, 16))
+EYE_GLOW_PULSE_MS = 420
+SHROUD_WISPS = 12
+SHROUD_SPEED = 1.6              # rad/s
+SHROUD_RX, SHROUD_RY = 27, 20
+SHROUD_CENTER_DY = 18           # miðja hjúpsins ofan við fætur
+SHROUD_TAIL = 4
+SHROUD_COLORS = ((4, 3, 8), (20, 12, 32), (46, 28, 74), (74, 47, 120))
+SHROUD_GLOW = (40, 18, 64)
+SHROUD_HAZE = (120, 108, 136)   # margföldun: dekkir gólfið um hana
+BURN_START = 0.22               # hlutfall dauðans: svartnar fyrst, brennur svo
+BURN_END = 0.92
+BLACKEN_STEPS = (60, 120, 180, 235)
+BURN_EDGE = ((0, (255, 180, 70)), (1, (240, 110, 40)), (-1, (150, 70, 20)))
+BURN_EMBERS = 10
+BURN_EMBER_RISE = 14
+_BURN_CACHE = {}
 
 
 class Gryla(Boss):
@@ -304,13 +337,200 @@ class Gryla(Boss):
             self._update_ring(dt)
 
     # ── Teikning ──────────────────────────────────
+    # (P13: aðeins útlit. Innkoma úr gufunni, hjúpur Myrkursins, hendur fyrir augum
+    # þegar hún er vönkuð, glóandi augu frá 2. fasa og svartur skuggi sem brennur upp.)
+    def _visual_intro_ms(self):
+        if self.dead or self.fsm.state != "intro":
+            return None
+        return self.fsm.time_ms
+
+    def sprite_image(self):
+        if self.dazed and not self.dead and DAZED_SPRITE in EXTRA_SPRITES:
+            white = self.hit_flash_ms > 0
+            return Entity.assets.sprite(DAZED_SPRITE, flip=self.facing == -1, white=white)
+        return super().sprite_image()
+
+    def draw(self, surf, cam, alpha):
+        if not self.sprite or Entity.assets is None:
+            return
+        if self.dead:
+            self._draw_burning(surf, cam, alpha)
+            return
+        ti = self._visual_intro_ms()
+        if ti is not None and ti < INTRO_RISE_MS[1]:
+            self._draw_rising(surf, cam, alpha, ti)
+            return
+        shroud = self.shielded and self.seen()
+        if shroud:
+            self._draw_shroud(surf, cam, alpha, front=False)
+        super().draw(surf, cam, alpha)
+        if shroud:
+            self._draw_shroud(surf, cam, alpha, front=True)
+
+    def _draw_rising(self, surf, cam, alpha, ti):
+        """Innkoma: hún rís upp úr gufunni (neðri hluti hulinn, birtist í þrepum)."""
+        if ti < INTRO_RISE_MS[0] or not self.seen():
+            return
+        f = (ti - INTRO_RISE_MS[0]) / (INTRO_RISE_MS[1] - INTRO_RISE_MS[0])
+        sx, sy = self.screen_pos(cam, alpha)
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        sink = int(round(INTRO_RISE_PX * (1.0 - f)))
+        h = img.get_height() - sink
+        if h <= 0:
+            return
+        if f > 0.35:
+            self.draw_shadow(surf, sx, sy)
+        a = INTRO_ALPHA_STEPS[min(len(INTRO_ALPHA_STEPS) - 1, int(f * len(INTRO_ALPHA_STEPS)))]
+        prev = img.get_alpha()
+        img.set_alpha(a)
+        surf.blit(img, (left, top + sink), (0, 0, img.get_width(), h))
+        img.set_alpha(prev)
+
+    def _shroud_wisps(self, cam, alpha):
+        sx, sy = self.screen_pos(cam, alpha)
+        cy = sy - SHROUD_CENTER_DY
+        t = self.anim_ms / 1000.0
+        for i in range(SHROUD_WISPS):
+            sp = SHROUD_SPEED * (1.0 + 0.35 * ((i * 7) % 5) / 4.0) * (1 if i % 2 else -1)
+            a = t * sp + i * 2 * math.pi / SHROUD_WISPS
+            rx = SHROUD_RX + 3 * math.sin(t * 1.7 + i)
+            ry = SHROUD_RY + 2 * math.cos(t * 1.3 + i * 2)
+            yield i, a, sp, sx, cy, rx, ry
+
+    def _draw_shroud(self, surf, cam, alpha, front):
+        """Dökkur, iðandi hjúpur (skjöldur Myrkursins): slæður sem hringsóla um hana;
+        aftari helmingurinn á undan sprite-inu, fremri á eftir."""
+        if not front:
+            sx, sy = self.screen_pos(cam, alpha)
+            haze = _shroud_haze()
+            surf.blit(haze, (sx - haze.get_width() // 2,
+                             sy - SHROUD_CENTER_DY - haze.get_height() // 2),
+                      special_flags=pygame.BLEND_RGB_MULT)
+        for i, a, sp, sx, cy, rx, ry in self._shroud_wisps(cam, alpha):
+            if (math.sin(a) > 0) != front:
+                continue
+            step = -0.16 if sp > 0 else 0.16
+            for k in range(SHROUD_TAIL):
+                aa = a + step * k
+                x = round(sx + math.cos(aa) * rx)
+                y = round(cy + math.sin(aa) * ry)
+                size = max(1, SHROUD_TAIL - k)
+                color = SHROUD_COLORS[min(k, len(SHROUD_COLORS) - 1)]
+                surf.fill(color, (x - size // 2, y - size // 2, size, size))
+
+    def _silhouette(self):
+        img = Entity.assets.sprite(self.sprite, flip=self.facing == -1)
+        key = ("gryla_silhouette", self.facing == -1)
+        out = surface_tint(img, (0, 0, 0), _BURN_CACHE, key)
+        rows = _BURN_CACHE.get(("rows",) + key)
+        if rows is None:
+            rows = {}
+            for y in range(out.get_height()):
+                xs = [x for x in range(out.get_width()) if out.get_at((x, y)).a > 0]
+                if xs:
+                    rows[y] = (min(xs), max(xs))
+            _BURN_CACHE[("rows",) + key] = rows
+        return out, rows
+
+    def _burn(self):
+        """(t 0..1 dauðans, hve langt brunalínan er komin niður 0..1)."""
+        t = min(1.0, self.death_ms / max(1.0, float(self.cfg["death_ms"])))
+        b = min(1.0, max(0.0, (t - BURN_START) / (BURN_END - BURN_START)))
+        return t, b
+
+    def _draw_burning(self, surf, cam, alpha):
+        """Dauðinn: hún verður að svörtum skugga sem brennur upp ofan frá í ljósinu."""
+        if not self.seen():
+            return
+        t, b = self._burn()
+        if b >= 1.0:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        if t < BURN_START:
+            sx += anim.shiver_dx(self.death_ms)
+        img = Entity.assets.sprite(self.sprite, flip=self.facing == -1)
+        left, top = self.sprite_topleft(img, sx, sy)
+        sil, _ = self._silhouette()
+        if t < BURN_START:
+            self.draw_shadow(surf, sx, sy)
+            surf.blit(img, (left, top))
+            k = t / BURN_START
+            a = BLACKEN_STEPS[min(len(BLACKEN_STEPS) - 1, int(k * len(BLACKEN_STEPS)))]
+            Entity.blit_alpha(surf, sil, (left, top), a)
+            return
+        h = sil.get_height()
+        cut = int(round(h * b))
+        surf.blit(sil, (left, top + cut), (0, cut, sil.get_width(), h - cut))
+
+    def _draw_burn_emissive(self, surf, cam, alpha):
+        if not self.seen():
+            return
+        t, b = self._burn()
+        if t < BURN_START or b >= 1.0:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        sil, rows = self._silhouette()
+        left, top = self.sprite_topleft(sil, sx, sy)
+        h = sil.get_height()
+        cut = int(round(h * b))
+        for dy, color in BURN_EDGE:
+            y = cut + dy
+            span = rows.get(y)
+            if span is None:
+                continue
+            x0, x1 = span
+            for x in range(x0, x1 + 1):
+                if dy and (x + dy) % 2:
+                    continue
+                if sil.get_at((x, y)).a:
+                    surf.fill(color, (left + x, top + y, 1, 1))
+        # glóð sem stígur upp af brunalínunni
+        span = rows.get(cut) or rows.get(cut + 1)
+        if span is None:
+            return
+        x0, x1 = span
+        ms = self.death_ms
+        for i in range(BURN_EMBERS):
+            life = 500.0 + 300.0 * ((i * 37) % 7) / 6.0
+            u = ((ms + i * 131.0) % life) / life
+            bx = x0 + ((i * 53 + int((ms + i * 131.0) // life) * 29) % max(1, x1 - x0 + 1))
+            x = left + bx + round(math.sin(u * 6 + i) * 2)
+            y = top + cut - round(u * BURN_EMBER_RISE)
+            surf.fill(BURN_EDGE[0][1] if u < 0.5 else BURN_EDGE[-1][1], (x, y, 1, 1))
+
+    def _eye_points(self, img, left, top):
+        w = img.get_width()
+        flip = self.facing == -1
+        for gx, gy in EYE_GRID_PX:
+            ix = (w - 2 - gx) if flip else (gx + 1)
+            yield left + ix, top + gy + 1
+
     def draw_emissive(self, surf, cam, alpha):
-        super().draw_emissive(surf, cam, alpha)
-        if self.dead or not self.seen():
+        if self.dead:
+            if Entity.assets is not None and self.sprite:
+                self._draw_burn_emissive(surf, cam, alpha)
+            return
+        ti = self._visual_intro_ms()
+        if ti is not None and ti < INTRO_EYES_MS:
             return
         if self.dazed:
-            self.draw_stun_stars(surf, cam, alpha)
+            if self.seen():
+                self.draw_stun_stars(surf, cam, alpha)        # hendur fyrir augum: engin augu
             return
+        super().draw_emissive(surf, cam, alpha)
+        if not self.seen():
+            return
+        if Entity.assets is not None and self.sprite:
+            if ti is not None:
+                self._draw_sack_glow(surf, cam, alpha, ti)
+            if self.phase >= 2:
+                self._draw_eye_glow(surf, cam, alpha)
+            if self.shielded:
+                for i, a, sp, sx, cy, rx, ry in self._shroud_wisps(cam, alpha):
+                    x = round(sx + math.cos(a) * rx)
+                    y = round(cy + math.sin(a) * ry)
+                    surf.fill(SHROUD_GLOW, (x, y, 1, 1))
         if self.fsm.state != "telegraph":
             return
         rp = self.render_pos(alpha)
@@ -329,6 +549,54 @@ class Gryla(Boss):
             if r > 0:
                 pygame.draw.circle(surf, pygame.Color(DARK_WARN_COLOR), c, r,
                                    min(DARK_WARN_WIDTH, r))
+
+    def _draw_eye_glow(self, surf, cam, alpha):
+        """2. og 3. fasi: augun glóa (daufur bjarmi kringum augnapixlana)."""
+        sx, sy = self.screen_pos(cam, alpha)
+        pose = self.anim_pose()
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        left += pose.dx
+        top += pose.dy
+        hi = int(self.anim_ms // EYE_GLOW_PULSE_MS) % 2 == 0
+        color = EYE_GLOW[0] if hi else EYE_GLOW[1]
+        for x, y in self._eye_points(img, left, top):
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                surf.fill(color, (x + dx, y + dy, 1, 1))
+
+    def _draw_sack_glow(self, surf, cam, alpha, ti):
+        """Innkoma: pokinn glóir að innan þegar hún lyftir honum."""
+        a, b = INTRO_SACK_GLOW_MS
+        if not (a <= ti < b):
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        w = img.get_width()
+        flip = self.facing == -1
+        k = int((ti - a) // 90)
+        for i, (gx, gy) in enumerate(SACK_GLOW_PX):
+            if (i + k) % 3 == 0:
+                continue
+            ix = (w - 2 - gx) if flip else (gx + 1)
+            surf.fill(SACK_GLOW[(i + k) % 2], (left + ix, top + gy + 1, 1, 1))
+
+
+def _shroud_haze():
+    """Dithered margföldunarmynd: hjúpurinn dekkir gólfið kringum hana (í cache)."""
+    img = _BURN_CACHE.get("haze")
+    if img is None:
+        w, h = 2 * SHROUD_RX + 10, 2 * SHROUD_RY + 10
+        img = pygame.Surface((w, h))
+        img.fill((255, 255, 255))
+        cx, cy = w / 2, h / 2
+        for y in range(h):
+            for x in range(w):
+                d = ((x - cx) / (w / 2)) ** 2 + ((y - cy) / (h / 2)) ** 2
+                if d < 1.0 and ((x + y) % 2 == 0 or d < 0.45):
+                    img.set_at((x, y), SHROUD_HAZE)
+        _BURN_CACHE["haze"] = img
+    return img
 
 
 __all__ = ["Gryla", "LADLE_RADIUS", "LADLE_WARN_PX"]
