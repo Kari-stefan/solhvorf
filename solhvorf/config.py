@@ -981,4 +981,53 @@ HAUNTS = {
 
 # ── Áfangi 2 · P19 ──
 
+# P19 · herbergisbragur (world/moods.py, addons/moods.py)
+MOODS = {
+    "chance": 0.75,                 # líkur á brag á hæð (eitt bardagaherbergi af fjórum)
+    "room_types": ("combat",),      # aðeins venjuleg bardagaherbergi
+    "biome_mood": {1: "hrun", 2: "skafrenningur", 3: "glodagos"},
+    "safe_ms": 2000,                # engin hætta (né hviða) fyrstu 2 s bardagans
+    "seed_salt": 0x19B0A6,          # eigin slembiröð: (run-seed, hæð) ^ salt
+    "hrun": {
+        "interval_ms": 2500,        # dropasteinn á ~2.5 s fresti ...
+        "jitter_ms": 500,           # ... ± 500 ms (flökt)
+        "telegraph_ms": 900,        # skuggi og rauð hringviðvörun
+        "active_ms": 100,           # höggið
+        "radius": 14,               # px
+        "player_damage": 1,
+        "enemy_damage": 20,
+        "on_player": 0.60,          # líkur: á Sunnu (eða þar sem hún stefnir)
+        "on_enemy": 0.20,           # líkur: á óvin; annars tilviljunarkenndur staður
+        "lead_s": 0.35,             # „þar sem hún stefnir“: hraði Sunnu × lead_s
+        "scatter_px": 8,            # dreifing um markið
+        "source_id": "dropasteinn",
+    },
+    "skafrenningur": {
+        "interval_ms": 6000,        # hviða á ~6 s fresti (frá upphafi til upphafs) ...
+        "jitter_ms": 1000,          # ... ± 1 s
+        "warn_ms": 1000,            # viðvörun: snjórákir byrja að streyma, örvar við vegginn
+        "gust_ms": 1500,            # hviðan sjálf
+        "ramp_ms": 150,             # hviðan vex og dvínar á 150 ms
+        "push_px_s": 45,            # kraftur á Sunnu, óvini, skot, ský og agnir
+        "ice_mult": 2.0,            # Sunna á svelli: tvöfalt
+    },
+    "glodagos": {
+        "craters": (4, 6),          # fjöldi gíga (lágmark, hámark)
+        "interval_ms": 2000,        # gos á ~2 s fresti ...
+        "jitter_ms": 300,           # ... ± 300 ms
+        "telegraph_ms": 800,        # rauð hringviðvörun, glóð sem magnast
+        "active_ms": 300,           # eldsúlan
+        "radius": 18,               # px
+        "player_damage": 1,
+        "enemy_damage": 15,
+        "glow_ms": 1000,            # gígur sem gaus lýsir umhverfi sitt
+        "glow_radius": 44,          # px (ljós með kind utan LIT_KINDS)
+        "door_clear_tiles": 2,      # ekki nær dyrum en þetta (Chebyshev, tiles)
+        "brazier_clear_tiles": 2,   # ekki nær eldstæði en þetta
+        "spacing_tiles": 3,         # bil milli gíga (Chebyshev, tiles) ...
+        "spacing_min_tiles": 2,     # ... minnkað í þetta í litlum herbergjum
+        "source_id": "glodagos",
+    },
+}
+
 # ── Áfangi 2 · lok bylgju 4 ──

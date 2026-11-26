@@ -621,4 +621,29 @@ BANNERS.update({
 
 # ── Áfangi 2 · P19 ──
 
+# P19 · herbergisbragur (world/moods.py, addons/moods.py)
+MOOD_TEXT = {
+    "banner": {
+        "hrun": "Hrunhætta: loftið er laust.",
+        "skafrenningur": "Skafrenningur: vindurinn ber allt með sér.",
+        "glodagos": "Glóðagos: jörðin kraumar.",
+    },
+    "name": {
+        "hrun": "Hrunhætta",
+        "skafrenningur": "Skafrenningur",
+        "glodagos": "Glóðagos",
+    },
+    # Nöfn upptaka fyrir „drepin af“ (fara í strings.ENEMY_NAMES, eins og "lava")
+    "sources": {
+        "dropasteinn": "Dropasteinn",
+        "glodagos": "Glóðagos",
+    },
+}
+
+# Nöfn upptaka bragsins fyrir „drepin af“ á Game over og í tölfræði (eins og "lava")
+ENEMY_NAMES.update({
+    "dropasteinn": "Dropasteinn",
+    "glodagos": "Glóðagos",
+})
+
 # ── Áfangi 2 · lok bylgju 4 ──

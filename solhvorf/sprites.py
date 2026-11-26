@@ -2338,4 +2338,21 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P19 ──
 
+EXTRA_SPRITES.update({
+    # P19 · herbergisbragur: dropasteinn sem fellur (world/moods.py, addons/moods.py)
+    "m_rock": dict(eye="#FFFFFF", grid=[
+        "...xxx...",
+        "..xgsgx..",
+        ".xgsWsgx.",
+        "xGgssggGx",
+        "xGgggggGx",
+        "xGGgggGGx",
+        ".xGGgGGx.",
+        ".xxGGGxx.",
+        "..xGGGx..",
+        "...xGx...",
+        "....x....",
+    ]),
+})
+
 # ── Áfangi 2 · lok bylgju 4 ──
