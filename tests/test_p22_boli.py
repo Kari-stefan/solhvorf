@@ -697,6 +697,48 @@ def test_death_drops_one_silver_one_heart_and_page():
     assert len(staves.calls) == 1
 
 
+def _ready_with_staves(owned_all=False):
+    """Run með húð og RAUNVERULEGU viðbótinni staves (samsetning bylgju 5)."""
+    from solhvorf.addons.staves import StavesAddon, StavePage
+    from solhvorf.world import staves as st
+    seed = _seed_with(2)
+    game, run = _start(seed, 2, [BoliAddon, StavesAddon])
+    staves = run.addons.get("staves")
+    if owned_all:
+        for sid in st.STAVE_IDS:
+            staves.take(sid)
+    addon = run.addons.get("boli")
+    hide = addon.hide
+    hide.room.state = "cleared"
+    _put(run, hide.pos + Vector2(0, 12))
+    _frames(game, 1)
+    run.player.interact()
+    _frames(game, 90)
+    pages = lambda: [p for p in run.props if isinstance(p, StavePage) and p.alive]  # noqa: E731
+    return game, run, addon, pages, st
+
+
+def test_death_in_run_with_staves_drops_one_page_near():
+    game, run, addon, pages, st = _ready_with_staves()
+    b = addon.boli
+    assert b is not None and pages() == []
+    pos = Vector2(b.pos)
+    b.die()
+    _frames(game, 5)
+    ps = pages()
+    assert len(ps) == 1
+    assert (ps[0].pos - pos).length() <= TILE * (st.STAVES["page_search_tiles"] + 1)
+    game.close()
+
+
+def test_death_in_run_no_page_when_all_staves_owned():
+    game, run, addon, pages, st = _ready_with_staves(owned_all=True)
+    addon.boli.die()
+    _frames(game, 5)
+    assert pages() == []
+    game.close()
+
+
 def test_death_without_staves_addon_is_fine():
     world = make_world()
     b = Thorgeirsboli(world, CENTER, biome_index=2)

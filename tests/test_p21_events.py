@@ -364,7 +364,7 @@ def test_pointer_toward_unlit_enemy_and_nothing_near_it(off):
     _freeze(run, fyl, [e], [off], lit=False)
     assert fyl.target is e and fyl.state == "alert"
     pts = fyl.pointer_pixels()
-    assert 2 <= len(pts) <= 3
+    assert 5 <= len(pts) <= 7                     # lítil ör (samsetning bylgju 5)
     o = fyl.origin()
     want = math.degrees(math.atan2(e.pos.y - o.y, e.pos.x - o.x))
     for x, y in pts:
@@ -375,10 +375,38 @@ def test_pointer_toward_unlit_enemy_and_nothing_near_it(off):
     cam, over, emi = _draw_layers(run, fyl)
     for x, y in pts:
         assert emi.get_at((round(x - cam[0]), round(y - cam[1])))[:3] != (0, 0, 0)
+    # Daufur bjarmi (1 px) kringum örina: dekkri en örin, snertir hana.
+    glow = fyl.pointer_glow_pixels()
+    assert glow and not set(glow) & set(pts)
+    tip = sum(emi.get_at((round(pts[0][0] - cam[0]), round(pts[0][1] - cam[1])))[:3])
+    for x, y in glow:
+        assert any(max(abs(x - a), abs(y - b)) == 1 for a, b in pts)
+        c = emi.get_at((round(x - cam[0]), round(y - cam[1])))[:3]
+        assert c != (0, 0, 0) and sum(c) < tip
     ex, ey = e.pos.x - cam[0], e.pos.y - cam[1]
     for surf in (over, emi):
         for x, y in _lit_pixels(surf):
             assert math.hypot(x + 0.5 - ex, y + 0.5 - ey) > C["pointer_clear"], (x, y)
+
+
+def test_pointer_arrow_pulses_and_clears_close_enemy():
+    """Örin og bjarminn púlsa; óvinur nærri: örin styttist eða hverfur, aldrei innan clear."""
+    off = (60, 0)
+    game, run, fyl, (e,) = _warn_setup([off])
+    _freeze(run, fyl, [e], [off], lit=False)
+    sums = set()
+    for i in range(12):
+        fyl.t = i * 0.075
+        cam, over, emi = _draw_layers(run, fyl)
+        sums.add(sum(sum(emi.get_at((round(x - cam[0]), round(y - cam[1])))[:3])
+                     for x, y in fyl.pointer_glow_pixels()))
+    assert len(sums) >= 3
+    for dx in range(14, 40, 2):
+        _freeze(run, fyl, [e], [(dx, 0)], lit=False)
+        pts = fyl.pointer_pixels()
+        for x, y in pts + fyl.pointer_glow_pixels(pts):
+            d = math.hypot(x + 0.5 - e.pos.x, y + 0.5 - e.pos.y)
+            assert d > C["pointer_clear"], (dx, x, y)
 
 
 def test_no_pointer_for_lit_or_far_enemy():

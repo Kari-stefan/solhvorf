@@ -4,7 +4,8 @@ Gögn og hrein rökfræði eru í `world/staves.py`; valskjárinn í `states/sta
 
 Blaðið (`StavePage`, Prop en ekki Chest/RuneStone/Npc/Stairs): þegar Elite hæðarinnar
 deyr (`enemy_killed` með elite=True og id Elite hæðarinnar) liggur Rauðskinnublað á
-næsta lausa gólfreit. `StavesAddon.drop_page(pos)` gerir það sama fyrir aðra pakka.
+næsta lausa gólfreit; sama gildir um verurnar í STAVES["page_enemies"] (Haugbúi).
+`StavesAddon.drop_page(pos)` gerir það sama fyrir aðra pakka (Þorgeirsboli, P22).
 E opnar valskjáinn; val gefur stafinn (einu sinni) og blaðið hverfur, Esc skilur
 það eftir. Blað hverfur líka ef ekkert er eftir til að bjóða.
 
@@ -13,9 +14,12 @@ E opnar valskjáinn; val gefur stafinn (einu sinni) og blaðið hverfur, Esc ski
   Rosahringur minni   fyrsta player_hit í hverjum bardaga (doors_locked → room_cleared,
                       boss_started → boss_defeated) er endurgoldið: lífin koma aftur í
                       sama skrefi (þegar atburðurinn er afhentur) og hringur brotnar.
+                      Líka banahögg: vafningur um player.revive_hook (hringurinn á undan
+                      rúninni Manni) lífgar hana með lífið fyrir höggið; ekkert
+                      player_died. Vafningurinn er tekinn af í on_exit.
   Þjófastafur         oil_stolen → sama magn aftur í lampann; þjófurinn glóir í glow_ms.
-  Draumstafur         í byrjun hæðar: Boss-salurinn og stysta leið að honum merkt séð
-                      (room.state "unseen" → "active"); ekkert annað.
+  Draumstafur         strax þegar hann fæst og í byrjun hverrar hæðar: Boss-salurinn og
+                      stysta leið að honum merkt séð (room.state "unseen" → "active").
 
 Stafir lifa aðeins í runinu (eitt tilvik viðbótarinnar per RunState): þeir hverfa við
 dauða, sigur og nýtt run, haldast milli hæða og eru aldrei vistaðir. Allt slembi kemur
@@ -258,6 +262,14 @@ class StavesAddon(Addon):
         self.marks = {}                 # id(enemy) -> [enemy, ms eftir]
         self.dreamed = []               # herbergi sem Draumstafur merkti á þessari hæð
         self.open_state = None
+        # Rosahringur og banahögg: vafningur um player.revive_hook (rúnin Maður á eftir)
+        self._hook_fn = self._ring_hook  # sama hlutur alltaf (borið saman með `is`)
+        self._hook_player = None        # Sunna sem vafningurinn situr á
+        self._inner_hook = None         # krókurinn sem var þar á undan (t.d. Maður)
+        self._hp_seen = None            # líf Sunnu í lok síðasta skrefs (líf fyrir höggið)
+        self._skip_at = None            # skref banahöggs sem hringurinn galt (player_hit þess
+                                        # er í biðröð og er hunsað þegar það kemur)
+        self._steps = 0                 # skref (update_always) frá upphafi
         self._glows = {}
         self._scratch = {}
         self._hud = {}
@@ -279,8 +291,13 @@ class StavesAddon(Addon):
         run = self.run
         if st.STAVES[stave_id].get("stat"):
             run._apply_rune_stats()     # lampinn og HUD fá nýju töluna
-        if stave_id == "rosahringur" and self._in_fight:
-            self._ring_left = int(st.STAVES["rosahringur"]["per_fight"])
+        if stave_id == "rosahringur":
+            if self._in_fight:
+                self._ring_left = int(st.STAVES["rosahringur"]["per_fight"])
+            self._note_hp()
+            self._wrap_hook()
+        if stave_id == "draumstafur":
+            self.dream()                # leiðin sést strax á þessari hæð (og á hverri nýrri)
         self._prune_pages()
         return True
 
@@ -390,6 +407,7 @@ class StavesAddon(Addon):
         bus = self.run.bus
         if bus is not None:
             bus.unsubscribe_owner(self)
+        self._unwrap_hook()
 
     def on_floor(self):
         # run.props er ný listi á nýrri hæð: blöð fyrri hæðar eru horfin.
@@ -401,6 +419,9 @@ class StavesAddon(Addon):
         self.ring_fx = None
         self.marks = {}
         self.dreamed = []
+        self._skip_at = None
+        self._note_hp()
+        self._wrap_hook()
         if self.has("draumstafur"):
             self.dream()
 
@@ -420,8 +441,69 @@ class StavesAddon(Addon):
 
     def update_always(self, dt):
         self.t += dt
+        self._steps += 1
+        self._note_hp()
+        self._wrap_hook()
+
+    # ── Rosahringur og banahögg ───────────────────
+    def _note_hp(self):
+        player = self.run.player
+        if player is not None and not player.dead and player.hp > 0:
+            self._hp_seen = int(player.hp)
+
+    def _wrap_hook(self):
+        """Sunna á Rosahring: player.revive_hook verður vafningurinn (hringurinn fyrst,
+        svo krókurinn sem var þar, t.d. rúnin Maður). Vefur aftur ef annar setti krók."""
+        player = self.run.player
+        if self._hook_player is not None and self._hook_player is not player:
+            self._unwrap_hook()
+        if player is None or not self.has("rosahringur"):
+            return
+        hook = getattr(player, "revive_hook", None)
+        if hook is self._hook_fn:
+            return
+        self._inner_hook = hook
+        self._hook_player = player
+        player.revive_hook = self._hook_fn
+
+    def _unwrap_hook(self):
+        """Tekur vafninginn af og skilar króknum sem var undir (ef enginn annar breytti)."""
+        player = self._hook_player
+        if player is not None and getattr(player, "revive_hook", None) is self._hook_fn:
+            player.revive_hook = self._inner_hook
+        self._hook_player = None
+        self._inner_hook = None
+
+    def _ring_ready(self):
+        return self.has("rosahringur") and self._in_fight and self._ring_left > 0
+
+    def _ring_hook(self, player):
+        """revive_hook: Sunna ætti að deyja. Hringurinn á hleðslu í bardaganum → höggið
+        er endurgoldið (lífið fyrir höggið kemur aftur) og hringurinn brotnar; annars
+        ræður krókurinn undir (rúnin Maður). True = hún lifir."""
+        if player is self.run.player and self._ring_ready():
+            hp = self._hp_seen if self._hp_seen else 1
+            self._use_ring(player)
+            player.revive(hp)
+            self._skip_at = self._steps     # player_hit höggsins er í biðröð: þegar goldið
+            self._note_hp()
+            return True
+        inner = self._inner_hook
+        if inner is None:
+            return False
+        return bool(inner(player))
+
+    def _use_ring(self, player):
+        self._ring_left -= 1
+        self.ring_count += 1
+        self.ring_fx = [Vector2(player.pos), 0.0]
+        particles = self.run.particles
+        if particles is not None:
+            particles.emit("crit", Vector2(player.pos) - Vector2(0, RING_LIFT),
+                           color=list(RING_SPARKS))
 
     def update(self, dt):
+        self._note_hp()
         ms = dt * 1000.0
         if self.ring_fx is not None:
             self.ring_fx[1] += ms
@@ -444,7 +526,12 @@ class StavesAddon(Addon):
     # ── Atburðir ──────────────────────────────────
     def _on_enemy_killed(self, enemy_id=None, elite=False, pos=None, **_):
         run = self.run
-        if not elite or pos is None or not st.STAVES["elite_page"] or run.test_room:
+        if pos is None or run.test_room:
+            return
+        if enemy_id in st.STAVES.get("page_enemies", ()):
+            self.drop_page(pos)         # Haugbúi (P18): blað í hvert sinn (ekkert ef hún á alla)
+            return
+        if not elite or not st.STAVES["elite_page"]:
             return
         names = ELITE["names"].get(run.ctx.biome_index)
         if names is not None and enemy_id != names[0]:
@@ -465,18 +552,17 @@ class StavesAddon(Addon):
         self._ring_left = 0
 
     def _on_player_hit(self, amount=0, **_):
+        if self._skip_at is not None:
+            fresh = self._steps - self._skip_at <= 1
+            self._skip_at = None
+            if fresh:
+                return                  # banahöggið sem _ring_hook hefur þegar goldið
         player = self.run.player
-        if (not self.has("rosahringur") or not self._in_fight or self._ring_left <= 0
-                or player is None or player.dead or amount <= 0):
+        if (not self._ring_ready() or player is None or player.dead or amount <= 0):
             return
-        self._ring_left -= 1
-        self.ring_count += 1
+        self._use_ring(player)
         player.heal(int(amount))
-        self.ring_fx = [Vector2(player.pos), 0.0]
-        particles = self.run.particles
-        if particles is not None:
-            particles.emit("crit", Vector2(player.pos) - Vector2(0, RING_LIFT),
-                           color=list(RING_SPARKS))
+        self._note_hp()
 
     def _on_oil_stolen(self, amount=0.0, **_):
         if not self.has("thjofastafur"):

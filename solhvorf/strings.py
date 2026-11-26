@@ -685,7 +685,7 @@ STAVE_TEXT = {
     "draumstafur": {
         "name": "Draumstafur",
         "origin": "Til að dreyma það sem maður vill vita.",
-        "effect": "Leiðin að Boss-salnum sést á kortinu frá byrjun hæðar.",
+        "effect": "Leiðin að Boss-salnum sést strax á kortinu, og á hverri nýrri hæð.",
         "banner": "Draumstafur: leiðin birtist.",
     },
     "ui": {

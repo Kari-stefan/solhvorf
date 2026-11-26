@@ -237,6 +237,137 @@ def test_rosahringur_without_stave_nothing():
     assert addon_of(run).ring_count == 0
 
 
+# ── Rosahringur og banahögg (samsetning bylgju 5) ──
+def _fight(game, run):
+    """Bardagi hafinn (hurðirnar læsast) og helst virkur: einn sofandi draugur í horni."""
+    from solhvorf.scenes.base import add_enemy, begin_fight
+    room = next(r for r in run.floor.rooms if r.type == "combat")
+    director = begin_fight(game, run, room)
+    corner = Vector2((room.x + 1.5) * TILE, (room.y + 1.5) * TILE)
+    e = add_enemy(run, "draugur", corner, room=room, director=director)
+    e.stun(1e9)
+    flush(game)
+    assert run.director.active
+
+
+def _record(game, *events):
+    got = {ev: [] for ev in events}
+    for ev in events:
+        game.events.subscribe(ev, lambda _ev=ev, **d: got[_ev].append(d))
+    return got
+
+
+def _at_hp(game, run, hp):
+    p = run.player
+    p.iframes_ms = 1e9
+    p.hp = hp
+    step(game)                                  # líf fyrir höggið er líf í lok skrefs
+    flush(game)
+
+
+def _lethal(game, run, amount=1):
+    p = run.player
+    p.iframes_ms = 0.0
+    assert p.take_damage(amount, source="test")
+    flush(game)
+    if not p.dead:
+        p.iframes_ms = 1e9
+    return p
+
+
+def _madur(run):
+    return next(r for r in run.ctx.rune_manager.runes if r.id == "madur")
+
+
+@pytest.mark.parametrize("amount", (1, 2))
+def test_rosahringur_saves_from_killing_blow_once_per_fight(amount):
+    game, run = start()
+    addon = addon_of(run)
+    addon.take("rosahringur")
+    _fight(game, run)
+    got = _record(game, "player_died", "player_revived")
+    _at_hp(game, run, 1)
+    p = _lethal(game, run, amount)
+    assert not p.dead and p.hp == 1
+    assert got["player_died"] == [] and got["player_revived"] == []
+    assert addon.ring_count == 1 and addon.ring_fx is not None
+    step(game)
+    flush(game)
+    p = _lethal(game, run, 1)                   # annað högg í sama bardaga drepur
+    assert p.dead and len(got["player_died"]) == 1
+    assert addon.ring_count == 1
+
+
+def test_rosahringur_not_outside_fight_and_not_without_stave():
+    game, run = start()
+    addon = addon_of(run)
+    addon.take("rosahringur")
+    _at_hp(game, run, 1)
+    assert _lethal(game, run).dead              # utan bardaga: ekkert
+    game, run = start()
+    _fight(game, run)
+    _at_hp(game, run, 1)
+    assert _lethal(game, run).dead              # án stafsins: ekkert
+    assert run.player.revive_hook is None
+
+
+@pytest.mark.parametrize("ring_first", (True, False))
+def test_rosahringur_before_madur(ring_first):
+    from solhvorf.config import RUNES
+    game, run = start()
+    addon = addon_of(run)
+    if ring_first:
+        addon.take("rosahringur")
+        run.take_rune("madur")
+    else:
+        run.take_rune("madur")
+        addon.take("rosahringur")
+    madur = _madur(run)
+    _fight(game, run)
+    got = _record(game, "player_died", "player_revived")
+    _at_hp(game, run, 1)
+    p = _lethal(game, run)                      # fyrsta banahögg: hringurinn
+    assert not p.dead and p.hp == 1
+    assert not madur.used and got["player_revived"] == []
+    assert addon.ring_count == 1
+    _at_hp(game, run, 1)
+    p = _lethal(game, run)                      # næsta banahögg: Maður
+    assert not p.dead and p.hp == RUNES["madur"]["hp"]
+    assert madur.used and len(got["player_revived"]) == 1
+    assert addon.ring_count == 1 and got["player_died"] == []
+    _at_hp(game, run, 1)
+    assert _lethal(game, run).dead              # þriðja: ekkert eftir
+    assert len(got["player_died"]) == 1
+
+
+def test_rosahringur_wrapper_removed_on_exit():
+    game, run = start()
+    addon = addon_of(run)
+    run.take_rune("madur")
+    addon.take("rosahringur")
+    assert run.player.revive_hook is not None
+    assert run.player.revive_hook != _madur(run).revive
+    addon.on_exit()
+    assert run.player.revive_hook == _madur(run).revive
+    game, run = start()
+    addon = addon_of(run)
+    addon.take("rosahringur")
+    addon.on_exit()
+    assert run.player.revive_hook is None
+
+
+def test_draumstafur_shows_path_at_once():
+    game, run = start()
+    addon = addon_of(run)
+    before = _seen_rooms(run)
+    path = st.boss_path(run.floor)
+    assert run.floor.boss_room.state == "unseen"
+    addon.take("draumstafur")
+    assert run.floor.boss_room.state != "unseen"
+    assert _seen_rooms(run) == before | {r.index for r in path}
+    assert not run.reveal_map
+
+
 def _tilberi(game, run):
     p = run.player
     t = run.spawn_enemy("tilberi", p.pos + Vector2(6, 0))
@@ -337,6 +468,37 @@ def test_non_elite_and_other_elite_drop_nothing():
     run._flush_spawn_queue()
     e.die()
     flush(game)
+    assert pages(run) == []
+
+
+def _kill(game, run, enemy_id, pos):
+    e = run.spawn_enemy(enemy_id, pos, elite=False)
+    run._flush_spawn_queue()
+    e.die()
+    flush(game)
+    return e
+
+
+def test_haugbui_drops_page_draugur_does_not():
+    """Samsetning bylgju 5: Haugbúi (P18) skilur eftir Rauðskinnublað, Draugur ekki."""
+    assert "haugbui" in st.STAVES["page_enemies"]
+    assert "draugur" not in st.STAVES["page_enemies"]
+    game, run = start()
+    _kill(game, run, "draugur", run.player.pos + Vector2(30, 0))
+    assert pages(run) == []
+    pos = run.player.pos + Vector2(-30, 0)
+    _kill(game, run, "haugbui", pos)
+    ps = pages(run)
+    assert len(ps) == 1
+    assert (ps[0].pos - pos).length() <= TILE * (st.STAVES["page_search_tiles"] + 1)
+
+
+def test_haugbui_drops_nothing_when_all_owned():
+    game, run = start()
+    addon = addon_of(run)
+    for sid in st.STAVE_IDS:
+        addon.take(sid)
+    _kill(game, run, "haugbui", run.player.pos + Vector2(-30, 0))
     assert pages(run) == []
 
 

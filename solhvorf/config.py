@@ -1041,6 +1041,7 @@ STAVES = {
     "offer": 2,                     # stafir í boði á hverju blaði (færri ef færri eru eftir)
     "seed_salt": 0x20574F,          # eigin slembiröð: (run-seed, hæð) ^ salt ^ teljari
     "elite_page": True,             # Elite hæðarinnar skilur eftir Rauðskinnublað
+    "page_enemies": ("haugbui",),   # ... og þessar verur líka (Þorgeirsboli kallar á drop_page)
     "page_search_tiles": 4,         # blaðið fært á lausan gólfreit innan þessa (Chebyshev)
     "page_gap_tiles": 1,            # ekki nær öðrum hlut (prop) en þetta (Chebyshev)
     "page_light_radius": 16,        # dauft ljós blaðsins (aðeins útlit; telur ekki í is_lit)

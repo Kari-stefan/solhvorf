@@ -3,9 +3,9 @@
 Þjóðtrúin: hverjum manni fylgir fylgja, oft í dýrslíki, sem fer á undan honum og
 boðar það sem koma skal. Regla hennar: HÚN SÉR ÞAÐ SEM LJÓSIÐ SÉR EKKI. Þegar
 óupplýstur óvinur er innan warn_range rís feldurinn, hún snýr trýninu að þeim næsta
-og lítill bláhvítur neisti (2–3 pixlar sem púlsa) birtist pointer_dist frá henni í
-átt hans. Hún afhjúpar ekki óvininn: ekkert er teiknað nær honum en pointer_clear og
-neistinn er alltaf jafn langt frá henni og púlsar alltaf eins (sýnir ekki fjarlægð).
+og lítil bláhvít ör (5–7 pixlar, daufur 1 px bjarmi, púlsar) birtist pointer_dist frá
+henni í átt hans. Hún afhjúpar ekki óvininn: ekkert er teiknað nær honum en pointer_clear
+og örin er alltaf jafn langt frá henni og púlsar alltaf eins (sýnir ekki fjarlægð).
 
 Aðeins útlit og upplýsingar: hún er ekki Entity, ekki í run.enemies, run.entities
 né run.props, hefur engan árekstur, meiðir engan og verður ekki meidd. Hún bætir
@@ -36,6 +36,14 @@ SPARK_PERIOD_S = 0.9                # púls neistans (fastur: segir ekkert um fj
 SPARK_HISS_PERIOD_S = 0.22          # hraður púls þegar hún hvæsir
 SPARK_MIN = 0.7
 SPARK_MIN_DIST = 6                  # nær óvininum en þetta + clear: enginn neisti
+# Örin: punktar í (fram, þvert) px miðað við miðju hennar (pointer_dist frá fylgjunni).
+# Oddur fram, tveir vængir aftur: lítil ör (5–7 pixlar eftir horni).
+ARROW_SHAPE = ((1.5, 0.0), (0.5, 0.0), (-0.5, 0.0), (0.0, -1.0), (0.0, 1.0),
+               (-1.0, -2.0), (-1.0, 2.0))
+ARROW_TIP = 1.5                     # oddurinn nær lengst fram (px)
+ARROW_REACH = ARROW_TIP + 2.5       # oddur + námundun (0.7) + bjarmi (1 px, ská 1.4)
+ARROW_GLOW = (70, 112, 150)         # daufur bláhvítur bjarmi (1 px kringum örina)
+ARROW_GLOW_MIN = 0.35               # bjarminn púlsar meira en örin sjálf
 ORIGIN_DY = -5                      # neistinn miðast við bringu hennar (px ofan fóta)
 TROT_STRIDE = 5                     # px gengnir á hvern ramma trítlsins
 SIT_BLINK_S = 3.7
@@ -258,17 +266,32 @@ class FylgjaAddon(Addon):
         if dist < 1e-6:
             return []
         u = d / dist
-        pd = min(float(C["pointer_dist"]), dist - C["pointer_clear"] - 2)
+        pd = min(float(C["pointer_dist"]), dist - C["pointer_clear"] - ARROW_REACH)
         if pd < SPARK_MIN_DIST:
             return []
         p = o + u * pd
+        n = Vector2(-u.y, u.x)
         pts = []
-        for k in (-1.0, 0.0, 1.0):
-            q = p + u * k
+        for a, b in ARROW_SHAPE:
+            q = p + u * a + n * b
             pt = (int(math.floor(q.x)), int(math.floor(q.y)))
             if pt not in pts:
                 pts.append(pt)
         return pts
+
+    def pointer_glow_pixels(self, pts=None):
+        """Heims-pixlar daufa bjarmans: 8-nágrannar örvarinnar sem eru ekki örin sjálf."""
+        if pts is None:
+            pts = self.pointer_pixels()
+        core = set(pts)
+        out = []
+        for x, y in pts:
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q not in core and q not in out:
+                        out.append(q)
+        return out
 
     def spark_level(self):
         period = SPARK_HISS_PERIOD_S if self.hissing else SPARK_PERIOD_S
@@ -344,8 +367,13 @@ class FylgjaAddon(Addon):
         pts = self.pointer_pixels()
         if pts:
             lv = self.spark_level()
+            g = ARROW_GLOW_MIN + (1 - ARROW_GLOW_MIN) * (lv - SPARK_MIN) / (1 - SPARK_MIN)
+            glow = tuple(int(ch * g) for ch in ARROW_GLOW)
+            for x, y in self.pointer_glow_pixels(pts):
+                surf.fill(glow, (round(x - cam[0]), round(y - cam[1]), 1, 1),
+                          special_flags=pygame.BLEND_RGB_ADD)
             for i, (x, y) in enumerate(pts):
-                k = lv if i == len(pts) // 2 else lv * 0.8     # miðjan skærust
+                k = lv if i == 0 else lv * 0.8               # oddurinn skærastur
                 c = tuple(int(ch * k) for ch in SPARK_COLOR)
                 surf.fill(c, (round(x - cam[0]), round(y - cam[1]), 1, 1),
                           special_flags=pygame.BLEND_RGB_ADD)
