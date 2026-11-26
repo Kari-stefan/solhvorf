@@ -1800,4 +1800,42 @@ EXTRA_SPRITES.update({
 
 # ── Áfangi 2 · P15 ──
 
+EXTRA_SPRITES.update({
+    # P15 · Huldukonan (states/merchant.py les gridið)
+    "s_huldukona": dict(eye="#FFFFFF", grid=[
+        "........................",
+        "..........YYYY..........",
+        "........YYYYYYYY........",
+        ".......YYYyyyyYYY.......",
+        "......YYyccccccyYY......",
+        "......YyHhhhhhhHyY......",
+        "......YyhwwhhwwhyY......",
+        "......YyhwwhhwwhyY......",
+        "......YyhhhhhhhhyY......",
+        "......YYhhhhhhhhYY......",
+        "......YYyhhHHhhyYY......",
+        ".....YYYy.hhhh.yYYY.....",
+        ".....YYyy..HH..yyYY.....",
+        "....YYYbbbcHHcbbbYYY....",
+        "....YYbbbbbccbbbbbYY....",
+        "...YYbbbbbbssbbbbbbYY...",
+        "...YybbBbbbbbbbbBbbyY...",
+        "...YybbBbbbbbbbbBbbyY...",
+        "...YyhbBbbbbbbbbBbhyY...",
+        "....YhhBbbbccbbbBhhY....",
+        "....YyhhbbcWWcbbhhyY....",
+        "....YybbbbbWWbbbbbyY....",
+        ".....bbbbssssssbbbb.....",
+        ".....bbbbbbbbbbbbbb.....",
+        "....bbbBbbbbbbbbBbbb....",
+        "....bbbBbbbbbbbbBbbb....",
+        "...bbbbBbbbbbbbbBbbbb...",
+        "...bbbBbbbbbbbbbbBbbb...",
+        "..bbbbBbbbbbbbbbbBbbbb..",
+        "..bbbBbbbbbbbbbbbbBbbb..",
+        "..BcBcBcBcBccBcBcBcBcB..",
+        "........................",
+    ]),
+})
+
 # ── Áfangi 2 · lok bylgju 3 ──
