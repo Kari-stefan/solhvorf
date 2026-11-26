@@ -1,15 +1,64 @@
 """UI-einingar: Button, Slider, Toggle, textateikning og lóðréttur hnappalisti (kafli 14).
 
 Allt UI er teiknað í 1280 × 720. Fókus fær ramma í UI["focus"] (#FFD166).
+
+Stíll (áfangi 2 · P04): spjöld og hnappar eru teiknaðir í 2 px „pixlum“ svo þeir
+passi við pixel-art heimsins (640 × 360 skalaður ×2). Spjald hefur ytri ramma
+(BORDER_PX, í `line` eða `focus`), innri ramma, hnúta í hornum og örlitla skábrún
+(ljósari lína efst, dekkri neðst). Miðja spjaldsins er alltaf hrein `panel` /
+`panel_hi`, og ekkert er teiknað utan rammans nema fókusbjarminn. Lítil spjöld
+(HUD-stikur, reitir) halda einfalda útlitinu. Hver (stærð, staða) er teiknuð einu
+sinni í cache og blittuð eftir það.
 """
 
 import pygame
 
 from .. import strings
-from ..config import UI
+from ..config import COLORS, PALETTE, UI
 from .layout import BUTTON_FONT, SETTINGS_ROW
 
+
+def mix(a, b, t):
+    """Litur milli a og b (t = 0 → a, t = 1 → b)."""
+    ca, cb = pygame.Color(a), pygame.Color(b)
+    return ca.lerp(cb, max(0.0, min(1.0, t)))
+
+
 BORDER_PX = 2               # rammi hnappa og spjalda
+PX = 2                      # einn UI-„pixill“ (heimurinn er skalaður ×2)
+
+# ── Stíll spjalda (P04) ───────────────────────────
+PANEL_ORNATE_MIN = (64, 40)     # minnsta (breidd, hæð) fyrir innri ramma og skábrún
+PANEL_KNOT_MIN_H = 48           # hornhnútar aðeins á spjöldum sem eru svona há (lágar línur: of þétt)
+PANEL_INNER_INSET = 3 * PX      # innri rammi 6 px inni (horn hans = miðja hornhnúts)
+PANEL_GLOW = ((PX, 120), (PX, 56), (PX, 20))   # fókusbjarmi út á við: (þykkt, alpha)
+PANEL_CACHE_MAX = 128           # mest svona margar myndir í cache (tæmt ef fer yfir)
+PANEL_BEVEL_HI = 0.06           # ljós lína innan innri ramma efst: fylling → text
+PANEL_BEVEL_LO = 0.5            # dökk lína innan innri ramma neðst: fylling → bg
+PANEL_INNER_MIX = 0.5           # innri rammi: rammalitur → fylling
+PANEL_DISABLED_MIX = 0.55       # óvirkur rammi: line → panel
+KNOT_COLOR = mix(UI["line"], PALETTE["G"], 0.6)   # hornhnútur á venjulegu spjaldi
+KNOT_FOCUS_CORE = PALETTE["Y"]  # miðja hnúts í fókus
+# Hnútur: holur tígull úr 2 px pixlum (dálkur, röð frá horni spjaldsins) með miðju
+# á horni innri rammans; línur innri rammans enda í oddum hans.
+KNOT_CENTER = 3
+KNOT_CELLS = ((3, 1), (2, 2), (4, 2), (1, 3), (5, 3), (2, 4), (4, 4), (3, 5))
+
+# ── Hnappar ───────────────────────────────────────
+BUTTON_ARROW_GAP = 14           # bil frá texta að fókusör
+# Ör sem bendir inn að texta (▶), (dálkur, röð) í 2 px pixlum.
+BUTTON_ARROW_CELLS = tuple((c, r) for r in range(7) for c in range(4)
+                           if c <= min(r, 6 - r))
+BUTTON_ARROW_SIZE = (4 * PX, 7 * PX)
+BUTTON_DISABLED_TEXT_MIX = 0.35     # óvirkur texti: text_dim → panel
+
+# ── Sleði og rofi ─────────────────────────────────
+TRACK_GROOVE = COLORS["bg"]         # dökk rás um brautina
+TRACK_HI = PALETTE["Y"]             # ljós efri brún fyllingar
+TRACK_LO = PALETTE["o"]             # dökk neðri brún fyllingar
+KNOB_OUTLINE = COLORS["bg"]
+KNOB_HI = PALETTE["W"]
+SWITCH_KNOB = 9 * PX                # hnúður rofans (ferningur, 18 px)
 
 # Hljóð valmynda (kafli 17)
 UI_MOVE, UI_SELECT, UI_BACK = "ui_move", "ui_select", "ui_back"
@@ -43,12 +92,130 @@ def draw_text_spec(surf, assets, text, spec, color):
                      spec.get("align", "center"))
 
 
-def draw_panel(surf, rect, focused=False):
+def glow_text(assets, text, size, color, glow_color, spread=12, strength=2):
+    """(glow, text): mjúkur bjarmi og texti sem tvær myndir af sömu stærð.
+
+    Bjarminn er textinn í glow_color, smækkaður og stækkaður aftur (óskýr), lagður
+    `strength` sinnum saman. Kallandinn geymir myndirnar (teiknað einu sinni) og
+    getur látið bjarmann púlsa með set_alpha.
+    """
+    font = assets.font(size)
+    sharp = font.render(text, True, pygame.Color(color))
+    tw, th = sharp.get_size()
+    pad = spread * 2
+    size_out = (tw + 2 * pad, th + 2 * pad)
+    base = pygame.Surface(size_out, pygame.SRCALPHA)
+    base.blit(font.render(text, True, pygame.Color(glow_color)), (pad, pad))
+    glow = pygame.Surface(size_out, pygame.SRCALPHA)
+    for k in (max(1, spread // 2), spread):
+        small = pygame.transform.smoothscale(
+            base, (max(1, size_out[0] // k), max(1, size_out[1] // k)))
+        blur = pygame.transform.smoothscale(small, size_out)
+        for _ in range(strength):
+            glow.blit(blur, (0, 0))
+    text_img = pygame.Surface(size_out, pygame.SRCALPHA)
+    text_img.blit(sharp, (pad, pad))
+    return glow, text_img
+
+
+# ── Spjöld ────────────────────────────────────────
+_PANEL_CACHE = {}
+
+
+def _is_ornate(w, h):
+    return w >= PANEL_ORNATE_MIN[0] and h >= PANEL_ORNATE_MIN[1]
+
+
+def _panel_colors(state):
+    """(fylling, ytri rammi, innri rammi, hnútur, miðja hnúts) fyrir stöðu spjalds."""
+    if state == "focus":
+        fill, line = pygame.Color(UI["panel_hi"]), pygame.Color(UI["focus"])
+        return fill, line, mix(line, fill, PANEL_INNER_MIX), line, pygame.Color(KNOT_FOCUS_CORE)
+    fill = pygame.Color(UI["panel"])
+    if state == "disabled":
+        line = mix(UI["line"], fill, PANEL_DISABLED_MIX)
+        return fill, line, mix(line, fill, PANEL_INNER_MIX), line, fill
+    line = pygame.Color(UI["line"])
+    return fill, line, mix(line, fill, PANEL_INNER_MIX * 0.5), pygame.Color(KNOT_COLOR), fill
+
+
+def _glow_pad(state):
+    return sum(t for t, _ in PANEL_GLOW) if state == "focus" else 0
+
+
+def _build_panel(w, h, state):
+    pad = _glow_pad(state)
+    fill, line, inner, knot, core = _panel_colors(state)
+    # Án bjarma er spjaldið alveg ógegnsætt: venjulegt yfirborð blittast hraðar.
+    surf = pygame.Surface((w + 2 * pad, h + 2 * pad), pygame.SRCALPHA if pad else 0)
+    if pad:
+        # Fókusbjarmi: hringir út á við sem dofna.
+        g = pygame.Color(UI["focus"])
+        r = pygame.Rect(pad, pad, w, h)
+        for thick, alpha in PANEL_GLOW:
+            r = r.inflate(2 * thick, 2 * thick)
+            pygame.draw.rect(surf, (g.r, g.g, g.b, alpha), r, thick)
+    rect = pygame.Rect(pad, pad, w, h)
+    surf.fill(fill, rect)
+    pygame.draw.rect(surf, line, rect, BORDER_PX)
+    if not _is_ornate(w, h):
+        return surf
+    # Innri rammi (tvöfaldur rammi) og skábrún innan hans: ljós lína efst, dökk neðst.
+    ins = PANEL_INNER_INSET
+    inner_rect = rect.inflate(-2 * ins, -2 * ins)
+    body = inner_rect.inflate(-2 * PX, -2 * PX)
+    surf.fill(mix(fill, UI["text"], PANEL_BEVEL_HI), (body.x, body.y, body.w, PX))
+    surf.fill(mix(fill, COLORS["bg"], PANEL_BEVEL_LO), (body.x, body.bottom - PX, body.w, PX))
+    pygame.draw.rect(surf, inner, inner_rect, PX)
+    # Hornhnútar: holur tígull á hverju horni innri rammans.
+    if h < PANEL_KNOT_MIN_H:
+        return surf
+    for sx, sy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        for col, row in KNOT_CELLS + ((KNOT_CENTER, KNOT_CENTER),):
+            x = rect.x + col * PX if not sx else rect.right - (col + 1) * PX
+            y = rect.y + row * PX if not sy else rect.bottom - (row + 1) * PX
+            color = core if (col, row) == (KNOT_CENTER, KNOT_CENTER) else knot
+            surf.fill(color, (x, y, PX, PX))
+    return surf
+
+
+def panel_surface(size, state="normal"):
+    """Mynd spjalds af stærð `size` í stöðu "normal", "focus" eða "disabled" (cache).
+
+    Í fókus er myndin stærri en spjaldið um bjarmann (panel_pad) á hvorri hlið.
+    """
+    key = (int(size[0]), int(size[1]), state)
+    img = _PANEL_CACHE.get(key)
+    if img is None:
+        if len(_PANEL_CACHE) >= PANEL_CACHE_MAX:
+            _PANEL_CACHE.clear()
+        img = _build_panel(key[0], key[1], state)
+        _PANEL_CACHE[key] = img
+    return img
+
+
+def panel_pad(state="normal"):
+    """Hve langt út fyrir spjaldið mynd þess nær (fókusbjarmi)."""
+    return _glow_pad(state)
+
+
+def blit_panel(surf, rect, state="normal"):
     rect = pygame.Rect(rect)
-    fill = UI["panel_hi"] if focused else UI["panel"]
-    line = UI["focus"] if focused else UI["line"]
-    pygame.draw.rect(surf, pygame.Color(fill), rect)
-    pygame.draw.rect(surf, pygame.Color(line), rect, BORDER_PX)
+    if rect.w <= 0 or rect.h <= 0:
+        return
+    pad = _glow_pad(state)
+    surf.blit(panel_surface(rect.size, state), (rect.x - pad, rect.y - pad))
+
+
+def draw_panel(surf, rect, focused=False):
+    blit_panel(surf, rect, "focus" if focused else "normal")
+
+
+def _cells(surf, color, origin, cells, flip=False, width=3):
+    x0, y0 = origin
+    for col, row in cells:
+        c = (width - 1 - col) if flip else col
+        surf.fill(color, (x0 + c * PX, y0 + row * PX, PX, PX))
 
 
 class Button:
@@ -58,6 +225,8 @@ class Button:
         self.on_click = on_click
         self.enabled = enabled
         self.focused = False
+        self._img_key = None
+        self._img = None
 
     def hit(self, pos):
         return self.rect.collidepoint(pos)
@@ -66,11 +235,33 @@ class Button:
         if self.enabled and self.on_click is not None:
             self.on_click()
 
-    def draw(self, surf, assets):
+    def _label_img(self, assets, color):
+        key = (self.label, tuple(color), id(assets.font(BUTTON_FONT)))
+        if key != self._img_key:
+            self._img = assets.font(BUTTON_FONT).render(self.label, True, color)
+            self._img_key = key
+        return self._img
+
+    def draw(self, surf, assets, offset=(0, 0)):
+        """Teiknar hnappinn; `offset` hliðrar aðeins myndinni (rect og hit óbreytt)."""
+        rect = self.rect.move(offset)
         focused = self.focused and self.enabled
-        draw_panel(surf, self.rect, focused)
-        color = UI["text"] if self.enabled else UI["text_dim"]
-        draw_text(surf, assets, self.label, self.rect.center, BUTTON_FONT, color)
+        state = "focus" if focused else ("normal" if self.enabled else "disabled")
+        blit_panel(surf, rect, state)
+        if self.enabled:
+            color = pygame.Color(UI["text"])
+        else:
+            color = mix(UI["text_dim"], UI["panel"], BUTTON_DISABLED_TEXT_MIX)
+        img = self._label_img(assets, color)
+        tr = img.get_rect(center=rect.center)
+        surf.blit(img, tr)
+        if focused:
+            aw, ah = BUTTON_ARROW_SIZE
+            y = rect.centery - ah // 2
+            arrow = pygame.Color(UI["focus"])
+            _cells(surf, arrow, (tr.left - BUTTON_ARROW_GAP - aw, y), BUTTON_ARROW_CELLS)
+            _cells(surf, arrow, (tr.right + BUTTON_ARROW_GAP, y), BUTTON_ARROW_CELLS,
+                   flip=True)
 
 
 # ── Slider og Toggle (línur í SettingsState) ──────
@@ -87,6 +278,13 @@ def _row_value(surf, assets, rect, text, color):
     spec = SETTINGS_ROW["value"]
     draw_text(surf, assets, text, (rect.right - spec["right_dx"], rect.centery),
               spec["size"], color, "right")
+
+
+def _notched(surf, color, rect, n=PX):
+    """Rétthyrningur með skornum hornum (n px): pixel-art „pilla“."""
+    rect = pygame.Rect(rect)
+    surf.fill(color, rect.inflate(-2 * n, 0))
+    surf.fill(color, rect.inflate(0, -2 * n))
 
 
 class Slider:
@@ -131,16 +329,21 @@ class Slider:
         draw_panel(surf, self.rect, self.focused)
         _row_label(surf, assets, self.rect, self.label)
         track = self.track_rect()
-        pygame.draw.rect(surf, pygame.Color(UI["line"]), track)
+        _notched(surf, pygame.Color(TRACK_GROOVE), track.inflate(2 * PX, 2 * PX))
+        surf.fill(pygame.Color(UI["line"]), track)
         t = (self.value - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)
         fill_w = int(round(track.width * t))
         if fill_w > 0:
-            pygame.draw.rect(surf, pygame.Color(UI["focus"]),
-                             (track.x, track.y, fill_w, track.height))
+            fill = pygame.Rect(track.x, track.y, fill_w, track.height)
+            surf.fill(pygame.Color(UI["focus"]), fill)
+            surf.fill(pygame.Color(TRACK_HI), (fill.x, fill.y, fill.w, PX))
+            surf.fill(pygame.Color(TRACK_LO), (fill.x, fill.bottom - PX, fill.w, PX))
         k = SETTINGS_ROW["knob"]
         knob = pygame.Rect(0, 0, k["w"], k["h"])
         knob.center = (track.x + min(fill_w, track.width - 1), track.centery)
-        pygame.draw.rect(surf, pygame.Color(UI["text"]), knob)
+        _notched(surf, pygame.Color(KNOB_OUTLINE), knob.inflate(2 * PX, 2 * PX))
+        surf.fill(pygame.Color(UI["text"]), knob)
+        surf.fill(pygame.Color(KNOB_HI), (knob.x, knob.y, knob.w, PX))
         _row_value(surf, assets, self.rect, strings.SETTINGS["percent"].format(n=self.value),
                    UI["text"])
 
@@ -169,13 +372,26 @@ class Toggle:
         draw_panel(surf, self.rect, self.focused)
         _row_label(surf, assets, self.rect, self.label)
         sw = self.switch_rect()
-        radius = sw.height // 2
-        pygame.draw.rect(surf, pygame.Color(UI["ok"] if self.value else UI["line"]), sw,
-                         border_radius=radius)
-        knob_x = sw.right - radius if self.value else sw.left + radius
-        pygame.draw.circle(surf, pygame.Color(UI["text"] if self.value else UI["text_dim"]),
-                           (knob_x, sw.centery), radius - BORDER_PX)
-        if self.value:
+        on = self.value
+        _notched(surf, pygame.Color(TRACK_GROOVE), sw, 2 * PX)
+        track = pygame.Color(UI["ok"] if on else UI["line"])
+        _notched(surf, track, sw.inflate(-2 * PX, -2 * PX), PX)
+        if on:      # dekkri neðri brún brautarinnar
+            surf.fill(mix(track, COLORS["bg"], 0.35),
+                      (sw.x + 2 * PX, sw.bottom - 2 * PX, sw.w - 4 * PX, PX))
+        knob = pygame.Rect(0, 0, SWITCH_KNOB, SWITCH_KNOB)
+        knob.centery = sw.centery
+        if on:
+            knob.right = sw.right - 2 * PX
+        else:
+            knob.left = sw.left + 2 * PX
+        body = pygame.Color(UI["text"] if on else UI["text_dim"])
+        _notched(surf, pygame.Color(KNOB_OUTLINE), knob.inflate(2 * PX, 2 * PX), PX)
+        _notched(surf, body, knob, PX)
+        surf.fill(mix(body, KNOB_HI, 0.6), (knob.x + PX, knob.y, knob.w - 2 * PX, PX))
+        surf.fill(mix(body, COLORS["bg"], 0.3),
+                  (knob.x + PX, knob.bottom - PX, knob.w - 2 * PX, PX))
+        if on:
             _row_value(surf, assets, self.rect, strings.SETTINGS["on"], UI["ok"])
         else:
             _row_value(surf, assets, self.rect, strings.SETTINGS["off"], UI["text_dim"])

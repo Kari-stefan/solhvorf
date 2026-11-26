@@ -12,15 +12,25 @@ import pygame
 
 from .. import strings
 from ..audio import sounds
-from ..config import COLORS, TITLE, UI
+from ..config import COLORS, PALETTE, TITLE, UI
 from ..sprites import SPRITES
 from ..ui import layout
-from ..ui.widgets import draw_text_spec
+from ..ui.widgets import PX, draw_text_spec, glow_text, mix
 from .base import GameState
 
 L = layout.BOOT
 BAR_FILL = COLORS["focus"]     # lýsislitur #FFD166 (eins og fylling lýsismælis; COLORS hefur ekki "oil")
 BAR_BORDER_PX = 1
+# ── Áfangi 2 · P04: titill með bjarma og skraut utan um stikuna ──
+TITLE_GLOW_COLOR = COLORS["lamp"]
+TITLE_GLOW_SPREAD = 16
+TITLE_GLOW_STRENGTH = 1
+FRAME_GAP = 3 * PX               # bil frá stikunni að skrautrammanum (stikan sjálf óbreytt)
+FRAME_COLOR = mix(UI["line"], COLORS["bg"], 0.35)
+CAP_COLOR = COLORS["focus"]      # tíglar við enda stikunnar
+CAP_CORE = PALETTE["Y"]
+CAP_CELLS = ((0, -2), (-1, -1), (0, -1), (1, -1), (-2, 0), (-1, 0), (1, 0), (2, 0),
+             (-1, 1), (0, 1), (1, 1), (0, 2))
 
 
 class BootState(GameState):
@@ -31,6 +41,7 @@ class BootState(GameState):
         self.done = False
         self.sound_build_s = 0.0
         self.on_done = None
+        self._title = None
 
     @property
     def audio(self):
@@ -85,11 +96,35 @@ class BootState(GameState):
         self.game.fade()
         self.game.stack.switch(MainMenuState(self.game))
 
+    def _title_layers(self, assets):
+        if self._title is None:
+            spec = L["title"]
+            glow, text = glow_text(assets, TITLE, spec["size"], UI["text"], TITLE_GLOW_COLOR,
+                                   TITLE_GLOW_SPREAD, TITLE_GLOW_STRENGTH)
+            self._title = (glow, text, text.get_rect(center=spec["pos"]).topleft)
+        return self._title
+
+    @staticmethod
+    def _draw_frame(surf, bar):
+        """Skraut utan við stikuna: þunnur rammi og tígull við hvorn enda."""
+        frame = bar.inflate(2 * FRAME_GAP, 2 * FRAME_GAP)
+        pygame.draw.rect(surf, FRAME_COLOR, frame, PX)
+        gold, core = pygame.Color(CAP_COLOR), pygame.Color(CAP_CORE)
+        cy = bar.centery - PX // 2
+        for cx in (frame.left - PX // 2, frame.right - PX // 2):
+            surf.fill(pygame.Color(COLORS["bg"]), (cx - 3 * PX, cy - 3 * PX, 7 * PX, 7 * PX))
+            for col, row in CAP_CELLS:
+                surf.fill(gold, (cx + col * PX, cy + row * PX, PX, PX))
+            surf.fill(core, (cx, cy, PX, PX))
+
     def draw(self, surf, alpha):
         surf.fill(pygame.Color(COLORS["bg"]))
         assets = self.game.assets
-        draw_text_spec(surf, assets, TITLE, L["title"], UI["text"])
+        glow, text, pos = self._title_layers(assets)
+        surf.blit(glow, pos)
+        surf.blit(text, pos)
         bar = pygame.Rect(L["bar"]["rect"])
+        self._draw_frame(surf, bar)
         pygame.draw.rect(surf, pygame.Color(UI["panel"]), bar)
         fill_w = int(round(bar.width * min(1.0, self.progress)))
         if fill_w > 0:
