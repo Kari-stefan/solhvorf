@@ -4,11 +4,15 @@
 Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
 """
 
+import weakref
+
+import pygame
 from pygame.math import Vector2
 
 from ..combat.collision import move_circle
-from ..config import FIXED_DT, FLARE, PLAYER
-from ..render import anim
+from ..config import FIXED_DT, FLARE, PALETTE, PLAYER
+from ..render import anim, handheld
+from ..sprites import EXTRA_SPRITES, SPRITES
 from ..world.floor import T_ICE
 from .actor import _TIMER_EPS, Actor, tick as _tick
 from .entity import Entity
@@ -38,6 +42,40 @@ DEATH_FADE_MS = 1000        # á 1000 ms
 DEATH_MIN_ALPHA = 90        # niður í þetta alpha (hverfur ekki alveg)
 HOOK_TREMBLE_MS = 60
 
+# ── V11 · teiknaðir rammar Sunnu (render.anim.FRAMESETS["sunna"]), aðeins útlit ──
+SUNNA = "sunna"             # grunnmyndin; notuð ef rammagrid vantar
+IDLE_FRAME_MS = 800         # kyrr: idle_0 / idle_1 á 800 ms fresti (andardráttur)
+ATK_FOLLOW_MS = 60          # árás: atk_0 fyrstu 60 ms, svo atk_1 til ATTACK_STATE_MS
+FLARE_ANIM_MS = 240         # Blossi: lampinn á lofti fyrstu 240 ms ...
+FLARE_HIGH_MS = 120         # ... flare_0 til 120 ms, svo flare_1 (hærra)
+LAMP_PIXEL = PALETTE["Y"]   # logi lampans: nákvæmlega einn Y-pixill í ramma
+
+_lamp_pixels = weakref.WeakKeyDictionary()      # rammamynd → (x, y) Y-pixilsins eða None
+
+
+def _has_grid(name):
+    return name in SPRITES or name in EXTRA_SPRITES
+
+
+def _find_lamp_pixel(img):
+    """(x, y) fyrsta Y-pixilsins í myndinni (línu fyrir línu), eða None; í cache."""
+    hit = _lamp_pixels.get(img, False)
+    if hit is not False:
+        return hit
+    want = pygame.Color(LAMP_PIXEL)
+    found = None
+    w, h = img.get_size()
+    for y in range(h):
+        for x in range(w):
+            c = img.get_at((x, y))
+            if c.a and (c.r, c.g, c.b) == (want.r, want.g, want.b):
+                found = (x, y)
+                break
+        if found is not None:
+            break
+    _lamp_pixels[img] = found
+    return found
+
 
 def source_id_of(source):
     """source_id atburða: strengurinn sjálfur (t.d. "lava") eða source.source_id."""
@@ -65,7 +103,9 @@ class Player(Actor):
         self.dash_dir = Vector2(1, 0)
         self.dash_elapsed_ms = 0.0
         self._afterimages_spawned = 0
-        self.afterimages = []       # [pos: Vector2, facing: int, age_ms: float]
+        self.afterimages = []       # [pos: Vector2, rammanafn, speglun: bool, age_ms: float]
+        self._death_look = None     # V11: stefnan fryst við dauða (líkið speglast ekki)
+        self.flare_anim_ms = None   # V11: tími frá síðasta Blossa (aðeins hreyfimynd)
         self.target_prop = None     # næsti Prop innan interact_radius (RunState setur)
         self.weapon = None
         self.attack_ms = 0.0        # tími eftir í stöðunni "attack"
@@ -182,6 +222,7 @@ class Player(Actor):
             if not self.lantern.spend(self.flare_cost, "flare"):
                 return False
         self.flare_cooldown_ms = float(self.stat("flare_cooldown_ms", FLARE["cooldown_ms"]))
+        self.flare_anim_ms = 0.0
         self._emit("flare_used", pos=Vector2(self.pos), cooldown_ms=self.flare_cooldown_ms)
         return True
 
@@ -237,6 +278,7 @@ class Player(Actor):
             self._unhook()
         self.hp = max(1, min(self.max_hp, int(hp)))
         self.dead = False
+        self._death_look = None
         self.iframes_ms = max(self.iframes_ms, float(PLAYER["iframes_ms"]))
         self.hurt_ms = max(self.hurt_ms, float(PLAYER["iframes_ms"]))
         self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
@@ -265,6 +307,7 @@ class Player(Actor):
         hook = self.revive_hook
         if hook is not None and hook(self):
             return                      # rúnin Maður: Sunna deyr ekki
+        self._death_look = self._look()
         super().die(source)
         self.dead_anim_ms = 0.0
         self.hooked_by = None
@@ -354,8 +397,35 @@ class Player(Actor):
         interval = PLAYER["dash_ms"] / AFTERIMAGE_COUNT
         while (self._afterimages_spawned < AFTERIMAGE_COUNT
                and self.dash_elapsed_ms >= self._afterimages_spawned * interval):
-            self.afterimages.append([Vector2(self.pos), self.facing, 0.0])
+            self.afterimages.append([Vector2(self.pos), self.frame_name(), self.look_flip, 0.0])
             self._afterimages_spawned += 1
+
+    # ── V11 · stefna eftir miðun ──────────────────
+    def _look(self):
+        """(look, look_flip) úr aim − pos: |dx| ≥ |dy| → "s", annars "u" ef dy < 0, annars
+        "d". Speglun: á hlið dx < 0 (facing ræður þegar dx == 0); fram og baki í ræður
+        facing (frávik frá PLAN-V3.md, sjá skýrslu V11: lampinn og vopnahöndin skipta ekki
+        um hlið þegar músin fer yfir lóðréttu línuna fyrir ofan eða neðan Sunnu).
+        Reiknað við hverja notkun (aim er sett í hverju update), svo stefnan fylgir alltaf
+        miðun og facing; fryst við dauða. facing breytist ekki."""
+        frozen = self._death_look
+        if frozen is not None:
+            return frozen
+        dx = self.aim[0] - self.pos.x
+        dy = self.aim[1] - self.pos.y
+        if abs(dx) >= abs(dy):
+            return "s", (dx < 0 if dx != 0 else self.facing < 0)
+        return ("u" if dy < 0 else "d"), self.facing < 0
+
+    @property
+    def look(self):
+        """V11: "d" snýr fram, "u" baki í, "s" á hlið (horfir til hægri)."""
+        return self._look()[0]
+
+    @property
+    def look_flip(self):
+        """V11: True þegar ramminn er speglaður (snýr til vinstri)."""
+        return self._look()[1]
 
     def update(self, dt):
         if self.dead:
@@ -370,6 +440,10 @@ class Player(Actor):
             return
         super().update(dt)          # Actor: hit flash, stun og knockback
         step_ms = dt * 1000.0
+        if self.flare_anim_ms is not None:
+            self.flare_anim_ms += step_ms
+            if self.flare_anim_ms >= FLARE_ANIM_MS:
+                self.flare_anim_ms = None
         self.hurt_ms = _tick(self.hurt_ms, step_ms)
         self.iframes_ms = _tick(self.iframes_ms, step_ms)
         self.dash_cooldown_ms = _tick(self.dash_cooldown_ms, step_ms)
@@ -392,8 +466,8 @@ class Player(Actor):
                     self._unhook()
 
         for img in self.afterimages:
-            img[2] += step_ms
-        self.afterimages = [a for a in self.afterimages if a[2] < AFTERIMAGE_MS]
+            img[3] += step_ms
+        self.afterimages = [a for a in self.afterimages if a[3] < AFTERIMAGE_MS]
 
         start = Vector2(self.pos)
         walk_ms = step_ms
@@ -423,11 +497,81 @@ class Player(Actor):
         self.velocity = moved / dt if dt > 0 else Vector2(0, 0)
         self.moving = moved.length_squared() > 1e-12
 
-    # ── Hreyfimyndir (P02) ────────────────────────
-    def anim_pose(self):
-        """Staða hreyfimyndar Sunnu (render.anim.Pose): göngulota eftir vegalengd,
-        andardráttur, Dash-teygja, framstökk í árás, kremja við högg, fall í dauða."""
+    # ── Hreyfimyndir (P02, V11) ───────────────────
+    def _frame_key(self):
+        """V11: grid-nafn rammans úr anim.FRAMESETS["sunna"] (forgangsröð: dauði, Dash,
+        högg, Blossi, árás, ganga, kyrr)."""
         if self.dead:
+            ms = self.dead_anim_ms
+            i = (0 if ms < DEATH_BUCKLE_MS else 1 if ms < DEATH_TILT_MS
+                 else 2 if ms < DEATH_FADE_FROM_MS else 3)
+            return anim.pick(SUNNA, "death", i)
+        look = self.look
+        if self.state == "dash":
+            return anim.pick(SUNNA, f"{look}_dash")
+        if self.hit_flash_ms > 0:
+            return anim.pick(SUNNA, "hurt")
+        if self.flare_anim_ms is not None and self.flare_anim_ms < FLARE_ANIM_MS:
+            return anim.pick(SUNNA, "flare", 0 if self.flare_anim_ms < FLARE_HIGH_MS else 1)
+        if self.state == "attack":
+            elapsed = ATTACK_STATE_MS - self.attack_ms
+            return anim.pick(SUNNA, f"{look}_atk", 0 if elapsed < ATK_FOLLOW_MS else 1)
+        if self.moving:
+            return anim.pick(SUNNA, f"{look}_walk",
+                             int(self.anim_dist // anim.STRIDE_PX[anim.WALK]))
+        return anim.pick(SUNNA, f"{look}_idle", int(self.anim_ms // IDLE_FRAME_MS))
+
+    def frame_name(self):
+        """V11: grid-nafn rammans sem er teiknaður; "sunna" ef gridið vantar."""
+        if self.sprite != SUNNA:
+            return self.sprite
+        name = self._frame_key()
+        return name if _has_grid(name) else SUNNA
+
+    def sprite_image(self):
+        return Entity.assets.sprite(self.frame_name(), flip=self.look_flip,
+                                    white=self.hit_flash_ms > 0)
+
+    def anim_geometry(self, elite=False):
+        return anim.geometry(Entity.assets, self.frame_name(), flip=self.look_flip,
+                             elite=elite)
+
+    def lamp_offset(self):
+        """V11: (dx, dy) Y-pixilsins (logi lampans) í teiknuðum ramma miðað við
+        round(render_pos), eða None (enginn logi, t.d. sunna_death_3). Í hvítu
+        höggblikki er sami rammi í lit notaður (sama rúmfræði). Cache eftir rammamynd."""
+        assets = Entity.assets
+        if assets is None or not self.sprite:
+            return None
+        src = assets.sprite(self.frame_name(), flip=self.look_flip)
+        pose = self.anim_pose()
+        frame, ox, oy = anim.frame(src, pose, self.anim_geometry())
+        hit = _find_lamp_pixel(frame)
+        if hit is None:
+            # Kremja/teygja getur fellt röð eða dálk logans út í stöku ramma: þá gildir
+            # staða hans í óbreyttum ramma (enginn logi þar → lampinn er slokknaður).
+            hit = _find_lamp_pixel(src)
+            if hit is None:
+                return None
+            ox = oy = 0
+        gw, gh = src.get_width() - 2, src.get_height() - 2
+        left = -(gw // 2) - 1
+        top = int(round(self.radius)) - gh - 1
+        return left + ox + pose.dx + hit[0], top + oy + pose.dy + hit[1]
+
+    def _v11_frames(self):
+        return self.sprite == SUNNA and self.frame_name() != SUNNA
+
+    def anim_pose(self):
+        """Staða hreyfimyndar Sunnu (render.anim.Pose) ofan á rammann: Dash-teygja,
+        framstökk í árás, kremja við högg og titringur í krók. Með teiknuðum römmum
+        (V11) bera rammarnir skrefin, andardráttinn og dauðann: í göngu eru lift, spread
+        og lamp 0 (dy og lean haldast), kyrrstaða og dauði eru óbreytt staða. Án þeirra
+        gilda P02-stöðurnar (göngulota, andardráttur, fall í dauða)."""
+        v11 = self._v11_frames()
+        if self.dead:
+            if v11:
+                return anim.NEUTRAL
             ms = self.dead_anim_ms
             if ms < DEATH_BUCKLE_MS:
                 return anim.Pose(dh=-2, dw=1)
@@ -447,6 +591,9 @@ class Player(Actor):
         mdx = self.velocity.x
         pose = anim.locomotion(anim.style_of(self.sprite), self.moving, self.anim_dist,
                                self.anim_ms, mdx)
+        if v11:
+            pose = (pose._replace(lift=0, spread=0, lamp=0) if self.moving
+                    else anim.NEUTRAL)
         if self.state == "attack":
             d = Vector2(self.aim) - self.pos
             if d.length_squared() <= 0:
@@ -470,11 +617,11 @@ class Player(Actor):
     def draw(self, surf, cam, alpha):
         if not self.sprite or Entity.assets is None:
             return
-        for pos, facing, age in self.afterimages:
+        for pos, name, flip, age in self.afterimages:
             a = int(AFTERIMAGE_ALPHA * (1.0 - age / AFTERIMAGE_MS))
             if a <= 0:
                 continue
-            img = Entity.assets.sprite(self.sprite, flip=facing == -1)
+            img = Entity.assets.sprite(name, flip=flip)
             sx, sy = round(pos.x) - cam[0], round(pos.y) - cam[1]
             Entity.blit_alpha(surf, img, self.sprite_topleft(img, sx, sy), a)
         sx, sy = self.screen_pos(cam, alpha)
@@ -485,4 +632,30 @@ class Player(Actor):
             return
         img = self.sprite_image()
         left, top = self.sprite_topleft(img, sx, sy)
+        held = self.held_weapon(left, top, pose)
+        behind = held is not None and self.look == "u"
+        if behind:                      # snýr baki í: vopnið á bak við líkamann
+            surf.blit(*held)
         self.blit_posed(surf, img, pose, self.anim_geometry(), left, top, self.death_alpha())
+        if held is not None and not behind:
+            surf.blit(*held)
+
+    def held_weapon(self, left, top, pose, eyes=False):
+        """V11: (mynd, staða) vopnsins í hendi (render.handheld), eða None: ekkert vopn,
+        vopn án grids, Atgeirinn á flugi, dauð Sunna eða gamla grunnmyndin."""
+        if self.dead or self.weapon is None or not self._v11_frames():
+            return None
+        return handheld.placed(Entity.assets, self.weapon, self.look, self.look_flip,
+                               left, top, pose.dx, pose.dy, eyes=eyes)
+
+    def draw_emissive(self, surf, cam, alpha):
+        super().draw_emissive(surf, cam, alpha)
+        if (not self.sprite or Entity.assets is None or self.hurt_blink_hidden
+                or not handheld.glows(self.weapon)):
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        img = self.sprite_image()
+        left, top = self.sprite_topleft(img, sx, sy)
+        held = self.held_weapon(left, top, self.anim_pose(), eyes=True)
+        if held is not None:            # oddur Galdrastafsins (`*`) lýsir
+            surf.blit(*held)

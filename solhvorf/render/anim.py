@@ -67,6 +67,37 @@ RIGID = frozenset()
 # Svæði lampans í gridinu (x, y, w, h), án útlínu; hliðrast lóðrétt í göngu.
 LAMP_REGIONS = {"sunna": (12, 8, 3, 5)}
 
+# ── V11 · teiknaðir rammar: grunnnafn → {lykill stöðu: tuple grid-nafna} ──
+# Gridin sjálf eru skráð í efnispökkum (Sunna: content/packs/v11_sunna.py, í
+# EXTRA_SPRITES). V33 og V42 bæta við settum vera og Bossa úr sínum pökkum.
+LOOKS = ("d", "u", "s")             # snýr fram, snýr baki í, á hlið (horfir til hægri)
+
+
+def _sunna_frameset():
+    fs = {}
+    for look in LOOKS:
+        fs[f"{look}_idle"] = tuple(f"sunna_{look}_idle_{i}" for i in range(2))
+        fs[f"{look}_walk"] = tuple(f"sunna_{look}_walk_{i}" for i in range(4))
+        fs[f"{look}_atk"] = tuple(f"sunna_{look}_atk_{i}" for i in range(2))
+        fs[f"{look}_dash"] = (f"sunna_{look}_dash",)
+    fs["hurt"] = ("sunna_hurt",)
+    fs["flare"] = ("sunna_flare_0", "sunna_flare_1")
+    fs["death"] = tuple(f"sunna_death_{i}" for i in range(4))
+    return fs
+
+
+FRAMESETS: dict[str, dict] = {"sunna": _sunna_frameset()}
+
+
+def pick(name, key, i=0):
+    """Grid-nafn ramma `i` í stöðunni `key` úr setti `name` (i fer í hring); grunnnafnið
+    `name` ef settið eða staðan er ekki til."""
+    frames = FRAMESETS.get(name, {}).get(key)
+    if not frames:
+        return name
+    return frames[int(i) % len(frames)]
+
+
 # ── Tölur hreyfinganna (útlit eingöngu) ──
 STRIDE_PX = {WALK: 6.0, TROT: 5.0, CRAWL: 4.0, HOP: 6.0, HEAVY: 9.0}
 BREATH_MS = 1600            # kyrr: andardráttur

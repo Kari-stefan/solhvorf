@@ -76,17 +76,29 @@ def _walk(p, n, direction=(1, 0)):
 
 
 # ── Göngulota Sunnu ───────────────────────────────
-def test_sunna_walk_cycle_alternates_feet_and_has_3_images():
+def test_sunna_walk_cycle_alternates_feet_and_has_3_images(assets):
+    # V11: göngurammar Sunnu eru teiknaðir (sunna_s_walk_0..3, röð eftir vegalengd);
+    # lift-vélin sem verur nota (anim.locomotion) er prófuð sér og fótbandið á "sunna".
     p = _walker()
-    poses, frames = _walk(p, 40)
-    assert len(set(frames)) >= 3
-    lifts = [q.lift for q in poses if q.lift]
+    frames, names = [], []
+    for _ in range(40):
+        p.move_input = Vector2(1, 0)
+        p.update(FIXED_DT)
+        frames.append(_key(_frame(p)))
+        names.append(p.frame_name())
+    assert len(set(frames)) >= 4
+    stride = anim.STRIDE_PX[anim.WALK]
+    assert p.frame_name() == f"sunna_s_walk_{int(p.anim_dist // stride) % 4}"
+    order = [n for i, n in enumerate(names) if i == 0 or n != names[i - 1]]
+    assert order[:5] == [f"sunna_s_walk_{i % 4}" for i in range(5)]
+    lifts = [q.lift for q in (anim.locomotion(anim.WALK, True, d, 0) for d in range(41))
+             if q.lift]
     assert -1 in lifts and 1 in lifts
     changes = [b for a, b in zip(lifts, lifts[1:]) if a != b]
     assert changes and all(b != a for a, b in zip(changes, changes[1:]))
     # Myndin sjálf: í "vinstri upp" er neðsta röð vinstri helmings tóm.
-    geom = p.anim_geometry()
-    img = p.sprite_image()
+    geom = anim.geometry(assets, "sunna")
+    img = assets.sprite("sunna")
     for side in (-1, 1):
         f, _, _ = anim.frame(img, anim.Pose(lift=side), geom)
         bottom = geom.h - 2              # neðsta röð fóta (útlínan er í h − 1)
