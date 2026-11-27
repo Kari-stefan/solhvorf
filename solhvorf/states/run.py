@@ -765,28 +765,31 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.fx.set_low_hp(False)
         self.fx.fade_out(TIMING["game_over_fade_ms"])
 
-    def abandon(self):
+    def abandon(self, full_silver=False):
         """Runið endar sem "abandoned" (leiknum lokað eða „Hætta í runi“, kafli 21):
         run_ended með silfrinu (int(silver × kept_on_death)) og hæðinni er sent og
         afhent. Ekkert gerist ef runið hefur þegar sent run_ended eða Sunna er dauð.
-        Skilar True ef run_ended var sent."""
+        Skilar True ef run_ended var sent. ── V18 ── `full_silver` (villa í leiknum,
+        Game.close(full_silver=True)): silfrið óskert, óháð kept_on_death."""
         if self._ended_sent or self.game is None:
             return False
         if self.player is None or self.player.dead or self._death_ms is not None:
             return False
         self._ended_sent = True
         ctx = self.ctx
+        silver = (int(ctx.silver) if full_silver          # ── V18 ── villa leiksins: óskert
+                  else int(ctx.silver * SILVER["kept_on_death"]))
         self.game.events.emit("run_ended", result="abandoned", time_s=ctx.time_s,
-                              silver=int(ctx.silver * SILVER["kept_on_death"]),
-                              biome=ctx.biome_index)
+                              silver=silver, biome=ctx.biome_index)
         self.game.events.flush()
         return True
 
-    def end_on_close(self):
+    def end_on_close(self, full_silver=False):
         """Leiknum lokað (Game.close): run í gangi endar sem "abandoned"; hafi Sunna
         dáið en Game over ekki opnast (run_ended ósent) er "death" sent með sömu
-        upphæð og Game over hefði lagt inn. Skilar True ef run_ended var sent."""
-        if self.abandon():
+        upphæð og Game over hefði lagt inn. Skilar True ef run_ended var sent.
+        ── V18 ── `full_silver` fer áfram í abandon."""
+        if self.abandon(full_silver=full_silver):       # ── V18 ──
             return True
         if self._ended_sent or self.game is None or self.player is None:
             return False

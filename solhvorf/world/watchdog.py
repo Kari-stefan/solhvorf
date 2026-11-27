@@ -23,7 +23,8 @@ Notar enga slembitölu og breytir engu nema eitthvað sé fast.
   `boss_margin_px`) eða óskynjanlegur; eftir `boss_lost_s` er hann færður í miðju
   salarins (`kind="boss_return"`). Bossinn er aldrei drepinn sjálfkrafa.
 - Hvert inngrip sendir atburðinn `watchdog` (kind, enemy_id, biome, seed) og, AÐEINS
-  í glugga (ekki headless), eina línu í `log_path()`. Aldrei í `save/`.
+  í glugga (ekki headless), eina línu í `log_path()` (`paths.log_dir()/watchdog.log`).
+  Aldrei í `save/`.
 
 Krókurinn `relocate` (fn(enemy) -> bool) er None þar til öryggisnet V01
 (`ConfinementNet.relocate`) er tengt; þangað til er flutningi sleppt.
@@ -36,11 +37,9 @@ from datetime import datetime
 from pygame.math import Vector2
 
 from .. import config
+from ..core import paths            # ── V18 ──
 
 _EPS_MS = 1e-6
-# Rót verkefnisins út frá staðsetningu þessarar skrár (solhvorf/world/watchdog.py),
-# ekki vinnumöppunni.
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PROGRESS_EVENTS = ("damage_dealt", "player_hit", "enemy_killed", "boss_phase",
                    "iframe_dodge", "doors_locked", "boss_started")
 LOG_LINE = "{time} {kind} {enemy_id} biome={biome} seed={seed}"
@@ -48,8 +47,8 @@ _NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
 def log_path():
-    """Skrá inngripa í glugga (V18 færir hana í log_dir())."""
-    return os.path.join(ROOT, "logs", "watchdog.log")
+    """Skrá inngripa í glugga: paths.log_dir()/watchdog.log (v3 · V18)."""
+    return os.path.join(paths.log_dir(), "watchdog.log")
 
 
 def write_log_line(line, path=None):

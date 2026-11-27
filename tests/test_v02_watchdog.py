@@ -397,10 +397,10 @@ def test_headless_writes_no_log(monkeypatch, tmp_path):
     assert not path.exists() and not path.parent.exists()
 
 
-def test_log_path_is_project_root_logs():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def test_log_path_is_log_dir():
+    from solhvorf.core import paths
     assert os.path.normcase(wd.log_path()) == os.path.normcase(
-        os.path.join(root, "logs", "watchdog.log"))
+        os.path.join(paths.log_dir(), "watchdog.log"))
     assert "save" not in os.path.normcase(wd.log_path()).split(os.sep)
 
 

@@ -162,6 +162,7 @@ def _biome_index(biome):
 class AudioManager:
     def __init__(self, events=None, settings=None, enabled=True):
         self.enabled = bool(enabled)
+        self.disabled_reason = None      # ── V18 ── None, "format" eða repr(exc) (villuskrá)
         self.sounds = {}
         self.counts = {}                 # id → spilað
         self.requests = {}               # id → beðið (v3 · V07)
@@ -199,7 +200,9 @@ class AudioManager:
             self._subscribe(events)
 
     # ── Null-hamur ────────────────────────────────
-    def _disable(self):
+    def _disable(self, reason=None):
+        if reason is not None and self.disabled_reason is None:     # ── V18 ── fyrsta ástæðan
+            self.disabled_reason = reason
         self.enabled = False
         self.sounds = {}
         self.variants = {}               # v3 · V22
@@ -228,12 +231,12 @@ class AudioManager:
                 mixer.init(AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"],
                            AUDIO["buffer"], allowedchanges=0)
             if mixer.get_init() != MIXER_FORMAT:
-                self._disable()
+                self._disable("format")                 # ── V18 ──
                 return False
             mixer.set_num_channels(policy.mixer_channels())
             mixer.set_reserved(RESERVED_CHANNELS)
-        except Exception:
-            self._disable()
+        except Exception as exc:
+            self._disable(repr(exc))                    # ── V18 ──
             return False
         return True
 
@@ -244,8 +247,8 @@ class AudioManager:
         try:
             self.sounds[sound_id] = pygame.mixer.Sound(buffer=samples)
             self._load_variants(sound_id)
-        except Exception:
-            self._disable()
+        except Exception as exc:
+            self._disable(repr(exc))                    # ── V18 ──
             return False
         return True
 

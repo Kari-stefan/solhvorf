@@ -58,6 +58,14 @@ def _game(save_path=None):
     return Game(headless=True, save_path=save_path, audio=False)
 
 
+def _windowed(game):
+    """Gluggi (líkt eftir; enginn gluggi opnast): villuglugginn birtist aðeins utan
+    headless (ákvörðun aðallotu í samsetningu bylgju 4)."""
+    game.headless = False
+    game.window = game.screen
+    return game
+
+
 def _run(game, classes=(), **kw):
     from solhvorf.states.run import RunState
     kw.setdefault("seed", WORLD["fallback_seed"])
@@ -84,6 +92,7 @@ def _boom(*_a, **_k):
 def test_crash_saves_full_silver_and_writes_report(home, boxes, monkeypatch):
     from solhvorf.states.run import RunState
     monkeypatch.setitem(config.SILVER, "kept_on_death", 0.5)
+    monkeypatch.setattr(crash, "install_logging", lambda game: None)
     game = _game(paths.save_file())
     assert game.meta.silver == 0
     game.start_run()
@@ -92,6 +101,7 @@ def test_crash_saves_full_silver_and_writes_report(home, boxes, monkeypatch):
     run.ctx.silver = 50
     seed = run.ctx.seed
     monkeypatch.setattr(RunState, "update", _boom)
+    _windowed(game)                         # glugginn birtist aðeins utan headless
 
     assert game.play(max_frames=10) == 1
 
@@ -194,7 +204,7 @@ def test_crash_same_second_gets_suffix(home, monkeypatch):
 
 
 def test_crash_close_fails_message(home, boxes, monkeypatch):
-    game = _game()
+    game = _windowed(_game())
 
     def broken_close(full_silver=False):
         raise RuntimeError("lokun brást")
@@ -206,7 +216,7 @@ def test_crash_close_fails_message(home, boxes, monkeypatch):
     assert report in boxes[0]["message"]
 
     # Vistun á disk sem bregst (close skilar False): sami texti.
-    game2 = _game()
+    game2 = _windowed(_game())
     monkeypatch.setattr(game2.saves, "save", lambda data: False)
     assert crash.handle_crash(game2, RuntimeError("prófvilla")) == 1
     assert "Ekki tókst að vista silfrið" in boxes[1]["message"]
@@ -217,7 +227,7 @@ def test_crash_no_report_message(home, boxes, monkeypatch):
         raise OSError("diskurinn fullur")
 
     monkeypatch.setattr(crash, "write_report", no_disk)
-    game = _game()
+    game = _windowed(_game())
     assert crash.handle_crash(game, RuntimeError("prófvilla")) == 1
     message = boxes[0]["message"]
     assert "Silfrið þitt var vistað" in message
@@ -231,6 +241,30 @@ def test_crash_message_box_failure_ignored(home, monkeypatch):
     monkeypatch.setattr(pygame.display, "message_box", broken_box)
     assert crash.handle_crash(None, RuntimeError("prófvilla")) == 1
     assert len(_reports(home)) == 1
+
+
+def test_crash_headless_no_box_but_report_and_stderr(home, boxes, monkeypatch, capsys):
+    """Ákvörðun aðallotu (samsetning bylgju 4): headless leikur sýnir engan glugga;
+    skýrslan er samt skrifuð, silfrið vistað og villan prentuð á stderr."""
+    from solhvorf.states.run import RunState
+    game = _game(paths.save_file())
+    assert game.headless
+    game.start_run()
+    game.stack.top.ctx.silver = 12
+    monkeypatch.setattr(RunState, "update", _boom)
+    assert game.play(max_frames=10) == 1
+    assert boxes == []
+    (report,) = _reports(home)
+    assert "prófvilla" in _read(report)
+    err = capsys.readouterr().err
+    assert "Traceback" in err and "prófvilla" in err and report in err
+    with open(paths.save_file(), encoding="utf-8") as fh:
+        disk = json.load(fh)
+    assert disk["meta"]["silver"] == 12
+    assert disk["run_history"][0]["result"] == "abandoned"
+    # Án leiks (ræsing) birtist glugginn áfram.
+    assert crash.handle_crash(None, RuntimeError("ræsivilla")) == 1
+    assert len(boxes) == 1 and boxes[0]["type"] == "error"
 
 
 def test_crash_logged(home, caplog):
@@ -248,7 +282,8 @@ def test_crash_test_env(home, boxes, monkeypatch):
     assert crash.crash_test_seconds({crash.ENV_CRASH_TEST: "2.5"}) == 2.5
     assert crash.crash_test_seconds({crash.ENV_CRASH_TEST: "-1"}) == 0.0
     monkeypatch.setenv(crash.ENV_CRASH_TEST, "0")
-    game = _game()
+    monkeypatch.setattr(crash, "install_logging", lambda game: None)
+    game = _windowed(_game())
     assert game.play(max_frames=5) == 1
     (report,) = _reports(home)
     assert crash.CRASH_TEST_MESSAGE == "prófun á villuglugga"

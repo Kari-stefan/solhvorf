@@ -36,3 +36,12 @@ def _v08_test_home():
     base = os.path.normcase(os.path.abspath(_V08_HOME_BASE))
     if os.path.dirname(home) == base and os.path.isdir(home):
         shutil.rmtree(home, ignore_errors=True)
+
+
+# ── V18 ──
+@pytest.fixture(autouse=True)
+def _v18_no_message_box(monkeypatch):
+    """V18: villugluggi (pygame.display.message_box) má aldrei birtast í prófum."""
+    def _box(title, message, *a, **k):
+        raise AssertionError(f"message_box í prófi: {message}")
+    monkeypatch.setattr(pygame.display, "message_box", _box)

@@ -17,7 +17,8 @@ vistar, sýnir glugga með slóð skýrslunnar og skráir í log. `--smoke`, `--
 - `write_report(text)`: `log_dir()/crash-ÁÁÁÁMMDD-HHMMSS.txt` (UTF-8); heldur
   CRASH_KEEP nýjustu `crash-*.txt`.
 - `handle_crash(game, exc) -> int`: (1) skýrslan, (2) `game.close(full_silver=True)` í
-  try, (3) `pygame.display.message_box` í try, (4) færsla í log; skilar 1.
+  try, (3) `pygame.display.message_box` í try (ekki headless: þá fer villan á stderr),
+  (4) færsla í log; skilar 1.
 - `crash_test_seconds()`: `SOLHVORF_CRASH_TEST=<s>` (Game.play kastar eftir s sekúndur).
 
 Flytur pygame aðeins inn innan falla.
@@ -388,10 +389,25 @@ def crash_message(game, saved, report):
     return key, texts[key].format(path=path)
 
 
+def _print_headless(exc, message):
+    """Headless (enginn gluggi): traceback og texti gluggans á stderr, ef það er til."""
+    import sys
+    stream = sys.stderr
+    if stream is None:
+        return
+    try:
+        if exc is not None:
+            traceback.print_exception(type(exc), exc, exc.__traceback__, file=stream)
+        print(message, file=stream)
+    except Exception:
+        pass
+
+
 def handle_crash(game, exc):
     """Villa í leik leikmannsins (Game.play) eða við ræsingu (main.py, game=None).
     (1) villuskýrsla, (2) game.close(full_silver=True) í try (runið endar „abandoned“ með
-    óskertu silfri og er vistað), (3) gluggi í try, (4) færsla í log. Skilar 1."""
+    óskertu silfri og er vistað), (3) gluggi í try, (4) færsla í log. Skilar 1.
+    Headless (`game.headless`): enginn gluggi; traceback og textinn fara á stderr."""
     log = logging.getLogger(LOGGER_NAME)
     try:
         text = report_text(game, exc)
@@ -413,11 +429,16 @@ def handle_crash(game, exc):
         key, message = crash_message(game, saved, report)
     except Exception:
         key, message = "startup", str(report)
-    try:
-        import pygame
-        pygame.display.message_box(config.TITLE, message, message_type="error")
-    except Exception:
-        pass
+    # Ákvörðun aðallotu (samsetning bylgju 4): enginn gluggi í headless; skýrslan er samt
+    # skrifuð, villan prentuð á stderr og færslan fer í log.
+    if game is not None and getattr(game, "headless", False):
+        _print_headless(exc, message)
+    else:
+        try:
+            import pygame
+            pygame.display.message_box(config.TITLE, message, message_type="error")
+        except Exception:
+            pass
     log.error(LOG_CRASH.format(key=key, path=report if report is not None else MISSING),
               exc_info=(type(exc), exc, exc.__traceback__) if exc is not None else None)
     return 1
