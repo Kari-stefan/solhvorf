@@ -120,8 +120,8 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 | 0 | V01, V02, V12 | lokið. Hlið: 2633 próf græn (13:52); `--smoke` 1800 og 30000 skila 0 (13 run, 3 sigrar, inngrip varðhunds 0, lifandi RunState 1); minni eftir 45 000 skref 177 MB (var 803); benchmark 5,69 ms; senur 228 af 274 breyttar (Sunna og ambient-agnir), `build/screens/scenes/v3_cmp_b0/`. Skotta fer út úr 0 af 48 herbergjum (var 36). Ein leiðréttingarumferð á V12 (hrímbrún í eigið lag, svo gólfprófið standist óbreytt) | d30183a…b567cd7, tag `v2.3` |
 | 1 | V03, V04, V05, V06, V07 | lokið. Hlið: 2804 próf græn með `tools/run_tests.py --jobs 6` (5:22; var 14 mín í röð); `--smoke` 1800 og 30000 `--invariants` skila 0 (0 brot); fuzz 20 seeds hreint; umsátur: allir þrír Bossar í 3. fasa, öll 13 mynstur, féllu af damage; minni 177 MB; benchmark 5,7 ms; 0 senur breyttust. Lagfæringar í samsetningu: varðhundurinn (X5), I15 (X6) | efcf71e…a14831d, tag `v3-b1` |
 | 2 | V08, V09, V10, V11 | lokið. Hlið: 3008 próf græn (4:49); `--smoke` 1800 og 30000 `--invariants` skila 0 (0 brot); fuzz 20 seeds hreint; umsátur óbreytt (öll mynstur, fall af damage); minni 180 MB; benchmark 5,8 ms; 223 af 278 senum breyttar (Sunna, leiðsögn). Ákvarðanir X7–X9 | 137da78…e103e52, tag `v3-b2` |
-| 3 | V13, V14, V15, V16, V17 | í vinnslu: fimm `coder` ræstir | |
-| 4 | V18, V19, V20, V21, V22 | | |
+| 3 | V13, V14, V15, V16, V17 | lokið. Hlið: 3286 próf græn (5:34); `--smoke` 1800 og 30000 `--invariants` 0 brot; fuzz hreint; umsátur óbreytt; minni 193 MB; benchmark 5,8 ms, með tónlist 6,4 ms (p99 11,7); `--play` 16/16 sigrar heiðarlega (góður, allar flíkur); 272 af 305 senum breyttar (letur, skuggar). Botinn fann tvær villur sem voru lagaðar (X10). Merkið (sólarskífa í stað Ó) þarf mannlegt mat | 0864dcd…c8f7aa2, tag `v3-b3` |
+| 4 | V18, V19, V20, V21, V22 | í vinnslu: fimm `coder` ræstir | |
 | 5 | V23, V24, V25, V26, V27 | | |
 | 6 | V28, V29, V30, V31, V32 | | |
 | 7 | V33, V34, V36, V37 | | |
@@ -140,6 +140,7 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 - (X7) V09: gluggi fær lágmarksstærð 640 × 360; hljóð sem byrja meðan glugginn er í bið (`pause()`) eru felld sem „muted“.
 - (X8) Vernd framvindu (V08): mistakist afritun eldri vistunar vistar leikurinn aðeins í minni þá keyrslu og segir frá (býr aldrei til tóma vistun sem tekur við af þeirri gömlu); sé `save.json` til en ólæsileg (OSError) skrifar `SaveManager` ekki yfir hana (`read_only`) og segir frá.
 - (X9) Án músar snýr Sunna í hreyfingarstefnu (V11 C), en árásir og Dash án hreyfingar fara enn að miðun (músin í (0, 0) ef hún hefur aldrei hreyfst). Lagað í V40 (inntakslag v2): án músar fer miðun í hreyfingarstefnu. Langar slóðir í tilkynningum vistunar styttast frá vinstri svo skýringin hverfur; slóðin sést í „Um leikinn“ (V48). Boss-lagið getur ræst meðan hljóð er í bið (aðeins ef sjálfvirk pása er af): látið standa.
+- (X10) Heiðarlegi botinn (V17) fann tvær villur í leiknum á fyrsta degi: vera sem stendur í dyrum lokast inni í veggnum þegar hurðir bardagaherbergis læsast (aðeins Sunna var losuð), og tunna Boss-salarins stendur á sama stað og stiginn. Botinn vann 16 af 16 runum heiðarlega (góður, allar flíkur); án flíka: byrjandi 0/16, meðal 4/16, góður 13/16. Lagað í samsetningu bylgju 3.
 
 **Tekið til baka:** (ekkert enn)
 
