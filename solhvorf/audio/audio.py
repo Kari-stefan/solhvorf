@@ -4,18 +4,30 @@ Null-hamur (`enabled = False`): allar aðferðir gera ekkert og kasta aldrei;
 leikurinn virkar nákvæmlega eins án hljóðs. Hann tekur við ef mixerinn fæst ekki
 í réttu sniði eða ef pygame kastar villu við að búa til hljóð.
 
-Rásir: 0 = drón, 1 = Boss-lag, 2–15 = hljóðbrellur. Tímamörkin (40 ms reglan,
-fade) eru mæld með klukku AudioManager (`update(dt)`), ekki veggklukku.
+Rásir (v3 · V07, `policy.py`): 0 = drón, 1 = Boss-lag, 2–7 frátekið (tónlistarstofnar,
+umhverfi, hjartsláttur), RESERVED_CHANNELS … n − 1 = hljóðbrellur. Brella fær rás
+með `_pick_channel(forgangur)`, aldrei undir RESERVED_CHANNELS, svo drónið og
+Boss-lagið verða aldrei klippt og fá aldrei styrk brellna. `update()` hreinsar
+`_plays` í hverjum ramma og ræsir drónið og Boss-lagið aftur ef rásin þeirra þagnar.
+Tímamörkin (retrigger, fade, endir brellu) eru mæld með klukku AudioManager
+(`update(dt)`), ekki veggklukku.
+
+Talning (v3 · V07): `requests[id]` (beðið), `counts[id]` (spilað) og
+`dropped[id][ástæða]` (fellt; ástæður í DROP_REASONS), svo að fyrir hvert id gildir
+beðið = spilað + fellt. Beiðni innan retrigger_ms er felld en hækkar styrk
+eintaksins sem er í gangi (samlagning í sama ramma). `report_lines()` skilar einni
+línu per id sem var beðið um.
 """
 
 import pygame
 
+from .. import strings
 from ..config import AUDIO, BOSSES
-from . import sounds
+from . import policy, sounds
 
-MUSIC_CHANNEL = 0
-BOSS_CHANNEL = 1
-RESERVED_CHANNELS = 2
+MUSIC_CHANNEL = policy.DRONE_CHANNEL
+BOSS_CHANNEL = policy.BOSS_CHANNEL
+RESERVED_CHANNELS = policy.RESERVED_CHANNELS
 CROSSFADE_MS = 1000.0                # skipt milli dróna: út á fyrri helmingi, inn á seinni
 MUSIC_FADE_MS = CROSSFADE_MS / 2
 BOSS_FADE_OUT_MS = 1000.0            # Boss-lagið dofnar út þegar hann deyr
@@ -26,6 +38,13 @@ TIME_EPS_MS = 1e-6
 MIXER_FORMAT = (AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"])
 SETTING_DEFAULTS = {"master_volume": 1.0, "sfx_volume": 1.0, "music_volume": 1.0,
                     "muted": False}
+DROP_REASONS = ("retrigger", "max_same", "priority", "muted")
+# Snið línu í report_lines() þar til strings.SMOKE_REPORT["sound_line"] er komið inn
+# (samsetning bylgju 1); sama texti.
+SOUND_LINE = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"
+
+# Færsla í _plays: (id, rás, endar_ms, Sound, gain)
+_ID, _CH, _END, _SND, _GAIN = range(5)
 
 # Atburður á EventBus → hljóð. Sía: (lykill, gildi) sem gögn atburðarins verða að hafa.
 EVENT_SOUNDS = (
@@ -40,6 +59,7 @@ EVENT_SOUNDS = (
     ("oil_stolen", None, "steal"),
     ("rune_taken", None, "rune"),
     ("doors_locked", None, "door_lock"),
+    ("gates_closed", None, "door_lock"),     # v3 · V07: hlið Boss-salar (V22: gate_slam)
     ("room_cleared", None, "room_clear"),
     ("projectile_exploded", None, "explosion"),
     ("boss_started", None, "boss_intro"),
@@ -65,7 +85,9 @@ class AudioManager:
     def __init__(self, events=None, settings=None, enabled=True):
         self.enabled = bool(enabled)
         self.sounds = {}
-        self.counts = {}
+        self.counts = {}                 # id → spilað
+        self.requests = {}               # id → beðið (v3 · V07)
+        self.dropped = {}                # id → {ástæða: fjöldi} (v3 · V07)
         self.music = None
         self.events = events
         self.clock_ms = 0.0
@@ -73,7 +95,7 @@ class AudioManager:
         self.settings = dict(SETTING_DEFAULTS)
         if settings:
             self.settings.update({k: settings[k] for k in SETTING_DEFAULTS if k in settings})
-        self._plays = []                 # [(sound_id, channel, endar_ms)]
+        self._plays = []                 # [(sound_id, rás, endar_ms, Sound, gain)]
         self._last_play_ms = {}          # sound_id → klukka síðustu spilunar
         self._music_on = None            # lykkjan sem er á rás 0 núna
         self._music_gain = 0.0
@@ -94,7 +116,8 @@ class AudioManager:
 
     # ── Mixer og hleðsla ──────────────────────────
     def init(self):
-        """Mixer í 22050 Hz, −16 bita, mono, buffer 512, 16 rásir; annars null-hamur."""
+        """Mixer í 22050 Hz, −16 bita, mono, buffer 512, policy.mixer_channels() rásir
+        og RESERVED_CHANNELS fráteknar; annars null-hamur."""
         if not self.enabled:
             return False
         try:
@@ -106,7 +129,7 @@ class AudioManager:
             if mixer.get_init() != MIXER_FORMAT:
                 self._disable()
                 return False
-            mixer.set_num_channels(AUDIO["mixer_channels"])
+            mixer.set_num_channels(policy.mixer_channels())
             mixer.set_reserved(RESERVED_CHANNELS)
         except Exception:
             self._disable()
@@ -145,13 +168,19 @@ class AudioManager:
         return float(s["music_volume"]) * float(s["master_volume"])
 
     def _refresh_volumes(self):
+        """Drón og Boss-lag: music × master × fade. Brellur: sfx × master × gain
+        færslunnar, mest 1,0; rás undir RESERVED_CHANNELS fær aldrei styrk brellu."""
         try:
             mv = self._music_volume()
             pygame.mixer.Channel(MUSIC_CHANNEL).set_volume(mv * self._music_gain)
             pygame.mixer.Channel(BOSS_CHANNEL).set_volume(mv * self._boss_gain)
             sv = self._sfx_volume()
-            for _, ch, _ in self._plays:
-                ch.set_volume(sv)
+            top = policy.MAX_CHANNEL_VOLUME
+            for entry in self._plays:
+                ch = entry[_CH]
+                if ch.id < RESERVED_CHANNELS:
+                    continue
+                ch.set_volume(min(top, sv * entry[_GAIN]))
         except Exception:
             self._disable()
 
@@ -163,46 +192,106 @@ class AudioManager:
             self._refresh_volumes()
 
     # ── Hljóðbrellur ──────────────────────────────
-    def _active(self, sound_id, snd):
+    def _clean_plays(self):
+        """Færsla fer þegar tími hennar er liðinn, rásin er laus eða rásin spilar
+        annað hljóð."""
         now = self.clock_ms
-        alive = []
-        for entry in self._plays:
-            _, ch, end = entry
-            try:
-                if end > now and ch.get_sound() is not None:
-                    alive.append(entry)
-            except Exception:
-                pass
-        self._plays = alive
-        return sum(1 for sid, ch, _ in alive
-                   if sid == sound_id and ch.get_sound() is snd)
+        self._plays = [e for e in self._plays
+                       if e[_END] > now and e[_CH].get_busy() and e[_CH].get_sound() is e[_SND]]
+
+    def _active(self, sound_id):
+        return sum(1 for e in self._plays if e[_ID] == sound_id)
+
+    def _drop(self, sound_id, reason):
+        per = self.dropped.setdefault(sound_id, {})
+        per[reason] = per.get(reason, 0) + 1
+
+    def _pick_channel(self, priority):
+        """Rás fyrir brellu með forgang `priority`, eða None (hljóðinu sleppt).
+
+        1. Fyrsta lausa rás á bilinu RESERVED_CHANNELS … n − 1.
+        2. Annars rás á því bili sem spilar brellu sem leiktíminn telur lokið (færslan
+           er farin úr _plays; gerist þegar leiktími líður hraðar en rauntími).
+        3. Annars stolið frá brellunni með lægstan forgang, elstu fyrst (færslan fer
+           úr _plays), ef sá forgangur er ekki hærri en `priority`.
+        Rás undir RESERVED_CHANNELS er aldrei valin."""
+        mixer = pygame.mixer
+        n = mixer.get_num_channels()
+        tracked = {e[_CH].id for e in self._plays}
+        spare = None
+        for i in range(RESERVED_CHANNELS, n):
+            ch = mixer.Channel(i)
+            if not ch.get_busy():
+                return ch
+            if spare is None and i not in tracked:
+                spare = ch
+        if spare is not None:
+            return spare
+        victim = None
+        victim_p = None
+        for idx, entry in enumerate(self._plays):       # elsta fyrst
+            if entry[_CH].id < RESERVED_CHANNELS:
+                continue
+            p = policy.priority_of(entry[_ID])
+            if victim is None or p < victim_p:
+                victim, victim_p = idx, p
+        if victim is None or victim_p > priority:
+            return None
+        return self._plays.pop(victim)[_CH]
+
+    def _boost(self, sound_id):
+        """Samlagning í sama ramma: eintakið sem er í gangi (það nýjasta) hækkar um
+        BOOST_STEP_DB, mest BOOST_MAX_DB; styrkur rásar aldrei yfir 1,0."""
+        for idx in range(len(self._plays) - 1, -1, -1):
+            entry = self._plays[idx]
+            if entry[_ID] != sound_id:
+                continue
+            sid, ch, end, snd, gain = entry
+            if not ch.get_busy() or ch.get_sound() is not snd:
+                return
+            gain = min(policy.BOOST_MAX_GAIN, gain * policy.BOOST_STEP_GAIN)
+            self._plays[idx] = (sid, ch, end, snd, gain)
+            ch.set_volume(min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume() * gain))
+            return
 
     def play(self, sound_id):
-        """True ef hljóðið fór af stað (null-hamur, óþekkt id, þaggað, takmörk: False)."""
+        """True ef hljóðið fór af stað (null-hamur, óþekkt id, þaggað, takmörk: False).
+
+        Hver beiðni um þekkta brellu er talin í requests; sú sem fer ekki af stað er
+        talin í dropped eftir ástæðu."""
         if not self.enabled:
             return False
         snd = self.sounds.get(sound_id)
         if snd is None or sound_id in sounds.LOOP_IDS:
             return False
+        self.requests[sound_id] = self.requests.get(sound_id, 0) + 1
         if self.settings["muted"]:
+            self._drop(sound_id, "muted")
             return False
-        volume = self._sfx_volume()
-        last = self._last_play_ms.get(sound_id)
-        if last is not None and self.clock_ms - last < AUDIO["retrigger_ms"] - TIME_EPS_MS:
-            return False
+        retrigger_ms, max_same = policy.limits_of(sound_id)
         try:
-            if self._active(sound_id, snd) >= AUDIO["max_same_sound"]:
+            last = self._last_play_ms.get(sound_id)
+            if last is not None and self.clock_ms - last < retrigger_ms - TIME_EPS_MS:
+                self._boost(sound_id)
+                self._drop(sound_id, "retrigger")
                 return False
-            ch = pygame.mixer.find_channel(True)
+            self._clean_plays()
+            if self._active(sound_id) >= max_same:
+                self._drop(sound_id, "max_same")
+                return False
+            ch = self._pick_channel(policy.priority_of(sound_id))
             if ch is None:
+                self._drop(sound_id, "priority")
                 return False
+            cid = ch.id
+            self._plays = [e for e in self._plays if e[_CH].id != cid]
+            ch.set_volume(min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume()))
             ch.play(snd)
-            ch.set_volume(volume)
             length_ms = snd.get_length() * MS_PER_S
         except Exception:
             self._disable()
             return False
-        self._plays.append((sound_id, ch, self.clock_ms + length_ms))
+        self._plays.append((sound_id, ch, self.clock_ms + length_ms, snd, 1.0))
         self._last_play_ms[sound_id] = self.clock_ms
         self.last_channel = ch
         self.counts[sound_id] = self.counts.get(sound_id, 0) + 1
@@ -224,7 +313,9 @@ class AudioManager:
         snd = self.sounds.get(self.music)
         if snd is None:
             return False
-        pygame.mixer.Channel(MUSIC_CHANNEL).play(snd, loops=-1)
+        ch = pygame.mixer.Channel(MUSIC_CHANNEL)
+        ch.set_volume(0.0)
+        ch.play(snd, loops=-1)
         self._music_on = self.music
         self._music_gain = 0.0
         return True
@@ -258,7 +349,9 @@ class AudioManager:
                 snd = self.sounds.get("boss_layer")
                 if snd is None:
                     return
-                pygame.mixer.Channel(BOSS_CHANNEL).play(snd, loops=-1)
+                ch = pygame.mixer.Channel(BOSS_CHANNEL)
+                ch.set_volume(0.0)
+                ch.play(snd, loops=-1)
                 self._boss_on = True
                 self._boss_gain = 0.0
             if not self._boss_on:
@@ -286,14 +379,30 @@ class AudioManager:
             pygame.mixer.Channel(BOSS_CHANNEL).stop()
             self._boss_on = False
 
+    def _keep_loops(self):
+        """Drónið (rás 0) og Boss-lagið (rás 1) eiga að spila meðan þau eru á: hafi
+        rásin þagnað eða spili hún annað hljóð er lykkjan ræst aftur (sama gain)."""
+        if self._music_on is not None:
+            snd = self.sounds.get(self._music_on)
+            ch = pygame.mixer.Channel(MUSIC_CHANNEL)
+            if snd is not None and (not ch.get_busy() or ch.get_sound() is not snd):
+                ch.play(snd, loops=-1)
+        if self._boss_on:
+            snd = self.sounds.get("boss_layer")
+            ch = pygame.mixer.Channel(BOSS_CHANNEL)
+            if snd is not None and (not ch.get_busy() or ch.get_sound() is not snd):
+                ch.play(snd, loops=-1)
+
     def update(self, dt):
         if not self.enabled:
             return
         ms = float(dt) * MS_PER_S
         self.clock_ms += ms
         try:
+            self._clean_plays()
             self._update_music(ms)
             self._update_boss(ms)
+            self._keep_loops()
             self._refresh_volumes()
         except Exception:
             self._disable()
@@ -312,6 +421,23 @@ class AudioManager:
             pygame.mixer.stop()
         except Exception:
             self._disable()
+
+    # ── Talning (v3 · V07) ────────────────────────
+    def report_lines(self):
+        """Ein lína per id sem var beðið um (röð sounds.ALL_IDS, svo önnur id):
+        beðið, spilað og fellt. Null-hamur: []."""
+        if not self.enabled:
+            return []
+        fmt = strings.SMOKE_REPORT.get("sound_line", SOUND_LINE)
+        known = set(sounds.ALL_IDS)
+        order = [sid for sid in sounds.ALL_IDS if sid in self.requests]
+        order += [sid for sid in self.requests if sid not in known]
+        lines = []
+        for sid in order:
+            lines.append(fmt.format(id=sid, asked=self.requests[sid],
+                                    played=self.counts.get(sid, 0),
+                                    dropped=sum(self.dropped.get(sid, {}).values())))
+        return lines
 
     # ── Atburðir (kafli 20) ───────────────────────
     def _subscribe(self, bus):
