@@ -119,8 +119,8 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 |---|---|---|---|
 | 0 | V01, V02, V12 | lokið. Hlið: 2633 próf græn (13:52); `--smoke` 1800 og 30000 skila 0 (13 run, 3 sigrar, inngrip varðhunds 0, lifandi RunState 1); minni eftir 45 000 skref 177 MB (var 803); benchmark 5,69 ms; senur 228 af 274 breyttar (Sunna og ambient-agnir), `build/screens/scenes/v3_cmp_b0/`. Skotta fer út úr 0 af 48 herbergjum (var 36). Ein leiðréttingarumferð á V12 (hrímbrún í eigið lag, svo gólfprófið standist óbreytt) | d30183a…b567cd7, tag `v2.3` |
 | 1 | V03, V04, V05, V06, V07 | lokið. Hlið: 2804 próf græn með `tools/run_tests.py --jobs 6` (5:22; var 14 mín í röð); `--smoke` 1800 og 30000 `--invariants` skila 0 (0 brot); fuzz 20 seeds hreint; umsátur: allir þrír Bossar í 3. fasa, öll 13 mynstur, féllu af damage; minni 177 MB; benchmark 5,7 ms; 0 senur breyttust. Lagfæringar í samsetningu: varðhundurinn (X5), I15 (X6) | efcf71e…a14831d, tag `v3-b1` |
-| 2 | V08, V09, V10, V11 | í vinnslu: fjórir `coder` ræstir | |
-| 3 | V13, V14, V15, V16, V17 | | |
+| 2 | V08, V09, V10, V11 | lokið. Hlið: 3008 próf græn (4:49); `--smoke` 1800 og 30000 `--invariants` skila 0 (0 brot); fuzz 20 seeds hreint; umsátur óbreytt (öll mynstur, fall af damage); minni 180 MB; benchmark 5,8 ms; 223 af 278 senum breyttar (Sunna, leiðsögn). Ákvarðanir X7–X9 | 137da78…e103e52, tag `v3-b2` |
+| 3 | V13, V14, V15, V16, V17 | í vinnslu: fimm `coder` ræstir | |
 | 4 | V18, V19, V20, V21, V22 | | |
 | 5 | V23, V24, V25, V26, V27 | | |
 | 6 | V28, V29, V30, V31, V32 | | |
@@ -137,6 +137,9 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 - (X4) V03: aukaathuganir í `Registry` (card, pools, rune, strings/config, sprites, sound, save_default, id) haldast; þær kasta `ValueError` við ranga skráningu. `reg.enemy` fær færibreytuna `caps=None` þegar fyrsti efnispakki þarf hámark (V29 tekur `content/__init__.py` sem B í bylgju 6 ef enginn annar á hana).
 - (X5) Varðhundurinn (V02) fjarlægir við 40 s aðeins verur sem eru utan herbergisins eða Sunna kemst ekki að; vera inni í herberginu sem hún nær í hverfur aldrei (umsátursprófið í V06 sýndi að verur sem halda fjarlægð hefðu horfið ef leikmaður hittir ekki í 40 s). Lagað í samsetningu bylgju 1.
 - (X6) Invariant I15: yfirlag má liggja á aðalvalmynd (Stillingar, Achievements, Tölfræði), ekki aðeins á `RunState`. Lagað í samsetningu bylgju 1.
+- (X7) V09: gluggi fær lágmarksstærð 640 × 360; hljóð sem byrja meðan glugginn er í bið (`pause()`) eru felld sem „muted“.
+- (X8) Vernd framvindu (V08): mistakist afritun eldri vistunar vistar leikurinn aðeins í minni þá keyrslu og segir frá (býr aldrei til tóma vistun sem tekur við af þeirri gömlu); sé `save.json` til en ólæsileg (OSError) skrifar `SaveManager` ekki yfir hana (`read_only`) og segir frá.
+- (X9) Án músar snýr Sunna í hreyfingarstefnu (V11 C), en árásir og Dash án hreyfingar fara enn að miðun (músin í (0, 0) ef hún hefur aldrei hreyfst). Lagað í V40 (inntakslag v2): án músar fer miðun í hreyfingarstefnu. Langar slóðir í tilkynningum vistunar styttast frá vinstri svo skýringin hverfur; slóðin sést í „Um leikinn“ (V48). Boss-lagið getur ræst meðan hljóð er í bið (aðeins ef sjálfvirk pása er af): látið standa.
 
 **Tekið til baka:** (ekkert enn)
 
