@@ -844,4 +844,8 @@ INVARIANT_BOXES = {
 CLI["audio_dump"] = ("skrifar hvert hljóð sem WAV (DIR/<id>.wav), blöndurnar sex (mix_*.wav) "
                      "og mælingar (metrics.txt, metrics.json, mixes.txt) í DIR; hvorki "
                      "gluggi né pygame")
+# ── V21 (ákvörðun O, samsetning bylgju 4) ── --fresh: hér svo --help sýni textann áður en
+# efnispakkarnir hlaðast (sami texti og CLI_TEXT í content/packs/v21_opnanir.py)
+CLI["fresh"] = ("með --smoke: hlið á efni eru á og vistunin er ný (í minni), eins og nýr "
+                "leikmaður sér leikinn")
 SMOKE_REPORT["sound_line"] = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"

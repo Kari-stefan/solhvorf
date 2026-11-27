@@ -130,5 +130,8 @@ def register(reg):
         reg.save_default(("meta", key), [], clamp=_clean_list)
     reg.strings("UNLOCK_TEXT", UNLOCK_TEXT)
     reg.strings("TOAST", TOAST_TEXT)
-    reg.strings("CLI", CLI_TEXT)
+    # Ákvörðun O (samsetning bylgju 4): CLI["fresh"] er líka í strings.py (svo --help sýni
+    # hann); pakkinn skráir aðeins lykla sem eru ekki þegar til
+    have = getattr(reg.targets.strings, "CLI", {})
+    reg.strings("CLI", {k: v for k, v in CLI_TEXT.items() if k not in have})
     reg.strings("SMOKE_REPORT", SMOKE_TEXT)

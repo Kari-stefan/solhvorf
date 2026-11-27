@@ -5,6 +5,7 @@ python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark [--audio]]
                [--audio-dump DIR]
                [--no-addons | --addons A,B]
                [--invariants] [--smoke-seed S] [--smoke-siege] [--smoke-nodraw]   (með --smoke)
+               [--fresh]   (V21, með --smoke: hlið á efni á og ný vistun í minni)
                [--play [N] ...]   (V17: heiðarlegi botinn; rofarnir í solhvorf/sim/play.py)
 """
 
@@ -41,6 +42,8 @@ def parse_args(argv=None):
                         help=CLI["smoke_seed"])
     parser.add_argument("--smoke-siege", action="store_true", help=CLI["smoke_siege"])
     parser.add_argument("--smoke-nodraw", action="store_true", help=CLI["smoke_nodraw"])
+    parser.add_argument("--fresh", action="store_true",              # ── V21 ──
+                        help=CLI.get("fresh"))
     return parser.parse_args(argv)
 
 
@@ -112,7 +115,8 @@ def main(argv=None):
             return run_benchmark(Game, headless, args.screenshot)
         # --smoke og --headless: hljóðið keyrt á dummy-reklinum (audio=True).
         try:
-            game = Game(headless=headless, audio=True if headless else None)
+            game = Game(headless=headless, audio=True if headless else None,
+                        gating=True if (args.fresh and args.smoke is not None) else None)
         except Exception as exc:
             if headless:                # --smoke og --headless: traceback og 1 eins og áður
                 raise

@@ -232,10 +232,12 @@ ACHIEVEMENTS = {
     "card_pitch": (203, 106),            # spjald (c, r) í (240 + 203c, 150 + 106r)
     "pad": 8,                            # innri spássía spjalds (texti)
     "name": {"dy": 13, "size": 16},      # lóðrétt miðja nafnsins frá efri brún
-    "cond": {"dy": 24, "size": 16},      # efri brún fyrstu línu skilyrðis
+    "cond": {"dy": 24, "size": 16, "max_lines": 2},   # ── V21 ── mest 2 línur með „Opnar“
     "foot": {"dy": 84, "size": 16},      # lóðrétt miðja dagsetningar eða „n / N“
     "border": 2,
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+    "rows_visible": 4,                  # ── V21 ── sýnilegar raðir; skrun um eina röð
+    "opens": {"dy": 68, "size": 16},    # ── V21 ── lína opnana (dy 68: ákvörðun aðallotu, ekki 66)
 }
 
 # ── Tölfræði (StatsState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──

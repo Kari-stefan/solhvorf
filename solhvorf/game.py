@@ -32,6 +32,7 @@ from .meta.achievements import AchievementManager
 from .meta.progression import MetaProgression
 from .meta.save import SaveManager
 from .meta.stats import StatsTracker
+from .meta import unlocks as unlocks_mod   # ── V21 ── opnanir (game.unlocks, game.gating)
 from .render.assets import AssetFactory
 from .render.fx import PostFX, set_flash_scale     # V19: Skjáleiftur
 from .render.renderer import Renderer
@@ -76,8 +77,10 @@ MIN_WINDOW_SIZE = VIEW_PX               # 640 × 360
 
 
 class Game:
-    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None):
+    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None, gating=None):
         self.headless = bool(headless)
+        # ── V21 ── hlið á efni (S5): None = á nema í headless; --smoke N --fresh: True
+        self.gating = (not self.headless) if gating is None else bool(gating)
         if not self.headless:
             # v3 · V09: skörp mynd á skjá með 125–150 % skölun (á undan display.init).
             os.environ.setdefault(*DPI_AWARENESS)
@@ -162,7 +165,8 @@ class Game:
             self.audio = AudioManager(enabled=False)
         # Achievements og tölfræði (kafli 18): hlusta á EventBus.
         self.stats = StatsTracker(self.events, self.save_data)
-        self.achievements = AchievementManager(self.events, self.save_data)
+        self.achievements = AchievementManager(self.events, self.save_data,
+                                               content_checks=True)   # ── V21 ──
         self.toasts = []               # opnuð achievements sem bíða toasts; [0] sést núna
         self.toast_ms = 0.0            # hve lengi toasts[0] hefur sést (rauntími ramma)
         # ── V08 ── tilkynningar vistunar: SaveManager.notices og vistun sem brást
@@ -171,6 +175,12 @@ class Game:
             self.notify(key, **fmt)
         self.toasts.extend(self._early_toasts)
         self._early_toasts = []
+        # ── V21 ── opnanir og hlustendur efnispakka: á eftir StatsTracker og
+        # AchievementManager, á undan vistunarhlustandanum
+        self.unlocks = unlocks_mod.UnlockManager(
+            self.events, self.save_data, self.achievements, self.gating,
+            toast=lambda entry: unlocks_mod.push_toast(self, entry))
+        content.attach(self)
         # Eftir hlustendum MetaProgression, StatsTracker og AchievementManager: silfrið,
         # tölfræðin, run-sagan og achievements eru komin inn þegar vistað er.
         self.events.subscribe("run_ended", self._save_on_event, owner=self)
@@ -896,6 +906,7 @@ class Game:
                      if self.achievements.unlocked(aid)]
         lines.append(R["achievements"].format(n=len(unlocked), ids=", ".join(unlocked)))
         lines.append(R["run_history"].format(n=len(self.stats.history)))
+        lines.append(self.unlocks.report_line())            # ── V21 ──
         counts = self.audio.counts
         lines.append(R["sounds_loaded"].format(n=len(self.audio.sounds)))
         lines.append(R["sounds_played"].format(n=sum(1 for v in counts.values() if v > 0),

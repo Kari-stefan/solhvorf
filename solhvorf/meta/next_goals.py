@@ -168,9 +168,7 @@ def unlock_text(aid):
     """Nöfn þess sem afrekið opnar (V21 `meta/unlocks.unlock_of`), annars „“."""
     try:
         from . import unlocks
-    except ModuleNotFoundError as exc:          # V21 ekki komið: ekkert
-        if exc.name != f"{__package__}.unlocks":
-            raise
+    except ImportError:         # V21 ekki komið eða innflutningur brást: ekkert (ákvörðun P)
         return ""
     fn = getattr(unlocks, "unlock_of", None)
     if not callable(fn):

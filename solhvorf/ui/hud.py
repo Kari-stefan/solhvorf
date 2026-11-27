@@ -1581,8 +1581,12 @@ def toast_line_fit(font, text, max_w):
     return TOAST_ELLIPSIS + text[lo:]
 
 
+# ── V21 ── toast opnana ("unlock", titill, lína) með ramma í UI["ok"] (rautt = hætta)
+_TEXT_TOAST_BORDER = {"text": "danger", "unlock": "ok"}
+
+
 def _is_text_toast(item):
-    return isinstance(item, tuple) and len(item) == 3 and item[0] == "text"
+    return isinstance(item, tuple) and len(item) == 3 and item[0] in _TEXT_TOAST_BORDER
 
 
 def draw_toast(surf, assets, achievement_id, t):
@@ -1594,11 +1598,9 @@ def draw_toast(surf, assets, achievement_id, t):
     if alpha <= 0:
         return None
     rect = toast_rect()
-    layer = pygame.Surface(rect.size, pygame.SRCALPHA)
-    layer.fill(pygame.Color(UI["panel"]))
     if _is_text_toast(achievement_id):                       # ── V08 ──
-        _kind, title, name = achievement_id
-        border = UI["danger"]
+        kind, title, name = achievement_id
+        border = UI[_TEXT_TOAST_BORDER[kind]]
         name = toast_line_fit(assets.font(TOAST_L["name"]["size"]), name,
                               rect.w - TOAST_TEXT_MARGIN)
     else:
@@ -1606,14 +1608,30 @@ def draw_toast(surf, assets, achievement_id, t):
         title = strings.TOAST["title"]
         name = entry["name"] if entry else str(achievement_id)
         border = UI["ok"]
+    layer = _toast_layer(assets, rect.size, title, name, border)
+    layer.set_alpha(alpha)
+    rect.y += toast_offset(t)
+    surf.blit(layer, rect)
+    return rect
+
+
+# ── Samsetning bylgju 4 ── toastið sem sést er teiknað einu sinni og blittað (engin ný
+# Surface í hverjum ramma; með opnunum V21 koma fleiri toasts í röð en áður)
+_TOAST_CACHE = {"key": None, "layer": None}
+
+
+def _toast_layer(assets, size, title, name, border):
+    """Mynd toastsins (bakgrunnur, rammi, titill og lína), í cache meðan sama toast sést."""
+    key = (id(assets), tuple(size), title, name, border)
+    if _TOAST_CACHE["key"] == key:
+        return _TOAST_CACHE["layer"]
+    layer = pygame.Surface(size, pygame.SRCALPHA)
+    layer.fill(pygame.Color(UI["panel"]))
     pygame.draw.rect(layer, pygame.Color(border), layer.get_rect(), TOAST_L["border"])
-    cx = rect.w // 2
+    cx = size[0] // 2
     for text, spec, color in ((title, TOAST_L["title"], UI["text_dim"]),
                               (name, TOAST_L["name"], UI["text"])):
         img = assets.font(spec["size"]).render(text, True, pygame.Color(color))
         layer.blit(img, anchored_rect(img.get_size(), (cx, spec["dy"])))     # V13: 2 px net
-    if alpha < 255:
-        layer.set_alpha(alpha)
-    rect.y += toast_offset(t)
-    surf.blit(layer, rect)
-    return rect
+    _TOAST_CACHE.update(key=key, layer=layer)
+    return layer

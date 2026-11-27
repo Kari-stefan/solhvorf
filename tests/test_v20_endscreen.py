@@ -439,6 +439,23 @@ def test_next_goals_five_saves():
     assert not ng.affordable(done)
 
 
+def test_unlock_text_tolerates_import_error(monkeypatch):
+    """Ákvörðun P (samsetning bylgju 4): unlock_text grípur ImportError (ekki aðeins
+    ModuleNotFoundError) og skilar þá „“."""
+    import builtins
+    assert ng.unlock_text("first_night")             # V21 er komið: nöfn þess sem opnast
+    real = builtins.__import__
+
+    def fake(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 1 and fromlist and "unlocks" in fromlist and \
+                (globals or {}).get("__package__") == "solhvorf.meta":
+            raise ImportError("cannot import name 'unlocks' (prófun)")
+        return real(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", fake)
+    assert ng.unlock_text("first_night") == ""
+
+
 def test_next_goals_weapon_needs_requirement():
     data = default_save()
     meta = data["meta"]
