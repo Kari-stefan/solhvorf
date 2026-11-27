@@ -748,8 +748,9 @@ class SettingsState(GameState):
         assets = self.game.assets
         S = strings.SETTINGS
         self._texts = TextCache(assets)
-        self._chrome = Chrome(assets, S["title"], L["title"], S["hint"], L["hint"],
-                              layout.LIST_DIM_ALPHA)
+        # ── V19 (ákvörðun K) ── ábendingalínan nefnir flipana: „[Q/E] flipar“
+        self._chrome = Chrome(assets, S["title"], L["title"], S.get("hint_tabs", S["hint"]),
+                              L["hint"], layout.LIST_DIM_ALPHA)
         layer = self._chrome.layer
         blit_panel(layer, L["list"]["rect"])
         # Skilrúm milli hópa, í 6 px bilinu milli lína („Almennt“; teiknuð í draw).

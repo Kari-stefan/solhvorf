@@ -23,7 +23,8 @@ import pygame
 from pygame.math import Vector2
 
 from .. import strings
-from ..config import COLORS, GALDRAVEDUR, PALETTE, TILE, TIMING, VIEW
+from ..combat.collision import draw_telegraph_ring, telegraph_blink_on
+from ..config import COLORS, GALDRAVEDUR, PALETTE, TILE, VIEW
 from ..core.rng import mix_seed
 from ..entities.enemies import ENEMY_CLASSES        # noqa: F401  (skráir Sendingu)
 from . import Addon
@@ -248,14 +249,13 @@ class GaldravedurAddon(Addon):
     # ── Teikning ──────────────────────────────────
     def draw_emissive(self, surf, cam, alpha):
         if self.pending:
-            half = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
             total = float(GALDRAVEDUR["telegraph_ms"])
             color = pygame.Color(SPAWN_RING_COLOR)
             for pos, left in self.pending:
-                if int(max(0.0, total - left) // half) % 2:
+                if not telegraph_blink_on(max(0.0, total - left)):   # ── V19 ──
                     continue
                 c = (round(pos.x - cam[0]), round(pos.y - cam[1]))
-                pygame.draw.circle(surf, color, c, SPAWN_RING_RADIUS, 1)
+                draw_telegraph_ring(surf, color, c, SPAWN_RING_RADIUS)   # ── V19 (J) ──
         if self.gust_ms is not None and self.streaks:
             self._draw_gust(surf)
 

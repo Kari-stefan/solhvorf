@@ -465,6 +465,131 @@ def test_clear_and_steady_telegraphs(style_restore):
     assert collision.telegraph_blink_on(0.0) and collision.telegraph_blink_on(half)
 
 
+def _rw_counts(surf, inner=(255, 255, 255)):
+    red = tuple(pygame.Color(config.COLORS["danger"]))[:3]
+    data = pygame.image.tobytes(surf, "RGB")
+    px = [tuple(data[i:i + 3]) for i in range(0, len(data), 3)]
+    return sum(1 for p in px if p == red), sum(1 for p in px if p == inner)
+
+
+def test_clear_warnings_reach_rings_outside_collision(style_restore):
+    """Ákvörðun J (samsetning bylgju 4): „Skýrari viðvaranir“ ná líka til viðvörunar-
+    hringjanna utan collision.py: spawn-staðir bylgna (SpawnWarnings), Þorgeirsboli,
+    Haugbúi og Galdraveður: 2 px útlína og hvít 1 px innri lína; áfram rautt. Venjulegi
+    stíllinn teiknar nákvæmlega það sama og áður (1 px hringur)."""
+    from solhvorf.addons.boli import RING_PX, BoliAddon
+    from solhvorf.addons.galdravedur import SPAWN_RING_RADIUS as GV_R, GaldravedurAddon
+    from solhvorf.addons.haunts import SPAWN_RING_PX, Haunts
+    from solhvorf.states.run_parts import SPAWN_RING_RADIUS, SpawnWarnings
+    collision = style_restore
+    new_game()                               # Entity.assets (logi Haugbúa)
+    danger = pygame.Color(config.COLORS["danger"])
+    c = Vector2(60, 60)
+
+    def img(draw):
+        surf = pygame.Surface((120, 120))
+        surf.fill((0, 0, 0))
+        draw(surf)
+        return surf
+
+    # Hjálparfallið: venjulegur stíll == 1 px hringur
+    collision.set_telegraph_style(clear=False, blink=True)
+    ref = img(lambda s: pygame.draw.circle(s, danger, (60, 60), 7, 1))
+    got = img(lambda s: collision.draw_telegraph_ring(s, danger, (60, 60), 7))
+    assert pygame.image.tobytes(ref, "RGB") == pygame.image.tobytes(got, "RGB")
+
+    total_gv = float(config.GALDRAVEDUR["telegraph_ms"])
+    sites = {
+        "spawn": (SPAWN_RING_RADIUS, lambda s: SpawnWarnings(SimpleNamespace(
+            director=SimpleNamespace(pending=[(None, c, float(config.WAVES["telegraph_ms"]),
+                                               None)]),
+            see_all=True, floor=None, visible=set())).draw_emissive(s, (0, 0))),
+        "boli": (RING_PX, lambda s: BoliAddon.draw_emissive(SimpleNamespace(
+            hide=SimpleNamespace(state="cold", pos=Vector2(-50, -50)), state="arriving",
+            corner=c, _seen=lambda p: True, arrive_ms=0.0), s, (0, 0), 1.0)),
+        "haugbui": (SPAWN_RING_PX, lambda s: Haunts.draw_emissive(SimpleNamespace(
+            run=SimpleNamespace(enemies=[]), haug={"home": c}, haug_state="rising",
+            _seen=lambda p: True, rise_ms=0.0, t_ms=0.0,
+            flame_pos=lambda: Vector2(-50, -50)), s, (0, 0), 1.0)),
+        "galdravedur": (GV_R, lambda s: GaldravedurAddon.draw_emissive(SimpleNamespace(
+            pending=[(c, total_gv)], gust_ms=None, streaks=[]), s, (0, 0), 1.0)),
+    }
+    for name, (radius, draw) in sites.items():
+        collision.set_telegraph_style(clear=False, blink=True)
+        plain = img(draw)
+        ring = img(lambda s: pygame.draw.circle(s, danger, (60, 60), radius, 1))
+        red1, white1 = _rw_counts(plain)
+        assert red1 == _rw_counts(ring)[0] > 0, name           # óbreytt: 1 px rauður hringur
+        collision.set_telegraph_style(clear=True, blink=True)
+        red2, white2 = _rw_counts(img(draw))
+        assert white2 > white1, name                            # hvít innri lína
+        assert red2 >= 1.6 * red1, name                         # 2 px útlína; áfram rautt
+
+
+def test_flash_zero_no_white_glow_kill_and_phase(flash_restore):
+    """Ákvörðun I (samsetning bylgju 4): Skjáleiftur nær til ALLRA hvítra ljóma
+    addons/boss_frame.py: ljómans og hringsins við banahögg (_draw_kill) og ljómans við
+    fasaskipti (_draw_phase_flash). Með flash = 0 teiknast enginn hvítur ljómi."""
+    from solhvorf.addons import boss_frame as bf
+    fx = flash_restore
+    run = SimpleNamespace(camera=SimpleNamespace(offset=lambda: (0, 0)), game=None, bus=None)
+    addon = bf.BossFrameAddon(run)
+    boss = SimpleNamespace(pos=Vector2(200, 120), radius=6, sprite="")
+    black = bytes(3 * WINDOW[0] * WINDOW[1])
+
+    def kill_img(t_ms):
+        addon._kill_pos = (200.0, 112.0)
+        addon._kill_ms = t_ms
+        surf = pygame.Surface(WINDOW)
+        surf.fill((0, 0, 0))
+        addon._draw_kill(surf)
+        return pygame.image.tobytes(surf, "RGB")
+
+    def phase_img():
+        addon._phase_ms = bf.PHASE_FLASH_DELAY_MS + 10.0
+        surf = pygame.Surface(WINDOW)
+        surf.fill((0, 0, 0))
+        addon._draw_phase_flash(surf, boss)
+        return pygame.image.tobytes(surf, "RGB")
+
+    fx.set_flash_scale(0.0)
+    for t in (0.0, 40.0, bf.KILL_FLASH_MS + 40.0):          # ljómi og hringur; hringur
+        assert kill_img(t) == black, t
+    assert phase_img() == black
+    fx.set_flash_scale(1.0)
+    for t in (0.0, 40.0, bf.KILL_FLASH_MS + 40.0):
+        assert kill_img(t) != black, t
+    assert phase_img() != black
+    # Hálft Skjáleiftur: daufari ljómi en fullt
+    full = sum(kill_img(40.0))
+    fx.set_flash_scale(0.5)
+    half = sum(kill_img(40.0))
+    assert 0 < half < full
+
+
+def test_settings_hint_names_tabs(monkeypatch):
+    """Ákvörðun K (samsetning bylgju 4): ábendingalína Stillinga nefnir flipana
+    („[Q/E] flipar“); textinn kemur úr efnispakka V19 og rúmast í listanum."""
+    from solhvorf.states import settings as settings_mod
+    seen = []
+    real = settings_mod.Chrome
+
+    def spy(assets, title, title_spec, hint, *a, **k):
+        seen.append(hint)
+        return real(assets, title, title_spec, hint, *a, **k)
+
+    monkeypatch.setattr(settings_mod, "Chrome", spy)
+    game = menu_game()
+    open_settings(game)
+    assert seen and seen[-1] == strings.SETTINGS["hint_tabs"]
+    hint = seen[-1]
+    assert "[Q/E] flipar" in hint and hint.endswith("[Esc] eða hægri smellur: loka")
+    assert strings.SETTINGS["hint"].endswith("[Esc] eða hægri smellur: loka")
+    spec = settings_mod.L["hint"]
+    width = game.assets.font(spec["size"]).size(hint)[0]
+    assert width <= settings_mod.L["list"]["rect"][2]
+
+
 def test_apply_settings_sets_flash_and_telegraph_style(flash_restore, style_restore):
     """Bíður samsetningar (Game.apply_settings í game.py)."""
     from solhvorf.render.fx import flash_scale

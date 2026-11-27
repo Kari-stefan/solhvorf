@@ -25,8 +25,8 @@ import pygame
 from pygame.math import Vector2
 
 from .. import strings
-from ..config import COLORS, FLARE, HAUNTS, TILE, TIMING
-from ..combat.collision import TELEGRAPH_LINE_PX
+from ..config import COLORS, FLARE, HAUNTS, TILE
+from ..combat.collision import draw_telegraph_ring, telegraph_blink_on
 from ..entities.enemies.gluggagaegir import Gluggagaegir
 from ..entities.enemies.haugbui import Haugbui
 from ..entities.entity import Entity
@@ -340,11 +340,10 @@ class Haunts(Addon):
             w, h = img.get_size()
             surf.blit(img, (round(fp.x - cam[0] - w / 2), round(fp.y - cam[1] - h + 2)))
         if state == "rising":
-            half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
-            if int(self.rise_ms // half_period) % 2 == 0:
+            if telegraph_blink_on(self.rise_ms):        # ── V19 ── blikk af: stöðugt
                 c = (round(home.x - cam[0]), round(home.y - cam[1]))
-                pygame.draw.circle(surf, pygame.Color(COLORS["danger"]), c, SPAWN_RING_PX,
-                                   TELEGRAPH_LINE_PX)
+                draw_telegraph_ring(surf, pygame.Color(COLORS["danger"]), c,   # ── V19 (J) ──
+                                    SPAWN_RING_PX)
 
 
 ADDON = Haunts

@@ -49,6 +49,9 @@ SETTINGS_TEXTS = {
     "reset_hint": "Haltu Enter í 2 sekúndur til að eyða · [Esc] hætta við",
     # Leiðarvísir
     "guide_empty": "Hér safnast spjöldin sem þú hefur séð.",
+    # Ábendingalína Stillinga með flipunum (ákvörðun K, samsetning bylgju 4); „hint“ í
+    # strings.py stendur óbreytt
+    "hint_tabs": "[W/S] velja · [A/D] breyta · [Q/E] flipar · [Esc] eða hægri smellur: loka",
 }
 LIST_SCREEN_TEXTS = {"close": "Loka"}
 

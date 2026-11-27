@@ -11,8 +11,9 @@ import math
 import pygame
 from pygame.math import Vector2
 
-from ..combat.collision import TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX
-from ..config import COLORS, FIXED_DT, FLARE, LAMP, PALETTE, TILE, TIMING, WAVES
+from ..combat.collision import (TELEGRAPH_CORE_DIM, TELEGRAPH_LINE_PX, draw_telegraph_ring,
+                               telegraph_blink_on)
+from ..config import COLORS, FIXED_DT, FLARE, LAMP, PALETTE, TILE, WAVES
 from ..entities.enemies.utilegumadur import STONE_COLOR, STONE_RADIUS
 from ..world.floor import Floor, T_FLOOR, T_WALL
 
@@ -307,7 +308,6 @@ class SpawnWarnings:
         pending = run.director.pending
         if not pending:
             return
-        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
         total = float(WAVES["telegraph_ms"])
         color = pygame.Color(COLORS["danger"])
         check = not run.see_all and run.floor is not None
@@ -315,10 +315,11 @@ class SpawnWarnings:
             if check and run.floor.tile_at(pos) not in run.visible:
                 continue
             elapsed = max(0.0, total - ms_left)
-            if int(elapsed // half_period) % 2:
+            if not telegraph_blink_on(elapsed):         # ── V19 ── blikk af: stöðugt
                 continue
             center = (round(pos.x - cam[0]), round(pos.y - cam[1]))
-            pygame.draw.circle(surf, color, center, SPAWN_RING_RADIUS, TELEGRAPH_LINE_PX)
+            # ── V19 (J) ── stíll viðvarana (Skýrari viðvaranir: 2 px og hvít innri lína)
+            draw_telegraph_ring(surf, color, center, SPAWN_RING_RADIUS)
 
 
 def build_test_floor():

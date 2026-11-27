@@ -131,6 +131,11 @@ SETTINGS_ROW = {
     "switch": {"right_dx": 90, "size": (52, 24)},        # rofi (hægri brún í right_dx)
     "value": {"right_dx": 20, "size": 22},               # „80%“ / „Á“ / „Af“, hægrijafnað
 }
+# ── V19 ── Stillingar: flipastika (endar við x 936, svo „Loka“ rúmist hægra megin) og
+# „Loka“ á listaskjánum sex (Stillingar, Achievements, Tölfræði, Amma, Vopnakistan,
+# Huldukonan), utan listarammans 240–1040 × 150–564
+SETTINGS_TABS = (240, 114, 696, 30)
+LIST_CLOSE = (944, 108, 96, 32)
 
 # ── Skjár: Game over og sigur (GameOverState / VictoryState) ──
 GAME_OVER = {

@@ -14,7 +14,7 @@ gildir, rúnin Íss) og `fear(ms)` lætur óvininn flýja frá Sunnu (Ægishjál
 import pygame
 from pygame.math import Vector2
 
-from ...combat.collision import has_los as _has_los
+from ...combat.collision import has_los as _has_los, telegraph_blink_on
 from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, TILE, TIMING, WORLD
 from ...core.fsm import StateMachine
 from ...render import anim
@@ -423,8 +423,7 @@ class Enemy(Actor):
         """Í Windup blikkar útlínan hvít TIMING["telegraph_blink_hz"] sinnum á sekúndu."""
         if self.dead or self.fsm.state != "windup":
             return False
-        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
-        return int(self.fsm.time_ms // half_period) % 2 == 0
+        return telegraph_blink_on(self.fsm.time_ms)     # ── V19 ── blikk af: stöðug
 
     def sprite_image(self):
         return Entity.assets.sprite(self.sprite, flip=self.facing == -1,

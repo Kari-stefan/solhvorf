@@ -25,8 +25,8 @@ import pygame
 from pygame.math import Vector2
 
 from .. import strings
-from ..combat.collision import TELEGRAPH_LINE_PX
-from ..config import BOLI, COLORS, FLARE, TILE, TIMING
+from ..combat.collision import draw_telegraph_ring, telegraph_blink_on
+from ..config import BOLI, COLORS, FLARE, TILE
 from ..entities.enemies.thorgeirsboli import Thorgeirsboli
 from ..entities.entity import Entity
 from ..entities.props import Prop
@@ -408,11 +408,10 @@ class BoliAddon(Addon):
         if hide.state in ("lying", "pulled") and self._seen(hide.pos):
             self._draw_vapor(surf, cam, hide.pos)
         if self.state == "arriving" and self.corner is not None and self._seen(self.corner):
-            half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
-            if int(self.arrive_ms // half_period) % 2 == 0:
+            if telegraph_blink_on(self.arrive_ms):      # ── V19 ── blikk af: stöðugt
                 c = (round(self.corner.x - cam[0]), round(self.corner.y - cam[1]))
-                pygame.draw.circle(surf, pygame.Color(COLORS["danger"]), c, RING_PX,
-                                   TELEGRAPH_LINE_PX)
+                draw_telegraph_ring(surf, pygame.Color(COLORS["danger"]), c,   # ── V19 (J) ──
+                                    RING_PX)
 
     def _draw_vapor(self, surf, cam, pos):
         """Dauf rauðleit gufa sem stígur upp af húðinni (fáir pixlar á ADD-laginu)."""

@@ -40,8 +40,8 @@ from ..render.particles import ParticleSystem
 from ..sprites import EXTRA_SPRITES
 from ..ui import layout
 from ..ui.layout import HUD as HUD_L, HUD_SPRITE_SCALE, HUD_TEXT_GAP
-from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, draw_panel, draw_text, draw_text_spec,
-                          mix, play_ui)
+from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, CloseButton, close_requested, draw_panel,
+                          draw_text, draw_text_spec, mix, play_ui)
 from ..world.floor import T_DOOR, T_FLOOR, Floor
 from .achievements import (Chrome, hash01, notched, notched_ring, scaled, silhouette, soft_glow,
                            trimmed)
@@ -990,6 +990,7 @@ class HubState(GameState):
 
     def __init__(self, game=None, features=None):
         super().__init__(game)
+        self._close_button = CloseButton()   # ── V19 ── „Loka“ á spjöldum Ömmu og Vopnakistu
         # V21: einingar baðstofunnar (HubFeature); features=None → hub_features.discover()
         self.features = hub_features.build(self, features)
         self.floor = None
@@ -1208,7 +1209,8 @@ class HubState(GameState):
         return amma_row_rect(i) if self.panel == "amma" else weapon_row_rect(i)
 
     def _panel_input(self, inp):
-        if inp.pressed("pause"):
+        self._close_button.hover(inp.mouse_pos)                                  # ── V19 ──
+        if inp.pressed("pause") or close_requested(inp, self._close_button):     # ── V19 ──
             play_ui(self.game, UI_BACK)
             self.close_panel()
             return
@@ -1412,6 +1414,7 @@ class HubState(GameState):
         coin = self._p25_sprite("silfur", P25_COIN_SCALE)
         surf.blit(coin, coin.get_rect(midright=(r.left - P25_COIN_GAP, r.centery)))
         draw_panel(surf, L["list"]["rect"])
+        self._close_button.draw(surf, assets)                                   # ── V19 ──
 
     def _floor_shadow(self):
         return self._p25_img("floor_shadow", lambda: pygame.transform.smoothscale(

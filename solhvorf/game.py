@@ -17,6 +17,7 @@ content.ensure_loaded()         # V03: efnispakkar skrá sig áður en leikurinn
 
 from . import strings
 from .audio.audio import AudioManager
+from .combat import collision          # V19: stíll viðvarana
 from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SAVE_PATH,
                      TITLE, UI, WEAPONS, WINDOW, WORLD)
 from .core import paths                 # V08: notendamappa vistunar
@@ -32,7 +33,7 @@ from .meta.progression import MetaProgression
 from .meta.save import SaveManager
 from .meta.stats import StatsTracker
 from .render.assets import AssetFactory
-from .render.fx import PostFX
+from .render.fx import PostFX, set_flash_scale     # V19: Skjáleiftur
 from .render.renderer import Renderer
 from .ui import layout
 from .ui.hud import draw_toast
@@ -668,6 +669,11 @@ class Game:
             self._fs_setting = fullscreen
             self._apply_fullscreen(fullscreen or (first and self._start_fullscreen))
         self.audio.apply_settings(settings)
+        # ── V19 ── Aðgengi: Skjáleiftur (öll PostFX-eintök og hvíta bylgjan við dauða
+        # Boss) og stíll viðvarana (útlína, kjarni, blikk)
+        set_flash_scale(settings.get("flash", 1.0))
+        collision.set_telegraph_style(clear=bool(settings.get("clear_warnings", False)),
+                                      blink=bool(settings.get("telegraph_blink", True)))
         self.events.emit("settings_changed", settings=dict(settings))
         self.events.flush()
 
@@ -730,6 +736,15 @@ class Game:
 
     def _save_on_event(self, **_):
         self.save()
+
+    # ── V19 ── „Eyða vistun“ (Stillingar → Leikur, aðeins úr aðalvalmynd)
+    def reset_save(self):
+        """Hver efsti lykill vistunarinnar nema settings og version hreinsaður Á STAÐNUM
+        úr default_save() (dict .clear() + .update(), listi [:]), svo MetaProgression,
+        StatsTracker og AchievementManager haldi tilvísunum sínum; svo vistað. Skilar
+        True ef vistun tókst (útfærslan: states/settings.reset_save_data)."""
+        from .states.settings import reset_save_data
+        return reset_save_data(self)
 
     def close(self, full_silver=False):
         """Leiknum lokað (lok Game.run, líka eftir QUIT): run í gangi endar sem

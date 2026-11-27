@@ -432,8 +432,9 @@ class BossFrameAddon(Addon):
         x = int((self._kill_pos[0] - cam[0]) * SCALE)
         y = int((self._kill_pos[1] - cam[1]) * SCALE)
         t = self._kill_ms
+        flash = flash_scale()          # ── V19 (ákvörðun I) ── Skjáleiftur: ljómi og hringur
         if t < KILL_FLASH_MS:
-            k = 1.0 - t / KILL_FLASH_MS
+            k = (1.0 - t / KILL_FLASH_MS) * flash
             lv = int(round(k * GLOW_LEVELS))
             if lv > 0:
                 levels = self._get("kill_glow", lambda: _glow_levels(KILL_FLASH_RADIUS,
@@ -445,7 +446,7 @@ class BossFrameAddon(Addon):
         r = int(KILL_RING_R[0] + (KILL_RING_R[1] - KILL_RING_R[0]) * e) // UI_PX * UI_PX
         w = max(UI_PX, int(KILL_RING_W[0] + (KILL_RING_W[1] - KILL_RING_W[0]) * u)
                 // UI_PX * UI_PX)
-        a = int(255 * (1.0 - u) ** 0.8)
+        a = int(255 * (1.0 - u) ** 0.8 * flash)
         if r > w and a > 0:
             layer = self._get("wave_layer", lambda: pygame.Surface(WINDOW, pygame.SRCALPHA))
             box = pygame.Rect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4).clip(layer.get_rect())
@@ -607,6 +608,7 @@ class BossFrameAddon(Addon):
     # Fasaskipti
     def _draw_phase_flash(self, surf, boss):
         k = (1.0 - (self._phase_ms - PHASE_FLASH_DELAY_MS) / PHASE_FLASH_MS) * PHASE_FLASH_PEAK
+        k *= flash_scale()             # ── V19 (ákvörðun I) ── Skjáleiftur (0 % slekkur)
         lv = int(round(k * GLOW_LEVELS))
         if lv <= 0:
             return

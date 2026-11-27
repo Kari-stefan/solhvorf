@@ -37,7 +37,8 @@ from ..meta import unlocks as unlock_data
 from ..meta.achievements import ACHIEVEMENTS
 from ..ui import layout
 from ..ui.glyphs import glyph_image, rarity_color
-from ..ui.widgets import UI_BACK, UI_MOVE, glow_text, mix, play_ui
+from ..ui.widgets import (UI_BACK, UI_MOVE, CloseButton, close_requested, glow_text, mix,
+                          play_ui)
 from .base import GameState
 
 L = layout.ACHIEVEMENTS
@@ -488,6 +489,7 @@ class AchievementsState(GameState):
         super().__init__(game)
         self.age_ms = 0.0
         self._chrome = None
+        self.close_button = CloseButton()            # ── V19 ── „Loka“ (layout.LIST_CLOSE)
         self._layer_key = None
         self._icons = {}             # aid → (litur, skuggamynd)
         self._glows = {}
@@ -633,7 +635,8 @@ class AchievementsState(GameState):
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
-        if inp.pressed("pause"):
+        self.close_button.hover(inp.mouse_pos)                                   # ── V19 ──
+        if inp.pressed("pause") or close_requested(inp, self.close_button):      # ── V19 ──
             play_ui(self.game, UI_BACK)
             self.game.stack.pop()
             return
@@ -768,6 +771,7 @@ class AchievementsState(GameState):
             self._build_layer()
             self._layer_key = key
         self._chrome.draw(surf, self.age_ms)
+        self.close_button.draw(surf, self.game.assets)  # ── V19 ──
         m = self.manager
         texts = self._texts
         # Teljarinn „n / 16“ með verðlaunapeningi.

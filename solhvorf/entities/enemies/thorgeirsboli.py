@@ -49,8 +49,8 @@ from collections import deque
 import pygame
 from pygame.math import Vector2
 
-from ...combat.collision import Attack, move_circle, raycast_wall
-from ...config import ENEMIES, FLARE, TILE, TIMING
+from ...combat.collision import Attack, move_circle, raycast_wall, telegraph_blink_on
+from ...config import ENEMIES, FLARE, TILE
 from ...sprites import EXTRA_SPRITES
 from ...world.floor import T_ICE
 from ..entity import Entity
@@ -672,8 +672,7 @@ class Thorgeirsboli(Enemy):
     def outline_blink(self):
         if self.dead or self.fsm.state not in ("windup", "telegraph"):
             return False
-        half_period = 1000.0 / (2 * TIMING["telegraph_blink_hz"])
-        return int(self.fsm.time_ms // half_period) % 2 == 0
+        return telegraph_blink_on(self.fsm.time_ms)     # ── V19 ── blikk af: stöðug
 
     def tail_point(self, alpha=1.0):
         """Halaendinn í heimshnitum (þar sem taugin festist)."""
