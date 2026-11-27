@@ -17,8 +17,9 @@ afrituð þangað EINU SINNI; upprunaskráin er aðeins lesin, aldrei færð né
   `SOLHVORF_HOME` er sett (próf og tól lesa aldrei `save/` notandans).
 - `import_legacy_save()`: afritar fyrstu eldri vistunina í `save_file()` ef hún er ekki
   til; skilar upprunaslóðinni, annars `None`.
-- `game_save_path(headless)`: `None` ef headless (vistun í minni), annars
-  `import_legacy_save()` og svo `save_file()`.
+- `game_save_path(headless, notices=None)`: `None` ef headless (vistun í minni),
+  annars `import_legacy_save()` og svo `save_file()`; `None` líka ef eldri vistun er
+  til en afritun hennar brást (ákvörðun A: tilkynningin `legacy_failed` í `notices`).
 
 Flytur ekki inn pygame.
 """
@@ -38,6 +39,7 @@ XDG_DIR_NAME = "solhvorf"           # Linux og annað
 SAVE_NAME = "save.json"
 LOG_DIR_NAME = "logs"
 IMPORT_TMP_SUFFIX = ".import.tmp"   # afritið fer fyrst hingað og svo os.replace()
+NOTICE_LEGACY_FAILED = "legacy_failed"   # ákvörðun A: strings.TOAST["legacy_failed_*"]
 
 log = logging.getLogger("solhvorf.save")
 
@@ -143,10 +145,26 @@ def import_legacy_save():
     return source
 
 
-def game_save_path(headless):
+def game_save_path(headless, notices=None):
     """Slóðin sem `Game` vistar í: None ef headless (aðeins í minni), annars eldri
-    vistun afrituð (einu sinni) og `save_file()`."""
+    vistun afrituð (einu sinni) og `save_file()`.
+
+    Ákvörðun A (samsetning bylgju 2): sé eldri vistun til en `save_file()` enn ekki til
+    eftir tilraunina (afritun brást) er skilað None (vistun aðeins í minni þessa
+    keyrslu), svo leikurinn búi ALDREI til tóma vistun sem tekur við af þeirri gömlu.
+    Þá bætist `(NOTICE_LEGACY_FAILED, {"folder": <notendamappan>})` við `notices` (listi,
+    ef gefinn), sem `Game` birtir einu sinni."""
     if headless:
         return None
     import_legacy_save()
-    return save_file()
+    target = save_file()
+    if not os.path.exists(target):
+        sources = legacy_saves()
+        if sources:
+            log.warning("Eldri vistun (%s) var ekki afrituð í %s: vistað aðeins í minni "
+                        "í þessari keyrslu", sources[0], target)
+            if notices is not None:
+                notices.append((NOTICE_LEGACY_FAILED,
+                                {"folder": os.path.dirname(os.path.abspath(target))}))
+            return None
+    return target

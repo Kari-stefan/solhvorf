@@ -843,3 +843,193 @@ def test_text_toast_line_shortened_from_left():
     assert font.size(fitted)[0] <= max_w
     assert long_line.endswith(fitted[1:])
     assert font.size("…" + long_line[-(len(fitted)):])[0] > max_w
+
+
+# ── Samsetning bylgju 2: ákvarðanir A og B (vernd framvindu) ──
+# Allar skrár þessara prófa eru í tímabundinni möppu undir build/test_tmp/ (búin til
+# hér og fjarlægð í lokin); ekkert er lesið, skrifað né afritað í save/ verkefnisins eða
+# í notendamöppu leiksins.
+BUILD_TMP = os.path.join(ROOT, "build", "test_tmp")
+
+
+@pytest.fixture
+def build_tmp():
+    import pathlib
+    import tempfile
+    os.makedirs(BUILD_TMP, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="v08_", dir=BUILD_TMP)
+    try:
+        yield pathlib.Path(folder)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _broken_copy2(src, dst, **kw):
+    raise PermissionError("gervivilla: afritun")
+
+
+def _all_files(folder):
+    return sorted(os.path.relpath(os.path.join(d, f), folder)
+                  for d, _dirs, files in os.walk(folder) for f in files)
+
+
+def test_legacy_copy_failure_gives_memory_only(build_tmp, monkeypatch, caplog):
+    """A: eldri vistun til, afritun bregst → game_save_path None, tilkynningin
+    legacy_failed og engin save.json í notendamöppunni."""
+    app, appdata = _isolate_paths(monkeypatch, build_tmp)
+    legacy = app / "save" / "save.json"
+    legacy.parent.mkdir()
+    original = _write_json(legacy, _v1_with_progress())
+    monkeypatch.setattr(paths.shutil, "copy2", _broken_copy2)
+    target = appdata / "Solhvorf" / "save.json"
+    assert paths.save_file() == str(target)
+    notices = []
+    with caplog.at_level(logging.WARNING, logger="solhvorf.save"):
+        assert paths.game_save_path(False, notices=notices) is None
+    assert notices == [("legacy_failed", {"folder": str(appdata / "Solhvorf")})]
+    assert any("gervivilla" in r.getMessage() for r in caplog.records)
+    assert paths.game_save_path(False) is None              # án lista: líka None
+    assert not target.exists()
+    assert _all_files(appdata) == []
+    assert legacy.read_bytes() == original
+    assert _all_files(app) == [os.path.join("save", "save.json")]
+    # Headless: None án tilkynningar (ekkert skoðað)
+    headless_notices = []
+    assert paths.game_save_path(True, notices=headless_notices) is None
+    assert headless_notices == []
+
+
+def test_legacy_copy_ok_or_absent_gives_save_file(build_tmp, monkeypatch):
+    """A: afritun sem tekst, eða engin eldri vistun, gefur save_file() og enga
+    tilkynningu."""
+    app, appdata = _isolate_paths(monkeypatch, build_tmp)
+    target = appdata / "Solhvorf" / "save.json"
+    notices = []
+    assert paths.game_save_path(False, notices=notices) == str(target)   # engin eldri
+    assert notices == [] and not target.exists()
+    legacy = app / "save" / "save.json"
+    legacy.parent.mkdir()
+    original = _write_json(legacy, _v1_with_progress())
+    assert paths.game_save_path(False, notices=notices) == str(target)
+    assert notices == []
+    assert target.read_bytes() == original == legacy.read_bytes()
+
+
+def test_legacy_copy_failure_game_toasts_once(build_tmp, monkeypatch):
+    """A í Game: vistun aðeins í minni, tilkynningin birtist einu sinni, og hvorki
+    vistun né lokun býr til save.json sem tæki við af eldri vistuninni."""
+    from solhvorf.game import Game
+    app, appdata = _isolate_paths(monkeypatch, build_tmp)
+    legacy = app / "save" / "save.json"
+    legacy.parent.mkdir()
+    original = _write_json(legacy, _v1_with_progress())
+    monkeypatch.setattr(paths.shutil, "copy2", _broken_copy2)
+    real = paths.game_save_path
+    calls = []
+
+    def windowed_path(headless, notices=None):
+        calls.append(headless)
+        return real(False, notices=notices)      # eins og í glugga; Game sjálfur headless
+
+    monkeypatch.setattr(paths, "game_save_path", windowed_path)
+    game = Game(headless=True, audio=False)
+    assert calls == [True]
+    assert game.saves.path is None
+    expected = ("text", "Eldri vistun ekki afrituð",
+                "Framvinda vistast ekki í þessari keyrslu: " + str(appdata / "Solhvorf"))
+    assert [t for t in game.toasts if isinstance(t, tuple)] == [expected]
+    game.save_data["meta"]["silver"] += 1
+    assert game.save() is True                   # í minni: engin „Ekki tókst að vista“
+    game.close()
+    assert [t for t in game.toasts if isinstance(t, tuple)] == [expected]
+    assert _all_files(appdata) == []
+    assert legacy.read_bytes() == original
+
+
+def _deny_reading(monkeypatch, path):
+    """open í meta/save.py kastar PermissionError þegar save.json er LESIN; skrif
+    (save.tmp) eru leyfð, svo prófið sýnir að read_only stöðvar skrifin."""
+    real_open = builtins.open
+    target = os.path.normcase(os.path.abspath(os.fspath(path)))
+    reads = []
+
+    def guarded(file, mode="r", *args, **kwargs):
+        if isinstance(file, (str, bytes, os.PathLike)) and "r" in mode \
+                and os.path.normcase(os.path.abspath(os.fsdecode(file))) == target:
+            reads.append(mode)
+            raise PermissionError("gervivilla: læst")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(save_mod, "open", guarded, raising=False)
+    return reads
+
+
+def test_unreadable_save_is_read_only(build_tmp, monkeypatch):
+    """B: save.json til en ólæsileg (PermissionError) → sjálfgildi í minni, read_only,
+    tilkynningin save_unreadable, og skráin er bæti fyrir bæti óbreytt eftir save()."""
+    path = build_tmp / "save.json"
+    original = _write_json(path, _v1_with_progress())
+    reads = _deny_reading(monkeypatch, path)
+    sm = SaveManager(path)
+    data = sm.load()
+    assert reads
+    assert data == default_save()
+    assert sm.read_only is True
+    assert isinstance(sm.last_error, PermissionError)
+    assert sm.notices == [("save_unreadable", {"folder": str(build_tmp)})]
+    data["meta"]["silver"] = 999
+    assert sm.save(data) is False
+    assert sm.save(data) is False
+    assert path.read_bytes() == original
+    assert sorted(os.listdir(build_tmp)) == ["save.json"]   # hvorki tmp, bak né corrupt
+    # Næsta keyrsla, skráin læsileg: framvindan öll til staðar og read_only af
+    monkeypatch.undo()
+    sm2 = SaveManager(path)
+    again = sm2.load()
+    assert sm2.read_only is False and sm2.notices == []
+    assert again["meta"]["silver"] == 345
+    # load() aftur á sama SaveManager núllar read_only
+    _deny_reading(monkeypatch, path)
+    assert sm2.load() == default_save() and sm2.read_only is True
+    monkeypatch.undo()
+    sm2.load()
+    assert sm2.read_only is False
+
+
+def test_corrupt_save_is_not_read_only(build_tmp):
+    """B: skemmt JSON fer áfram í save.corrupt.json (ekki read_only)."""
+    path = build_tmp / "save.json"
+    path.write_text("{ ónýtt", encoding="utf-8")
+    sm = SaveManager(path)
+    assert sm.load() == default_save()
+    assert sm.read_only is False
+    assert sm.notices == [("corrupt", {})]
+    assert (build_tmp / "save.corrupt.json").read_text("utf-8") == "{ ónýtt"
+    assert sm.save(default_save()) is True
+
+
+def test_unreadable_save_game_toasts(build_tmp, monkeypatch):
+    """B í Game: „Vistun ólæsileg“ birtist, vistun skrifar ekkert og skráin stendur."""
+    from solhvorf.game import Game
+    path = build_tmp / "save.json"
+    original = _write_json(path, _v1_with_progress())
+    _deny_reading(monkeypatch, path)
+    game = Game(headless=True, save_path=path, audio=False)
+    texts = [t for t in game.toasts if isinstance(t, tuple)]
+    assert texts == [("text", "Vistun ólæsileg",
+                      "Ekki skrifað yfir hana í þessari keyrslu: " + str(build_tmp))]
+    assert game.saves.read_only is True
+    assert game.save() is False
+    game.close()
+    assert path.read_bytes() == original
+    assert sorted(os.listdir(build_tmp)) == ["save.json"]
+
+
+def test_decision_toast_texts_registered():
+    from solhvorf import strings
+    assert strings.TOAST["legacy_failed_title"] == "Eldri vistun ekki afrituð"
+    assert strings.TOAST["legacy_failed_body"].format(folder="C:/x") \
+        == "Framvinda vistast ekki í þessari keyrslu: C:/x"
+    assert strings.TOAST["save_unreadable_title"] == "Vistun ólæsileg"
+    assert strings.TOAST["save_unreadable_body"].format(folder="C:/x") \
+        == "Ekki skrifað yfir hana í þessari keyrslu: C:/x"

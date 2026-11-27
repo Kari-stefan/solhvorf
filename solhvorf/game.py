@@ -1,6 +1,7 @@
 """Game: gluggi, þjónustur og fixed-timestep lykkja (kafli 22)."""
 
 import gc
+import logging                          # V08
 import math
 import os
 import random
@@ -18,6 +19,7 @@ from . import strings
 from .audio.audio import AudioManager
 from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SAVE_PATH,
                      TITLE, UI, WEAPONS, WINDOW, WORLD)
+from .core import paths                 # V08: notendamappa vistunar
 from .core.events import EventBus
 from .core.input import InputManager
 from .core.state_stack import StateStack
@@ -53,6 +55,7 @@ BENCH_WARMUP_FRAMES = 60                # ekki taldir (skyndiminni fyllast)
 BENCH_LIMIT_MS = 16.6                   # meðaltal yfir þessu → skilakóði 1
 BENCH_PERCENTILE = 0.95
 _DEFAULT_SAVE_PATH = object()           # Game(save_path=...) ekki gefið
+_SAVE_LOG = logging.getLogger("solhvorf.save")   # V08: vistun sem bregst
 # Aðgerðir sem víxla stillingu hvar sem er (kafli 7): (aðgerð, lykill í settings)
 GLOBAL_TOGGLES = (("fullscreen", "fullscreen"), ("debug_fps", "show_fps"),
                   ("mute", "muted"))
@@ -81,8 +84,15 @@ class Game:
         # Vistun (kafli 25) er lesin fyrst: glugginn fær vsync eftir stillingunni.
         # headless (próf, --smoke): aðeins í minni nema save_path sé gefið
         # sérstaklega; ekkert er skrifað í save/.
+        # ── V08 ── notendamappa (core/paths.py); headless → None (aðeins í minni)
+        self._early_toasts = []        # tilkynningar sem koma á undan self.toasts
+        self._save_failed_shown = False  # „Ekki tókst að vista“ einu sinni í keyrslu
         if save_path is _DEFAULT_SAVE_PATH:
-            save_path = None if self.headless else SAVE_PATH
+            # Ákvörðun A: afritun eldri vistunar brást → None og tilkynning einu sinni
+            path_notices = []
+            save_path = paths.game_save_path(self.headless, notices=path_notices)
+            for key, fmt in path_notices:
+                self.notify(key, **fmt)
         self.saves = SaveManager(save_path)
         self.save_data = self.saves.load()
         # v3 · V09: ný vistun (engin skrá fannst) ræsir í fullscreen; sjálfgildið helst.
@@ -149,6 +159,12 @@ class Game:
         self.achievements = AchievementManager(self.events, self.save_data)
         self.toasts = []               # opnuð achievements sem bíða toasts; [0] sést núna
         self.toast_ms = 0.0            # hve lengi toasts[0] hefur sést (rauntími ramma)
+        # ── V08 ── tilkynningar vistunar: SaveManager.notices og vistun sem brást
+        # áður en self.toasts varð til
+        for key, fmt in self.saves.notices:
+            self.notify(key, **fmt)
+        self.toasts.extend(self._early_toasts)
+        self._early_toasts = []
         # Eftir hlustendum MetaProgression, StatsTracker og AchievementManager: silfrið,
         # tölfræðin, run-sagan og achievements eru komin inn þegar vistað er.
         self.events.subscribe("run_ended", self._save_on_event, owner=self)
@@ -387,6 +403,21 @@ class Game:
             if not self.toasts:
                 self.toast_ms = 0.0
             self.toasts.append(achievement_id)
+
+    def notify(self, key, **fmt):
+        """V08: tilkynning ("text", TOAST[key + "_title"], TOAST[key + "_body"]
+        .format(**fmt)) aftast í toasts; draw_toast teiknar hana með rauðum ramma. Á
+        undan self.toasts (vistun við ræsingu) bíður hún í _early_toasts."""
+        entry = ("text", strings.TOAST[key + "_title"],
+                 strings.TOAST[key + "_body"].format(**fmt))
+        toasts = getattr(self, "toasts", None)
+        if toasts is None:
+            self._early_toasts.append(entry)
+            return entry
+        if not toasts:
+            self.toast_ms = 0.0
+        toasts.append(entry)
+        return entry
 
     def _draw_toast(self, frame_dt):
         """Teiknar núverandi toast og lætur tímann líða (rauntími rammans, líka í
@@ -630,8 +661,18 @@ class Game:
 
     # ── Vistun (kafli 25) og lokun (kafli 21) ─────
     def save(self):
-        """Vistar save_data (SaveManager.save); skilar True ef tókst."""
-        return self.saves.save(self.save_data)
+        """Vistar save_data (SaveManager.save); skilar True ef tókst. V08: bregðist
+        vistun á disk fer viðvörun í log og „Ekki tókst að vista“ birtist einu sinni
+        í keyrslu."""
+        ok = self.saves.save(self.save_data)
+        if not ok and self.saves.path is not None:
+            _SAVE_LOG.warning("Vistun mistókst (%s): %r", self.saves.path,
+                              self.saves.last_error)
+            if not self._save_failed_shown:
+                self._save_failed_shown = True
+                self.notify("save_failed",
+                            folder=os.path.dirname(os.path.abspath(self.saves.path)))
+        return ok
 
     def _save_on_event(self, **_):
         self.save()

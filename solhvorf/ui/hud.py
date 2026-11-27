@@ -1462,20 +1462,54 @@ def toast_alpha(t, duration=UI["toast_ms"]):
     return int(255 * left / TOAST_FADE_MS)
 
 
+# ── V08 ── tilkynning ("text", titill, lína): rauður rammi, lína stytt frá vinstri
+TOAST_TEXT_MARGIN = 20          # lína tilkynningar er mest toast_rect().w − 20 px
+TOAST_ELLIPSIS = "…"
+
+
+def toast_line_fit(font, text, max_w):
+    """text óbreytt ef það kemst fyrir í max_w px, annars stytt frá vinstri með „…“:
+    lengsti endinn sem kemst fyrir (slóð: mappan aftast sést)."""
+    if font.size(text)[0] <= max_w:
+        return text
+    lo, hi = 1, len(text)          # minnsta i þar sem „…“ + text[i:] kemst fyrir
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if font.size(TOAST_ELLIPSIS + text[mid:])[0] <= max_w:
+            hi = mid
+        else:
+            lo = mid + 1
+    return TOAST_ELLIPSIS + text[lo:]
+
+
+def _is_text_toast(item):
+    return isinstance(item, tuple) and len(item) == 3 and item[0] == "text"
+
+
 def draw_toast(surf, assets, achievement_id, t):
     """Teiknar toast achievement_id, t ms eftir að það birtist (440, 20, 400 × 56):
-    bakgrunnur UI["panel"], rammi í UI["ok"], „Achievement opnað“ og nafnið."""
+    bakgrunnur UI["panel"], rammi í UI["ok"], „Achievement opnað“ og nafnið. V08:
+    ("text", titill, lína) teiknar titil og línu í stað þeirra, með ramma í
+    UI["danger"]; of löng lína er stytt frá vinstri með „…“."""
     alpha = toast_alpha(t)
     if alpha <= 0:
         return None
     rect = toast_rect()
     layer = pygame.Surface(rect.size, pygame.SRCALPHA)
     layer.fill(pygame.Color(UI["panel"]))
-    pygame.draw.rect(layer, pygame.Color(UI["ok"]), layer.get_rect(), TOAST_L["border"])
-    entry = strings.ACHIEVEMENTS.get(achievement_id)
-    name = entry["name"] if entry else str(achievement_id)
+    if _is_text_toast(achievement_id):                       # ── V08 ──
+        _kind, title, name = achievement_id
+        border = UI["danger"]
+        name = toast_line_fit(assets.font(TOAST_L["name"]["size"]), name,
+                              rect.w - TOAST_TEXT_MARGIN)
+    else:
+        entry = strings.ACHIEVEMENTS.get(achievement_id)
+        title = strings.TOAST["title"]
+        name = entry["name"] if entry else str(achievement_id)
+        border = UI["ok"]
+    pygame.draw.rect(layer, pygame.Color(border), layer.get_rect(), TOAST_L["border"])
     cx = rect.w // 2
-    for text, spec, color in ((strings.TOAST["title"], TOAST_L["title"], UI["text_dim"]),
+    for text, spec, color in ((title, TOAST_L["title"], UI["text_dim"]),
                               (name, TOAST_L["name"], UI["text"])):
         img = assets.font(spec["size"]).render(text, True, pygame.Color(color))
         layer.blit(img, img.get_rect(center=(cx, spec["dy"])))

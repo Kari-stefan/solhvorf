@@ -17,6 +17,9 @@ v3 · V08:
   aldrei yfirskrifað). Afrit sem mistekst stöðvar ekki vistunina.
 - `SaveManager.notices`: [(lykill, dict)] sem load() fyllir; Game sýnir þær sem
   tilkynningar (strings.TOAST[lykill + "_title" / "_body"]).
+- Ákvörðun B (samsetning bylgju 2): save.json sem er til en verður ekki lesin (OSError,
+  ekki skemmt JSON) setur `read_only`: sjálfgildi í minni, save() skrifar ekkert og
+  skilar False, og tilkynningin `save_unreadable` fer í notices.
 """
 
 import copy
@@ -47,6 +50,7 @@ RESERVED_KEYS = (VERSION_KEY, UPGRADES_KEY)   # skráð slóð má ekki byrja á
 NOTICE_FROM_BACKUP = "from_backup"
 NOTICE_CORRUPT = "corrupt"
 NOTICE_NEWER = "newer"
+NOTICE_UNREADABLE = "save_unreadable"      # ákvörðun B: save.json ólæsileg (OSError)
 
 VOLUME_KEYS = ("master_volume", "sfx_volume", "music_volume", "screen_shake")
 TOGGLE_KEYS = ("muted", "fullscreen", "vsync", "damage_numbers", "show_fps")
@@ -416,6 +420,8 @@ class SaveManager:
         self.path = None if path is None else os.fspath(path)
         self.last_error = None
         self.notices = []               # V08: [(lykill, dict)] sem load() fyllir
+        # Ákvörðun B: save.json er til en ólæsileg (OSError) → save() skrifar ekkert
+        self.read_only = False
         self._bak_done = False          # V08: save.bak.json skrifað (eða sleppt) í keyrslunni
         self._version_bak = None        # V08: (n, upprunaslóð) eftir uppfærslu úr útgáfu n
 
@@ -444,6 +450,7 @@ class SaveManager:
     # ── Hleðsla ───────────────────────────────────
     def load(self):
         self.notices = []
+        self.read_only = False
         if self.path is None:
             return default_save()
         # Utan try: villa í skráningu efnispakka er forritunarvilla, ekki skemmd vistun.
@@ -454,7 +461,13 @@ class SaveManager:
             self.save(data)
             return data
         if problem == _UNREADABLE:      # t.d. engin leshemild: sjálfgildi, ekkert skrifað
+            # Ákvörðun B: skráin er til en verður ekki lesin (læst, aðgangur bannaður):
+            # sjálfgildi í minni og ALDREI skrifað yfir hana í þessari keyrslu.
             self.last_error = exc
+            self.read_only = True
+            log.warning("Vistun ólæsileg (%s): %r; ekki skrifað yfir hana", self.path, exc)
+            self.notices.append((NOTICE_UNREADABLE,
+                                 {"folder": os.path.dirname(os.path.abspath(self.path))}))
             return default_save()
         if problem is None:
             try:
@@ -531,9 +544,12 @@ class SaveManager:
 
     def save(self, data):
         """Skrifar í save.tmp (flush og fsync) og os.replace() yfir save.json. Skilar True
-        ef tókst; OSError er gleypt (last_error) og leikurinn heldur áfram."""
+        ef tókst; OSError er gleypt (last_error) og leikurinn heldur áfram. Ákvörðun B:
+        read_only (ólæsileg save.json) → ekkert skrifað og False."""
         if self.path is None:
             return True
+        if self.read_only:
+            return False
         tmp = self.tmp_path
         try:
             folder = os.path.dirname(self.path)
