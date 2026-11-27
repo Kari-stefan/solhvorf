@@ -28,7 +28,7 @@ EXPECTED = {
     # ── Hljóð (kafli 17) ─────────────────────────────
     "sounds": 29,
     "loops": 4,
-    "mixer_channels": 16,
+    "mixer_channels": 24,
     "mixer_format": (22050, -16, 1),
     # ── Agnir og sprites ─────────────────────────────
     "particles": 14,
