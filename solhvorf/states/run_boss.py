@@ -17,6 +17,10 @@ from .run_parts import (BOSS_SPAWN_OFFSET_TILES, BOSS_HALL_WALL_TILES, INTRO_QUA
                         INTRO_TRAUMA, INTRO_ROCK_MS, INTRO_ROCK_COUNT, INTRO_GATE_DUST,
                         NO_RUNE_CHOICE_BOSSES, _TIMER_EPS_MS)
 
+# Samsetning bylgju 3 (V17, G): stiginn og tunna salarins eru minnst þetta mörg tiles
+# hvort frá öðru (tunnan er í miðjum sal; stiginn víkur ef hún stendur þar).
+HALL_STAIRS_CLEAR_TILES = 2
+
 
 class BossHallMixin:
     """Boss-salur: hlið, myndavél, innkoma, tunna salarins og lok bardagans."""
@@ -192,11 +196,41 @@ class BossHallMixin:
             gate.open()
         self._gates_changed()
         self.camera.lock(None)
-        stairs = Stairs(self.floor.boss_room.center_px(), on_use=self.next_floor)
+        stairs = Stairs(self._hall_stairs_pos(), on_use=self.next_floor)  # bylgja 3 (V17, G)
         self.props.append(stairs)
         self.entities.append(stairs)
         if boss.boss_id not in NO_RUNE_CHOICE_BOSSES:
             self.open_rune_choice(RUNE_OFFERS["boss"], source="boss", can_skip=False)
+
+    def _hall_stairs_pos(self):
+        """Samsetning bylgju 3 (V17, G): staður stigans eftir fall Bossins. Miðja salarins,
+        nema lifandi tunna standi nær henni en HALL_STAIRS_CLEAR_TILES tiles (tunna
+        salarins er í miðjunni; próf festa bæði hana og stigann þar): þá miðja næsta lausa
+        gólf-tile salarins (enginn hlutur á því) sem er minnst HALL_STAIRS_CLEAR_TILES
+        tiles frá miðjunni og frá hverri lifandi tunnu, svo E velji ekki alltaf stigann.
+        Jafnt: lægra (ty, tx). Engin slembitala."""
+        floor = self.floor
+        hall = floor.boss_room
+        center = Vector2(hall.center_px())
+        clear2 = (HALL_STAIRS_CLEAR_TILES * TILE) ** 2
+        barrels = [Vector2(b.pos) for b in self.barrels if b.alive]
+        if not any((b - center).length_squared() < clear2 for b in barrels):
+            return center
+        tile_at = floor.tile_at
+        taken = {tile_at(p.pos) for p in self.props if p.alive}
+        best = None
+        for tx, ty in hall.interior_tiles():
+            if ((tx, ty) in taken or not floor.is_floor_tile(tx, ty)
+                    or floor.is_wall(tx, ty)):
+                continue
+            c = Vector2((tx + 0.5) * TILE, (ty + 0.5) * TILE)
+            d2 = (c - center).length_squared()
+            if d2 < clear2 or any((c - b).length_squared() < clear2 for b in barrels):
+                continue
+            key = (d2, ty, tx)
+            if best is None or key < best[0]:
+                best = (key, c)
+        return center if best is None else best[1]
 
     def _try_skip_intro(self, inp):
         """Bil í innkomu sleppir henni ef Bossinn hefur sést áður; bilið er étið."""

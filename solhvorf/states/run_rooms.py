@@ -12,8 +12,13 @@ from pygame.math import Vector2
 from ..combat.collision import circle_hits_wall
 from ..config import ELITE, ENEMIES, LAMP, TILE, TIMING, WAVES
 from ..entities.enemies.base import HEART_HP
+from ..world.confinement import EXEMPT_IDS as GATE_EXEMPT_IDS
 from ..world.run_context import SEALS_REQUIRED
 from .run_parts import GATED_ROOM_TYPES, REWARD_KINDS, SHADOW_ID, GATE_CLEAR_EPS, _TIMER_EPS_MS
+
+# Samsetning bylgju 3 (V17, F): vera utan bardagans sem lokast í dyrum fer á laust tile
+# utan herbergisins, mest þetta mörg tiles frá dyra-tile-inu (annars inn í herbergið).
+GATE_FREE_SEARCH_TILES = 4
 
 
 class RoomFightMixin:
@@ -26,6 +31,64 @@ class RoomFightMixin:
         for gate in gates:
             gate.close()
         self._free_from_gates(room, gates)
+        self._free_enemies_from_gates(room, gates)     # samsetning bylgju 3 (V17, F)
+
+    def _free_enemies_from_gates(self, room, gates):
+        """Samsetning bylgju 3 (V17, F; invariant I04): lifandi vera sem skarast við
+        lokað dyra-tile er færð á miðju næsta lausa gólf-tile, innan herbergisins ef hún
+        tilheyrir bardaganum (eða er Bossinn), annars utan þess. Sama regla og þegar
+        Sunna er losuð (næsta tile sem hringurinn rúmast á, mælt frá miðju verunnar);
+        engin slembitala. Verur sem fara gegnum veggi (EXEMPT_IDS) eru látnar vera."""
+        floor = self.floor
+        if room is None or floor is None:
+            return
+        closing = {t for g in gates for t in g.tiles}
+        if not closing:
+            return
+        director = self.director
+        fight = director.enemies if director.active else ()
+        for enemy in list(self.enemies) + list(self.spawn_queue):
+            if (not enemy.alive or getattr(enemy, "dead", False)
+                    or getattr(enemy, "enemy_id", None) in GATE_EXEMPT_IDS):
+                continue
+            x, y, r = enemy.pos.x, enemy.pos.y, enemy.radius
+            if not circle_hits_wall(lambda tx, ty: (tx, ty) in closing, x, y, r):
+                continue
+            inside = enemy is self.boss or enemy in fight
+            tile = self._gate_free_tile(room, closing, x, y, r, inside)
+            if tile is None and not inside:
+                tile = self._gate_free_tile(room, closing, x, y, r, True)
+            if tile is None:
+                continue
+            enemy.pos = Vector2((tile[0] + 0.5) * TILE, (tile[1] + 0.5) * TILE)
+            enemy.prev_pos = Vector2(enemy.pos)
+
+    def _gate_free_tile(self, room, closing, x, y, r, inside):
+        """Næsta laust gólf-tile (hringur r rúmast á miðju þess) við (x, y): í herberginu
+        (inside), eða utan þess og tengt dyrunum (mest GATE_FREE_SEARCH_TILES skref frá
+        lokuðu dyra-tile-unum eftir opnu gólfi). Jafnt: lægra (ty, tx). None ef ekkert."""
+        floor = self.floor
+
+        def open_floor(tx, ty):
+            return floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)
+
+        if inside:
+            tiles = [t for t in room.interior_tiles() if open_floor(*t)]
+        else:
+            tiles, frontier = set(), set(closing)
+            for _ in range(GATE_FREE_SEARCH_TILES):
+                nxt = {(tx + dx, ty + dy) for tx, ty in frontier
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+                frontier = {t for t in nxt if t not in tiles and t not in closing
+                            and not room.contains_tile(*t) and open_floor(*t)}
+                tiles |= frontier
+        free = [(tx, ty) for tx, ty in tiles
+                if not circle_hits_wall(floor.is_wall, (tx + 0.5) * TILE,
+                                        (ty + 0.5) * TILE, r)]
+        if not free:
+            return None
+        return min(free, key=lambda t: (((t[0] + 0.5) * TILE - x) ** 2
+                                        + ((t[1] + 0.5) * TILE - y) ** 2, t[1], t[0]))
 
     def _free_from_gates(self, room, gates):
         """Skarist hringur Sunnu við lokuð tile, eða sé miðja hennar utan herbergisins
