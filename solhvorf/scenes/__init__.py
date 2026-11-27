@@ -24,6 +24,10 @@ from dataclasses import dataclass, field
 
 import pygame
 
+from .. import content
+
+content.ensure_loaded()             # V03: efnispakkar skráðir á undan senunum
+
 # ── Útlit yfirlitsblaða, ræma og samanburðar (aðeins úttektartólið) ──
 SHEET_SIZE = (1280, 720)
 SHEET_GRID = (2, 2)                 # 2 × 2 senur á blaði
