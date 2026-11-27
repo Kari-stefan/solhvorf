@@ -10,8 +10,8 @@ og sprites í sprites.py."""
 TITLE = "SÓLHVÖRF"
 VERSION = "2.3"
 DEBUG = False
-SAVE_PATH = "save/save.json"
-SAVE_VERSION = 1
+SAVE_PATH = "save/save.json"   # v3 · V08: eldri slóð (afrituð í notendamöppu, core/paths.py)
+SAVE_VERSION = 2               # v3 · V08: 1 → 2 (eina útgáfuhækkunin; migrate_1_to_2)
 RUN_HISTORY_MAX = 20
 
 # ── Skjár og lykkja ────────────────────────────────

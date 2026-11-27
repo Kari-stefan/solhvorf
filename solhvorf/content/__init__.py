@@ -26,13 +26,20 @@ skilur ekkert eftir. Allar taka `unlock=None` (auðkenni afreks sem opnar efnið
 Tegundir í `reg.entries` og `reg.unlocks` (id í sviga):
     enemy (id) · weapon (id) · rune (id) · boss (id) · achievement (id) ·
     sound (id) · sprite (nafn) · string ((tafla, lykill)) · config ((tafla, lykill)) ·
-    save_default (tuple slóðar)
+    save_default (tuple slóðar) · save_upgrade (uid)
+
+Vistun (V08): `reg.save_default(slóð, gildi, clamp=None)` safnar í `reg.save_defaults`
+([(tuple slóðar, gildi)]) og `reg.save_clamps` ({slóð: fall}); `reg.save_upgrade(uid,
+fn)` í `reg.save_upgrades` ([(uid, fn)]). `meta/save.py` les þetta letilega við hvert
+kall (sjálfgildi, klemmun og uppfærslur eldri vistana), svo enginn pakki eftir bylgju 2
+breytir `meta/save.py`.
 
 Þessi eining flytur aðeins inn staðalsafnið. Raunverulegu töflueiningarnar eru fluttar
 inn letilega, við fyrstu skráningu sem skrifar í þær (`_RealTargets`).
 """
 
 import importlib
+import json
 import pkgutil
 
 _ROOT = __name__.rpartition(".")[0]          # "solhvorf"
@@ -55,6 +62,7 @@ TARGET_MODULES = {
 ENEMY, WEAPON, RUNE, BOSS = "enemy", "weapon", "rune", "boss"
 ACHIEVEMENT, SOUND, SPRITE = "achievement", "sound", "sprite"
 STRING, CONFIG, SAVE_DEFAULT = "string", "config", "save_default"
+SAVE_UPGRADE = "save_upgrade"                # V08
 
 RUNE_TEXT_KEYS = frozenset(("meaning", "effect"))
 CARD_PARTS = 2                               # card = (titill, lína)
@@ -138,6 +146,8 @@ class Registry:
         self.sound_ids = []             # ný hljóð-id í skráningarröð (V22)
         self.sound_events = {}          # id -> ((atburður, sía), …) (V22)
         self.save_defaults = []         # [(tuple slóðar, gildi)] (V08)
+        self.save_clamps = {}           # tuple slóðar -> fall(gildi) -> gildi (V08)
+        self.save_upgrades = []         # [(uid, fn(data))] í skráningarröð (V08)
         self._pack = None               # pakkinn sem er að skrá sig (load_all)
 
     # ── Kjarninn: athuga allt, skrifa svo ─────────
@@ -340,18 +350,47 @@ class Registry:
         self._commit([(CONFIG, (table, key)) for key in entries], writes, unlock,
                      creates=creates)
 
-    def save_default(self, path, value, unlock=None):
-        """Aðeins reg.save_defaults: (tuple slóðar, gildi). path er tuple eða strengur
-        sem er lykill á efsta stigi ("controls" → ("controls",)); „.“ → ValueError.
-        Slóð sem er þegar skráð, eða liggur ofan í eða utan um skráða slóð → ValueError.
-        V08 tengir við default_save() og deep_merge."""
+    def save_default(self, path, value, clamp=None, unlock=None):
+        """reg.save_defaults: (tuple slóðar, gildi). path er tuple eða strengur sem er
+        lykill á efsta stigi ("controls" → ("controls",)); „.“ → ValueError. Slóð sem er
+        þegar skráð, eða liggur ofan í eða utan um skráða slóð → ValueError. Gildið
+        verður að vera JSON sem kemst óbreytt fram og til baka (json.dumps/loads; t.d.
+        ekki tuple, set né NaN), annars ValueError. clamp (fall gildi → gildi) fer í
+        reg.save_clamps[slóð]. meta/save.py (V08) setur gildið í default_save(), fyllir
+        það inn í eldri vistanir (deep_merge) og klemmir það í clamp()."""
         path = _save_path(path)
         for other, _value in self.save_defaults:
             shortest = min(len(other), len(path))
             if other[:shortest] == path[:shortest]:
                 raise ValueError(f"save_default: {path!r} rekst á skráða slóð {other!r}")
-        self._commit([(SAVE_DEFAULT, path)], [], unlock,
-                     after=lambda: self.save_defaults.append((path, value)))
+        try:
+            same = json.loads(json.dumps(value)) == value
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError(f"save_default {path!r}: gildið er ekki JSON ({exc})") from None
+        if not same:
+            raise ValueError(f"save_default {path!r}: gildið {value!r} breytist í JSON "
+                             f"(tuple, set, lyklar sem eru ekki strengir eða NaN?)")
+        if clamp is not None and not callable(clamp):
+            raise ValueError(f"save_default {path!r}: clamp verður að vera fall, "
+                             f"fékk {clamp!r}")
+
+        def after():
+            self.save_defaults.append((path, value))
+            if clamp is not None:
+                self.save_clamps[path] = clamp
+
+        self._commit([(SAVE_DEFAULT, path)], [], unlock, after=after)
+
+    def save_upgrade(self, uid, fn):
+        """reg.save_upgrades: (uid, fn). fn(data) lagar eldri vistun EINU SINNI (load()
+        keyrir hverja uppfærslu sem er ekki í data["upgrades"] og bætir uid við; ný
+        vistun fær öll uid strax). fn má breyta data eða skila nýju dict. uid sem er til
+        → ValueError."""
+        _check_id(SAVE_UPGRADE, uid)
+        if not callable(fn):
+            raise ValueError(f"save_upgrade {uid!r}: fn verður að vera fall, fékk {fn!r}")
+        self._commit([(SAVE_UPGRADE, uid)], [], None,
+                     after=lambda: self.save_upgrades.append((uid, fn)))
 
 
 REGISTRY = Registry()
