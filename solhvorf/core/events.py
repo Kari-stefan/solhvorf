@@ -11,6 +11,10 @@ lokar honum í `exit`, svo ekkert sem gerðist áskrifandi í runinu (Bossar, vi
 …; allt í leiknum gerist áskrifandi með owner) heldur því á lífi eftir það. Áskrift án
 eiganda er víðvær: hún stendur þar til unsubscribe (t.d. upptaka atburða í prófum sem
 á líka að sjá run_ended frá Game over eftir að runið er farið).
+
+v3 · V18: `recent` geymir síðustu RECENT_EVENTS atburði sem voru sendir, sem
+`(heiti, tuple(sorted(lyklar)))`: heiti og lyklar, aldrei gildi (villuskýrslan,
+core/crash.py). Röð og afhending breytast ekki.
 """
 
 from collections import deque
@@ -18,6 +22,7 @@ from collections import deque
 # Öryggishámark: atburðir sem verða til í afhendingu eru afhentir í sama
 # flush, en aldrei fleiri en þetta margir alls (vörn gegn endalausri keðju).
 MAX_FLUSH_EVENTS = 10000
+RECENT_EVENTS = 64              # v3 · V18: EventBus.recent (síðustu atburðir í villuskýrslu)
 
 
 class EventScope:
@@ -60,6 +65,8 @@ class EventBus:
         self._listeners = {}        # event -> [(fn, owner)]
         self._queue = deque()
         self._scopes = []           # opnir EventScope (v3 · V02)
+        # v3 · V18: (heiti, lyklar) síðustu atburða; engin gildi
+        self.recent = deque(maxlen=RECENT_EVENTS)
 
     def subscribe(self, event, fn, owner=None):
         entry = (fn, owner)
@@ -111,6 +118,7 @@ class EventBus:
 
     def emit(self, event, **data):
         self._queue.append((event, data))
+        self.recent.append((event, tuple(sorted(data))))     # v3 · V18: lyklar, ekki gildi
 
     @property
     def pending(self):

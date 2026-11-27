@@ -147,6 +147,8 @@ class Game:
         self.accumulator = 0.0
         self.frame_dt = 0.0
         self._closed = False
+        # ── V18 ── varnarhamur viðbóta (AddonHost guard): aðeins í Game.play()
+        self.addon_guard = False
 
         # Meta progression (kafli 25).
         self.meta = MetaProgression(self.save_data, self.events)
@@ -461,25 +463,56 @@ class Game:
                       spec["size"], UI["focus"], spec["align"])
             y += spec["line_h"]
 
+    # ── V18 ── lykkja leikmannsins: villa → villuskýrsla, silfrið vistað, gluggi
+    def play(self, max_frames=None):
+        """Lykkja leikmannsins (Game.run án smoke_steps). BootState ef staflinn er tómur;
+        install_logging í glugga (headless skrifar engan log); varnarhamur viðbóta
+        (addon_guard). Exception í lykkjunni → crash.handle_crash (skýrsla, silfrið
+        óskert og vistað, gluggi) og skilakóði 1; eðlileg lok: close() og 0.
+        `max_frames` (próf): mest þetta margir rammar. SOLHVORF_CRASH_TEST=<s> kastar
+        RuntimeError(crash.CRASH_TEST_MESSAGE) eftir s sekúndur."""
+        from .core import crash
+        from .states.boot import BootState
+        if not self.headless:
+            crash.install_logging(self)
+        self.addon_guard = True
+        crash_after = crash.crash_test_seconds()
+        started = time.perf_counter()
+        frames = 0
+        try:
+            if len(self.stack) == 0:
+                self.stack.switch(BootState(self))     # BootState → MainMenuState
+            while self.running and (max_frames is None or frames < max_frames):
+                if crash_after is not None and time.perf_counter() - started >= crash_after:
+                    raise RuntimeError(crash.CRASH_TEST_MESSAGE)
+                fps = MINIMIZED_FPS if self._minimized else FPS     # v3 · V09
+                frame_dt = self.clock.tick(fps) / MS_PER_S
+                self.step_frame(frame_dt, pygame.event.get())
+                frames += 1
+        except Exception as exc:
+            return crash.handle_crash(self, exc)
+        self.close()
+        return 0
+
     def run(self, smoke_steps=None, screenshot=None, invariants=False, siege=False,
             seed=None, draw=True):
-        """Leikurinn (smoke_steps=None) eða `--smoke N`. Skilar skilakóðanum.
+        """Leikurinn (smoke_steps=None: Game.play, V18) eða `--smoke N`. Skilar
+        skilakóðanum.
 
         v3 · V06 (aðeins með smoke_steps): `invariants` (--invariants) athugar reglurnar í
         qa/invariants.py eftir hvert skref; `siege` (--smoke-siege) setur umsátrið
         (qa/siege.py) í stað smoke-tikksins og SmokeBot; `seed` (--smoke-seed) er seed
         allra runa og botsins (None = WORLD["fallback_seed"]); `draw=False`
         (--smoke-nodraw) keyrir aðeins advance_logic. Sjálfgildin gefa sömu hegðun og
-        áður. Brot í raise-ham: smoke hættir, ein lína prentuð og skilakóðinn er 1."""
-        from .states.boot import BootState
+        áður. Brot í raise-ham: smoke hættir, ein lína prentuð og skilakóðinn er 1.
+        Smoke-leiðin grípur engar villur (traceback og 1 í main.py)."""
         code = 0
         inv = None
         if smoke_steps is None:
-            self.stack.switch(BootState(self))     # BootState → MainMenuState
-            while self.running:
-                fps = MINIMIZED_FPS if self._minimized else FPS     # v3 · V09
-                frame_dt = self.clock.tick(fps) / MS_PER_S
-                self.step_frame(frame_dt, pygame.event.get())
+            code = self.play()                      # ── V18 ──
+            if code == 0 and screenshot is not None:
+                self.save_screenshot(screenshot)
+            return code
         else:
             from .smoke import SmokeBot
             from .states.hub import HubState
@@ -698,20 +731,25 @@ class Game:
     def _save_on_event(self, **_):
         self.save()
 
-    def close(self):
+    def close(self, full_silver=False):
         """Leiknum lokað (lok Game.run, líka eftir QUIT): run í gangi endar sem
         "abandoned" (silfrið lagt inn og atburðurinn afhentur); hafi Sunna dáið en
-        Game over ekki opnast er "death" sent (RunState.end_on_close). Svo er vistað."""
+        Game over ekki opnast er "death" sent (RunState.end_on_close). Svo er vistað.
+        V18: `full_silver` (villa í leiknum, crash.handle_crash) leggur silfrið inn
+        óskert; skilar niðurstöðu vistunarinnar (None ef þegar lokað)."""
         if self._closed:
-            return
+            return None
         self._closed = True
         from .states.run import RunState
         for state in list(self.stack.states):
             if isinstance(state, RunState):
-                state.end_on_close()
+                if full_silver:                 # ── V18 ──
+                    state.end_on_close(full_silver=True)
+                else:
+                    state.end_on_close()
         self.events.flush()
         self.audio.stop()
-        self.save()
+        return self.save()
 
     def open_hub(self):
         """Baðstofan (kafli 21): aðalvalmynd „Byrja“, Game over og sigurskjár „Í

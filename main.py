@@ -53,10 +53,38 @@ def apply_addon_args(args):
         addons.select([n.strip() for n in args.addons.split(",") if n.strip()])
 
 
+def reconfigure_streams():
+    """── V18 ── sys.stdout og sys.stderr með errors="replace" þar sem þau eru til:
+    íslenskir stafir (t.d. í --smoke-report) fella annars keyrslu með aðra kóðasíðu
+    (cp1250, …) þegar úttaki er beint í skrá. None (.exe án console) er látið vera."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        reconfigure = getattr(stream, "reconfigure", None)
+        if not callable(reconfigure):
+            continue
+        try:
+            reconfigure(errors="replace")
+        except (AttributeError, OSError, ValueError, TypeError):
+            pass
+
+
+def startup_crash(exc):
+    """── V18 ── villa við að búa til Game í glugga: villuskýrsla og gluggi
+    (crash.handle_crash(None, exc)) og 1. Takist ekki að flytja inn crash: traceback."""
+    try:
+        from solhvorf.core import crash
+    except Exception:
+        if sys.stderr is not None:
+            traceback.print_exception(exc)
+        return 1
+    return crash.handle_crash(None, exc)
+
+
 def main(argv=None):
     # v3 · V09: skörp mynd á skjá með 125–150 % skölun; SDL les vísinn við display.init,
     # svo hann er settur áður en pygame er flutt inn (Game.__init__ gerir það líka).
     os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
+    reconfigure_streams()               # ── V18 ── á eftir DPI-vísinum (test_v09_window)
     argv = sys.argv[1:] if argv is None else list(argv)
     if "--play" in argv:    # ── V17 ── heiðarlegi botinn: allir --play-rofar í solhvorf/sim/play.py
         import solhvorf.sim.play; return solhvorf.sim.play.main(argv)  # noqa: E702
@@ -83,7 +111,12 @@ def main(argv=None):
                 return run_audio_benchmark(Game, headless, args.screenshot)
             return run_benchmark(Game, headless, args.screenshot)
         # --smoke og --headless: hljóðið keyrt á dummy-reklinum (audio=True).
-        game = Game(headless=headless, audio=True if headless else None)
+        try:
+            game = Game(headless=headless, audio=True if headless else None)
+        except Exception as exc:
+            if headless:                # --smoke og --headless: traceback og 1 eins og áður
+                raise
+            return startup_crash(exc)   # ── V18 ── gluggi: skýrsla og villugluggi
         code = game.run(smoke_steps=args.smoke, screenshot=args.screenshot,
                         invariants=args.invariants, siege=args.smoke_siege,
                         seed=args.smoke_seed, draw=not args.smoke_nodraw)
