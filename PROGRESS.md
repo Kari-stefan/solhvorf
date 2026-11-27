@@ -118,8 +118,8 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 | Bylgja | Pakkar | Staða | Commit / tag |
 |---|---|---|---|
 | 0 | V01, V02, V12 | lokið. Hlið: 2633 próf græn (13:52); `--smoke` 1800 og 30000 skila 0 (13 run, 3 sigrar, inngrip varðhunds 0, lifandi RunState 1); minni eftir 45 000 skref 177 MB (var 803); benchmark 5,69 ms; senur 228 af 274 breyttar (Sunna og ambient-agnir), `build/screens/scenes/v3_cmp_b0/`. Skotta fer út úr 0 af 48 herbergjum (var 36). Ein leiðréttingarumferð á V12 (hrímbrún í eigið lag, svo gólfprófið standist óbreytt) | d30183a…b567cd7, tag `v2.3` |
-| 1 | V03, V04, V05, V06, V07 | | |
-| 2 | V08, V09, V10, V11 | | |
+| 1 | V03, V04, V05, V06, V07 | lokið. Hlið: 2804 próf græn með `tools/run_tests.py --jobs 6` (5:22; var 14 mín í röð); `--smoke` 1800 og 30000 `--invariants` skila 0 (0 brot); fuzz 20 seeds hreint; umsátur: allir þrír Bossar í 3. fasa, öll 13 mynstur, féllu af damage; minni 177 MB; benchmark 5,7 ms; 0 senur breyttust. Lagfæringar í samsetningu: varðhundurinn (X5), I15 (X6) | efcf71e…a14831d, tag `v3-b1` |
+| 2 | V08, V09, V10, V11 | í vinnslu: fjórir `coder` ræstir | |
 | 3 | V13, V14, V15, V16, V17 | | |
 | 4 | V18, V19, V20, V21, V22 | | |
 | 5 | V23, V24, V25, V26, V27 | | |
@@ -134,6 +134,9 @@ Notandinn samþykkti `PLAN-V3.md` 26. nóvember 2026: „samþykkt. Haltu áfram
 - (X1) Engin stopp: þar sem `CLAUDE.md` eða áætlunin segir „bylgjan stöðvuð“ sendir aðallotan fleiri leiðréttingarumferðir eða tekur út hlutann sem veldur fallinu, og heldur áfram (orð notandans: „ekki stoppa neitt“).
 - (X2) Kóðabútar milli pakka sömu bylgju fara til samsetningar-`coder` eftir að allir hafa skilað (G1.3 í gagnrýninni). Commit: fyrst eigin skrár hvers pakka („V<nn>: <heiti>“), svo bútar hans í sameiginlegum skrám („V<nn>: samsetning“), svo talnaskráin („V<nn>: talnaskrá“) ef hún breytist.
 - (X3) V02: `EventBus.scope()` skráir aðeins áskriftir með eiganda; fjögur próf sem eru til gerast áskrifendur án eiganda meðan runið er í gangi og bíða eftir `run_ended` frá lokaskjá. Allar áskriftir leiksins hafa eiganda, og `test_v02_leaks.py` sannar að runið losnar eftir dauða og „Hætta í runi“ hjá öllum þremur Bossum. Borði varðhundsins víkur ekki fyrir borða herbergisins í sama skrefi (sjaldgæft; útskýrir hvarf verunnar).
+- (X4) V03: aukaathuganir í `Registry` (card, pools, rune, strings/config, sprites, sound, save_default, id) haldast; þær kasta `ValueError` við ranga skráningu. `reg.enemy` fær færibreytuna `caps=None` þegar fyrsti efnispakki þarf hámark (V29 tekur `content/__init__.py` sem B í bylgju 6 ef enginn annar á hana).
+- (X5) Varðhundurinn (V02) fjarlægir við 40 s aðeins verur sem eru utan herbergisins eða Sunna kemst ekki að; vera inni í herberginu sem hún nær í hverfur aldrei (umsátursprófið í V06 sýndi að verur sem halda fjarlægð hefðu horfið ef leikmaður hittir ekki í 40 s). Lagað í samsetningu bylgju 1.
+- (X6) Invariant I15: yfirlag má liggja á aðalvalmynd (Stillingar, Achievements, Tölfræði), ekki aðeins á `RunState`. Lagað í samsetningu bylgju 1.
 
 **Tekið til baka:** (ekkert enn)
 
