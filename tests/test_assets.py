@@ -169,8 +169,9 @@ def test_cache_returns_same_object(assets):
 
 
 def test_font_cached(assets):
+    from solhvorf.ui.pixelfont import PixelFont      # v3 · V13: letrið er pixel-letur
     assert assets.font(18) is assets.font(18)
-    assert isinstance(assets.font(18), pygame.font.Font)
+    assert isinstance(assets.font(18), PixelFont)
 
 
 # ── Gólfmynd ────────────────────────────────────

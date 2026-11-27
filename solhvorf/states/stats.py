@@ -71,7 +71,7 @@ ROW_BAND = mix(UI["panel"], UI["panel_hi"], 0.55)
 MARKER_W = 3                           # litað úrslitamerki lengst til vinstri í röð
 MARKER_DX = 2                          # frá vinstri brún sögumyndarinnar
 ROW_INSET_Y = 2                        # bandið er 2 px lægra en línan í hvorum enda
-WEAPON_ICON_DX = 72                    # miðja vopnatáknsins (dx frá x = 656): milli dags og vopns
+WEAPON_ICON_DX = 88                    # miðja vopnatáknsins (dx frá x = 656): milli dags og vopns (V13)
 PILL_PAD = (5, 2)
 PILL_MIX = 0.78                        # úrslitamerki: litur → panel
 COIN_GAP = 4

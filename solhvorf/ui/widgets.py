@@ -71,10 +71,15 @@ def play_ui(game, sound_id):
         audio.play(sound_id)
 
 
-def draw_text(surf, assets, text, pos, size, color, align="center"):
-    """Teiknar texta eftir akkerisreglunni í ui/layout.py; skilar rect."""
-    img = assets.font(size).render(text, True, pygame.Color(color))
-    rect = img.get_rect()
+def snap(v):
+    """v3 · V13: hnit námundað niður að sléttri tölu (2 px net viðmótsins)."""
+    return int(v) - (int(v) % PX)
+
+
+def anchored_rect(size, pos, align="center"):
+    """Rect af stærð `size` eftir akkerisreglunni í ui/layout.py, með efra vinstra
+    horn á 2 px neti (v3 · V13)."""
+    rect = pygame.Rect((0, 0), size)
     x, y = pos
     if align == "right":
         rect.midright = (x, y)
@@ -82,6 +87,15 @@ def draw_text(surf, assets, text, pos, size, color, align="center"):
         rect.midleft = (x, y)
     else:
         rect.center = (x, y)
+    rect.topleft = (snap(rect.x), snap(rect.y))
+    return rect
+
+
+def draw_text(surf, assets, text, pos, size, color, align="center"):
+    """Teiknar texta eftir akkerisreglunni í ui/layout.py; skilar rect. v3 · V13: efra
+    vinstra hornið er á 2 px neti (pixel-letrið situr á sama neti og heimurinn)."""
+    img = assets.font(size).render(text, True, pygame.Color(color))
+    rect = anchored_rect(img.get_size(), pos, align)
     surf.blit(img, rect)
     return rect
 
@@ -92,28 +106,77 @@ def draw_text_spec(surf, assets, text, spec, color):
                      spec.get("align", "center"))
 
 
-def glow_text(assets, text, size, color, glow_color, spread=12, strength=2):
-    """(glow, text): mjúkur bjarmi og texti sem tvær myndir af sömu stærð.
+# ── v3 · V13: þrepaður bjarmi (í stað smoothscale) ──
+GLOW_STEPS = (2, 4, 6)          # þrepin ná svona langt (px) út frá blekinu …
+GLOW_ALPHAS = (96, 56, 24)      # … með þessu alpha (innsta þrepið sterkast)
+GLOW_ALIGN = 2 * PX             # glow_text-myndir eru margfeldi af 4 px: miðjaðar á
+                                # sléttum hnitum lendir textinn á 2 px neti
 
-    Bjarminn er textinn í glow_color, smækkaður og stækkaður aftur (óskýr), lagður
-    `strength` sinnum saman. Kallandinn geymir myndirnar (teiknað einu sinni) og
-    getur látið bjarmann púlsa með set_alpha.
+
+def _dilate(mask, step, square):
+    """Mask stækkuð um `step` px: ferningur (8 nágrannar) eða kross (4 nágrannar)."""
+    out = mask.copy()
+    if square:
+        offsets = [(dx, dy) for dx in (-step, 0, step) for dy in (-step, 0, step)
+                   if dx or dy]
+    else:
+        offsets = ((step, 0), (-step, 0), (0, step), (0, -step))
+    for off in offsets:
+        out.draw(mask, off)
+    return out
+
+
+def stepped_glow(src, color, pad, steps=GLOW_STEPS, alphas=GLOW_ALPHAS, cell=PX,
+                 size=None):
+    """Þrepaður bjarmi um blek myndarinnar `src` (alpha ≥ 128), sem ný mynd þar sem `src`
+    situr í (pad, pad); stærð `size` (sjálfgefið src + 2 × pad).
+
+    Þrep i nær steps[i] px út frá blekinu (stækkað í `cell` px skrefum, til skiptis
+    ferningur og kross svo útlínan verði ávöl) og hefur alpha alphas[i]; innri þrep
+    skrifa yfir þau ytri (ekki lagt saman). Bjarminn er líka undir blekinu: kallandinn
+    teiknar textann ofan á."""
+    w, h = src.get_size()
+    if size is None:
+        size = (w + 2 * pad, h + 2 * pad)
+    c = pygame.Color(color)
+    glow = pygame.Surface(size, pygame.SRCALPHA)
+    glow.fill((c.r, c.g, c.b, 0))
+    if w == 0 or h == 0:
+        return glow
+    mask = pygame.mask.Mask(size)
+    mask.draw(pygame.mask.from_surface(src, 127), (pad, pad))
+    grown, reach, k = [], 0, 0
+    for target in steps:
+        while reach < target:
+            mask = _dilate(mask, cell, square=(k % 2 == 0))
+            reach += cell
+            k += 1
+        grown.append(mask)
+    for m, alpha in sorted(zip(grown, alphas), key=lambda item: item[1]):
+        m.to_surface(glow, setcolor=(c.r, c.g, c.b, int(alpha)), unsetcolor=None)
+    return glow
+
+
+def glow_text(assets, text, size, color, glow_color, spread=12, strength=2):
+    """(glow, text): bjarmi og texti sem tvær myndir af sömu stærð.
+
+    v3 · V13: bjarminn er þrepaður (GLOW_STEPS px út, alpha GLOW_ALPHAS) á 2 px neti í
+    stað smoothscale; `spread` og `strength` eru hunsuð (haldið vegna kallenda).
+    Myndirnar eru margfeldi af GLOW_ALIGN px á hvorn veg, svo miðjaðar á sléttum
+    hnitum lendir textinn á 2 px neti. Kallandinn geymir myndirnar (teiknað einu
+    sinni) og getur látið bjarmann púlsa með set_alpha.
     """
     font = assets.font(size)
     sharp = font.render(text, True, pygame.Color(color))
     tw, th = sharp.get_size()
-    pad = spread * 2
-    size_out = (tw + 2 * pad, th + 2 * pad)
-    base = pygame.Surface(size_out, pygame.SRCALPHA)
-    base.blit(font.render(text, True, pygame.Color(glow_color)), (pad, pad))
-    glow = pygame.Surface(size_out, pygame.SRCALPHA)
-    for k in (max(1, spread // 2), spread):
-        small = pygame.transform.smoothscale(
-            base, (max(1, size_out[0] // k), max(1, size_out[1] // k)))
-        blur = pygame.transform.smoothscale(small, size_out)
-        for _ in range(strength):
-            glow.blit(blur, (0, 0))
+    pad = GLOW_STEPS[-1]
+
+    def up(n):
+        return -(-n // GLOW_ALIGN) * GLOW_ALIGN
+    size_out = (up(tw + 2 * pad), up(th + 2 * pad))
+    glow = stepped_glow(sharp, glow_color, pad, size=size_out)
     text_img = pygame.Surface(size_out, pygame.SRCALPHA)
+    text_img.fill((0, 0, 0, 0))
     text_img.blit(sharp, (pad, pad))
     return glow, text_img
 
@@ -253,7 +316,7 @@ class Button:
         else:
             color = mix(UI["text_dim"], UI["panel"], BUTTON_DISABLED_TEXT_MIX)
         img = self._label_img(assets, color)
-        tr = img.get_rect(center=rect.center)
+        tr = anchored_rect(img.get_size(), rect.center)      # v3 · V13: 2 px net
         surf.blit(img, tr)
         if focused:
             aw, ah = BUTTON_ARROW_SIZE

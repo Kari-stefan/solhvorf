@@ -10,7 +10,21 @@ import pygame
 
 from ..config import ELITE, OUTLINE, PALETTE, TILE
 from ..sprites import EXTRA_SPRITES, SPRITES
+from ..ui.pixelfont import PixelFont
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_ICE, T_WALL
+
+# ── Letur (v3 · V13): leturstærð → (letur, heiltölukvarði) ──
+# (hæsta stærð bilsins, letur, kvarði); stærðir yfir síðasta bili fá FONT_TOP.
+FONT_SIZE_MAP = ((18, "smatt", 2), (34, "stort", 2), (60, "stort", 4), (100, "stort", 6))
+FONT_TOP = ("stort", 8)
+
+
+def font_face_for(size):
+    """(letur, kvarði) fyrir leturstærðina `size` (FONT_SIZE_MAP)."""
+    for top, face, scale in FONT_SIZE_MAP:
+        if size <= top:
+            return face, scale
+    return FONT_TOP
 
 # ── Fastar úr kafla 15 („Tiles, ljós og lög“) sem eru ekki í config.py ──
 WALL_VISIBLE_TILES = 2      # veggir innan 2 tiles (Chebyshev) frá gólfi eru teiknaðir
@@ -167,12 +181,25 @@ class AssetFactory:
         self._sprites[key] = img
         return img
 
-    # ── Letur ─────────────────────────────────────
+    # ── Letur (v3 · V13: pixel-letur ui/pixelfont.py) ──
     def font(self, size):
+        """PixelFont fyrir leturstærð `size` (gamla pygame-stærðin), sjá FONT_SIZE_MAP:
+        ≤ 18 → SMATT ×2 · 19–34 → STORT ×2 · 35–60 → STORT ×4 · 61–100 → STORT ×6 ·
+        ≥ 101 → STORT ×8. Aðeins jafnir margfaldarar: hver pixill letursins er heill
+        reitur á 2 px neti viðmótsins."""
         f = self._fonts.get(size)
         if f is None:
-            f = pygame.font.Font(None, size)
+            f = self.pixel_font(*font_face_for(size))
             self._fonts[size] = f
+        return f
+
+    def pixel_font(self, face, scale):
+        """PixelFont(face, scale), eitt eintak á (face, scale); face "stort"/"smatt"."""
+        key = (face, int(scale))
+        f = self._fonts.get(key)
+        if f is None:
+            f = PixelFont(face, scale)
+            self._fonts[key] = f
         return f
 
     # ── Gólfmynd ──────────────────────────────────

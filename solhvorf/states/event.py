@@ -21,8 +21,8 @@ import pygame
 from ..config import COLORS, PALETTE, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
-from ..ui.widgets import (PX, UI_BACK, UI_MOVE, UI_SELECT, blit_panel, draw_panel, glow_text,
-                          mix, play_ui)
+from ..ui.widgets import (PX, UI_BACK, UI_MOVE, UI_SELECT, anchored_rect, blit_panel,
+                          draw_panel, glow_text, mix, play_ui)
 from ..world import events as ev
 from .base import GameState
 from .rune_choice import wrap_text
@@ -45,8 +45,8 @@ EYE_DIM = (150, 150, 150)           # augnapixlar glóa (ADD) með þessum styrk
 TEXT_X = ART.right + 26
 TEXT_W = PANEL.right - 28 - TEXT_X
 LORE_Y = PANEL.y + 34
-LORE_SIZE = 24
-LORE_LINE_H = 29
+LORE_SIZE = 22                      # v3 · V13: STORT ×2 (pixel-letur)
+LORE_LINE_H = 28                    # V13: slétt (2 px net); ≥ hæð letursins + 2
 LORE_GAP = 10                       # bil milli efnisgreina
 DIVIDER_Y = PANEL.y + 214
 OPT_Y = PANEL.y + 232
@@ -282,6 +282,7 @@ class EventState(GameState):
             if len(self._texts) > 64:
                 self._texts.clear()
             img = self.game.assets.font(size).render(text, True, pygame.Color(color))
+            img = img.copy()            # V13: eigið afrit (set_alpha í _draw_result)
             self._texts[key] = img
         return img
 
@@ -364,7 +365,7 @@ class EventState(GameState):
             hint = "" if self.digging else ev.EVENT_TEXT["ui"]["continue"]
         if hint:
             img = self._text(hint, HINT_SIZE, UI["text_dim"])
-            surf.blit(img, img.get_rect(center=HINT_POS))
+            surf.blit(img, anchored_rect(img.get_size(), HINT_POS))
 
     def _draw_art(self, surf):
         from ..addons.events import layers
@@ -410,15 +411,16 @@ class EventState(GameState):
         bc = COLORS["focus"] if focused else (UI["line"] if ok else mix(UI["line"], UI["panel"], 0.5))
         pygame.draw.rect(surf, pygame.Color(bc), badge, PX)
         num = self._text(str(i + 1), OPT_COST_SIZE, COLORS["focus"] if focused else text_c)
-        surf.blit(num, num.get_rect(center=badge.center))
+        surf.blit(num, anchored_rect(num.get_size(), badge.center))
         label = self._text(ev.text(self.event_id)["options"][option], OPT_LABEL_SIZE, text_c)
-        surf.blit(label, label.get_rect(midleft=(badge.right + OPT_PAD, rect.centery)))
+        surf.blit(label, anchored_rect(label.get_size(), (badge.right + OPT_PAD, rect.centery),
+                                       "left"))
         cost = ev.option_cost_text(self.event_id, option)
         if cost:
             cost_s, _ = ev.costs(self.event_id, option)
             cc = (COLORS["focus"] if cost_s else PALETTE["y"]) if ok else UI["text_dim"]
             img = self._text(cost, OPT_COST_SIZE, cc)
-            cr = img.get_rect(midright=(rect.right - OPT_PAD, rect.centery))
+            cr = anchored_rect(img.get_size(), (rect.right - OPT_PAD, rect.centery), "right")
             surf.blit(img, cr)
             icon = self._sprite_big("silfur" if cost_s else "dropi", COIN_SCALE)
             ir = icon.get_rect(midright=(cr.left - 2, rect.centery))
@@ -433,7 +435,7 @@ class EventState(GameState):
         eid = self.event_id
         if self.digging:
             label = self._text(ev.EVENT_TEXT["ui"]["digging"], RESULT_SIZE, UI["text"])
-            surf.blit(label, label.get_rect(center=(rect.centerx, rect.centery - 16)))
+            surf.blit(label, anchored_rect(label.get_size(), (rect.centerx, rect.centery - 16)))
             bar = pygame.Rect(0, 0, rect.w - 120, BAR_H)
             bar.center = (rect.centerx, rect.centery + 18)
             surf.fill(pygame.Color(COLORS["bg"]), bar.inflate(2 * PX, 2 * PX))
@@ -449,5 +451,5 @@ class EventState(GameState):
         for n, line in enumerate(lines):
             img = self._text(line, RESULT_SIZE, UI["text"])
             img.set_alpha(int(255 * max(0.0, appear)))
-            surf.blit(img, img.get_rect(center=(rect.centerx, y0 + n * RESULT_LINE_H)))
+            surf.blit(img, anchored_rect(img.get_size(), (rect.centerx, y0 + n * RESULT_LINE_H)))
             img.set_alpha(None)

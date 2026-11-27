@@ -243,10 +243,12 @@ LOCK_FLY_PX = 22
 LOCK_FALL_PX = 26
 LOCK_HOP_PX = 10
 LOCK_RING_PX = 18
-BOSS_MINI_BOX = 56
+# v3 · V13: pixel-letrið er breiðara; myndin minnkar og fer upp á línu skilyrðisins svo
+# hún skarist ekki við lýsingu vopnsins (neðri línuna), sem nær nú lengra til hægri.
+BOSS_MINI_BOX = 40
 BOSS_MINI_PAD = 4
 BOSS_MINI_GAP = 10
-BOSS_MINI_DY = 14                        # myndin aðeins neðar en textinn (miðja línunnar)
+BOSS_MINI_DY = 0                         # miðjuð á texta skilyrðisins
 
 
 def _tinted(img, rgb):

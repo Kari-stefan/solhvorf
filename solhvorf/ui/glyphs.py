@@ -3,16 +3,21 @@
 Hver færsla í RUNE_GLYPHS er strik (x1, y1, x2, y2) á hnitaneti sem er 4
 einingar á breidd og 6 á hæð.
 
-`draw_glyph` er hreint teiknifall án ástands (HUD, búð, pása). P15 bætir við
+`draw_glyph` er hreint teiknifall án ástands (búð, pása). P15 bætir við
 stóru, glóandi táknunum á rúnaspjöldum, í búð og pásu:
 `draw_glyph_bold` (þykk strik með rúnnuðum samskeytum og ljósari kjarna),
-`glyph_image` (táknið sem mynd, í cache) og `glyph_glow` (mjúkur bjarmi
+`glyph_image` (táknið sem mynd, í cache) og `glyph_glow` (bjarmi
 táknsins sem mynd, í cache; kallandinn lætur hann púlsa með set_alpha).
+
+v3 · V13: `draw_glyph_px` teiknar táknið með ferningspenna á 2 px neti viðmótsins
+(HUD), og `glyph_glow` er þrepaður bjarmi (widgets.stepped_glow) í stað smoothscale.
+`draw_glyph` er óbreytt (próf festa það).
 """
 
 import pygame
 
 from ..config import RARITY_COLORS, RUNE_GLYPHS, RUNES
+from .widgets import GLOW_ALPHAS, PX, snap, stepped_glow
 
 GRID_W = 4                  # hnitanetið: 4 einingar á breidd
 GRID_H = 6                  # og 6 á hæð
@@ -55,6 +60,59 @@ def draw_glyph(surf, rune_id, rect, color, width=2, unit=None):
     finally:
         surf.set_clip(old_clip)
     return pygame.Rect(round(ox), round(oy), round(gw), round(gh))
+
+
+def _line_cells(c0, c1):
+    """Reitir á línu milli reitanna c0 og c1 (Bresenham), báðir endar með."""
+    x0, y0 = c0
+    x1, y1 = c1
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx + dy
+    out = []
+    while True:
+        out.append((x0, y0))
+        if x0 == x1 and y0 == y1:
+            return out
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+def draw_glyph_px(surf, rune_id, rect, color, pen=PX, unit=None):
+    """v3 · V13: rúnin í `rect` með ferningspenna (`pen` × `pen` px) á `pen` px neti.
+
+    Einingin er heil tala reita (`unit`, sjálfgefið sú stærsta sem kemst fyrir); táknið
+    (4 × 6 einingar, endapunktar með) er miðjað í rect á netinu og klippt við rect.
+    Skilar rammanum sem táknið fyllir.
+    """
+    rect = pygame.Rect(rect)
+    pen = max(1, int(pen))
+    if unit is None:
+        unit = int(min((rect.w // pen - 1) / GRID_W, (rect.h // pen - 1) / GRID_H))
+    unit = max(1, int(unit))
+    gw, gh = (GRID_W * unit + 1) * pen, (GRID_H * unit + 1) * pen
+    ox = (rect.x + (rect.w - gw) // 2) // pen * pen
+    oy = (rect.y + (rect.h - gh) // 2) // pen * pen
+    color = pygame.Color(color)
+    old_clip = surf.get_clip()
+    surf.set_clip(rect.clip(old_clip))
+    try:
+        cells = set()
+        for x1, y1, x2, y2 in RUNE_GLYPHS[rune_id]:
+            c0 = (int(round(x1 * unit)), int(round(y1 * unit)))
+            c1 = (int(round(x2 * unit)), int(round(y2 * unit)))
+            cells.update(_line_cells(c0, c1))
+        for cx, cy in cells:
+            surf.fill(color, (ox + cx * pen, oy + cy * pen, pen, pen))
+    finally:
+        surf.set_clip(old_clip)
+    return pygame.Rect(ox, oy, gw, gh)
 
 
 def _segments(rune_id, rect, unit):
@@ -124,12 +182,18 @@ def glow_pad(spread):
     return spread * GLOW_PAD_PER_SPREAD
 
 
+def glow_steps(pad):
+    """V13: þrjú þrep bjarmans (px út frá striki), jafnt dreifð að `pad`, á 2 px neti."""
+    n = len(GLOW_ALPHAS)
+    return tuple(max(PX, snap(pad * (i + 1) / n)) for i in range(n))
+
+
 def glyph_glow(rune_id, size, color, width=6, unit=None, spread=10, strength=2):
-    """Mjúkur bjarmi táknsins í `color` (cache).
+    """Bjarmi táknsins í `color` (cache).
 
     Myndin er size + 2 × glow_pad(spread) á hvorn veg; táknið sjálft situr í
-    (glow_pad, glow_pad). Bjarminn er táknið (með þykkari strikum) smækkað og
-    stækkað aftur (óskýrt), lagt `strength` sinnum saman.
+    (glow_pad, glow_pad). v3 · V13: bjarminn er þrepaður (widgets.stepped_glow, þrjú
+    þrep út að glow_pad, alpha GLOW_ALPHAS) í stað smoothscale; `strength` er hunsað.
     """
     key = (rune_id, tuple(size), tuple(pygame.Color(color)), width, unit, spread, strength)
     img = _GLOW_CACHE.get(key)
@@ -137,18 +201,9 @@ def glyph_glow(rune_id, size, color, width=6, unit=None, spread=10, strength=2):
         return img
     pad = glow_pad(spread)
     w, h = size
-    out_size = (w + 2 * pad, h + 2 * pad)
     c = pygame.Color(color)
-    base = pygame.Surface(out_size, pygame.SRCALPHA)
-    base.fill((c.r, c.g, c.b, 0))      # gegnsætt í sama lit: óskýran dökknar ekki
-    segs = _segments(rune_id, pygame.Rect(pad, pad, w, h), unit)
-    _stroke(base, pygame.Color(color), segs, width + GLOW_EXTRA_WIDTH)
-    img = pygame.Surface(out_size, pygame.SRCALPHA)
-    img.fill((c.r, c.g, c.b, 0))
-    for k in (max(2, spread // 2), max(3, spread)):
-        small = pygame.transform.smoothscale(
-            base, (max(1, out_size[0] // k), max(1, out_size[1] // k)))
-        blur = pygame.transform.smoothscale(small, out_size)
-        for _ in range(strength):
-            img.blit(blur, (0, 0))
+    base = pygame.Surface((w, h), pygame.SRCALPHA)
+    base.fill((c.r, c.g, c.b, 0))
+    _stroke(base, c, _segments(rune_id, pygame.Rect(0, 0, w, h), unit), width)
+    img = stepped_glow(base, c, pad, steps=glow_steps(pad))
     return _cache_put(_GLOW_CACHE, key, img)

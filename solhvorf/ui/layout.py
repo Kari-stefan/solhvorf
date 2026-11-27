@@ -59,7 +59,8 @@ RUNE_CHOICE = {
     "glyph": {"y": 215, "size": (100, 140), "unit": 20, "width": 4},
     "name": {"y": 385, "size": 28},
     "meaning": {"y": 410, "size": 18},
-    "effect": {"y": 440, "size": 18, "wrap": 260, "line_h": 20},
+    # v3 · V13: áhrifatextinn í STORT ×2 (stærð 22); línubil ≥ hæð letursins + 2
+    "effect": {"y": 440, "size": 22, "wrap": 260, "line_h": 24},
     "rarity": {"y": 530, "size": 16},
     "hint": {"pos": (640, 610), "size": 18, "align": "center"},
 }
@@ -74,7 +75,7 @@ MERCHANT = {
     "row_h": 120,
     "icon": {"dx": 24, "size": (72, 96), "sprite_scale": 4, "glyph_width": 3},
     "name": {"dx": 128, "dy": 40, "size": 28},
-    "desc": {"dx": 128, "dy": 74, "size": 18, "wrap": 520, "line_h": 20},
+    "desc": {"dx": 128, "dy": 74, "size": 22, "wrap": 520, "line_h": 24},   # V13: STORT ×2
     "price": {"dx": 24, "size": 28},     # hægrijafnað, dx frá hægri brún línu
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},
 }
@@ -205,9 +206,10 @@ STATS = {
     "right": {"x": (656, 1040), "head_y": 168, "head_size": 18, "top": 186,
               "line_h": 26, "size": 16, "bottom": 556},
     # Dálkar run-sögunnar: (dx frá x = 656, hámarksbreidd); silfur hægrijafnað
-    # right_pad frá 1040.
-    "cols": {"date": (0, 74), "weapon": (80, 84), "result": (170, 54),
-             "floor": (230, 54), "time": (290, 40)},
+    # right_pad frá 1040. v3 · V13: breiddir fyrir pixel-letrið („20.12. 19:39“ er 80 px,
+    # „Galdrastafur“ 90 px); vopnatáknið er milli dags og vopns (stats.WEAPON_ICON_DX).
+    "cols": {"date": (0, 80), "weapon": (98, 90), "result": (196, 48),
+             "floor": (250, 44), "time": (302, 40)},
     "silver": {"right_pad": 12, "w": 40},
     "divider": {"x": 642, "pad": 14},    # lóðrétt lína milli helminganna
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},

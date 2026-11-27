@@ -16,6 +16,11 @@ v3 · V02: `marks` (heimshnit, sjálfgefið tómt) eru verur sem varðhundurinn 
 v3 · V10: `blink` (heimshnit eða None) er næsta tunna meðan Skuggabaldur er á ferli
 (GuideDirector setur það): merki í COLORS["focus"] sem blikkar TIMING["low_oil_blink_hz"]
 sinnum á sekúndu á litla kortinu (kyrrt án klukku og á stóru kortunum).
+
+v3 · V13: kortið er á 2 px neti viðmótsins: herbergi eru fyllt (dauf fylling í lit
+tegundar; núverandi herbergi eins og áður) með 2 px brún, hnit námunduð að sléttum
+tölum, punktur Sunnu, tunnumerki og tákn í heilum UI-pixlum. Merki varðhundsins (V02)
+eru óbreytt (2 × 2 px á staðnum sem prófin festa).
 """
 
 import math
@@ -24,12 +29,13 @@ import pygame
 
 from ..config import COLORS, TILE, TIMING, UI
 from .layout import HUD, MINIMAP_SCALE, ROOM_COLORS
-from .widgets import BORDER_PX, draw_panel
+from .widgets import BORDER_PX, PX, draw_panel, snap
 
-ROOM_OUTLINE_PX = 1
+ROOM_OUTLINE_PX = PX            # v3 · V13: 2 px brún (var 1)
 CURRENT_FILL_DIM = 0.5          # fylling núverandi herbergis: litur tegundar blandaður til hálfs við spjaldið
-DOT_MIN_PX = 3                  # punktur Sunnu er minnst 3 × 3 px
-DOT_BORDER_PX = 1               # dökk brún um punktinn svo hann sjáist á fylltu herbergi
+ROOM_FILL_DIM = 0.82            # v3 · V13: önnur herbergi sem sjást: dauf fylling í lit tegundar
+DOT_MIN_PX = 2 * PX             # punktur Sunnu er minnst 4 × 4 px (v3 · V13; var 3)
+DOT_BORDER_PX = PX              # dökk brún um punktinn svo hann sjáist á fylltu herbergi
 # P10: púls, innkoma herbergja og tákn (sjónrænir fastar)
 PULSE_PERIOD_S = 2.4            # hægur púls núverandi herbergis
 PULSE_AMP = 0.14                # ± frávik frá CURRENT_FILL_DIM
@@ -38,7 +44,7 @@ ICON_PX_DIV = 2                 # pixill tákns = max(1, scale // 2): 1, 2 og 4 
 ICON_MARGIN = 2                 # táknið teiknast aðeins ef herbergið rúmar það + spássíu
 ICON_CACHE_MAX = 128            # tákn í cache (litir breytast meðan herbergi dofnar inn)
 MARK_PX = 2                     # v3 · V02: merki varðhundsins, 2 × 2 px
-BLINK_MIN_PX = 3                # v3 · V10: tunnumerkið er minnst 3 × 3 px (eins og punkturinn)
+BLINK_MIN_PX = 2 * PX           # v3 · V10: tunnumerkið eins og punkturinn (V13: 4 × 4 px)
 ICONS = {                       # 5 × 5 tákn sérherbergja („#“ = pixill í lit tegundar)
     "chest": ("     ",
               "#####",
@@ -79,6 +85,16 @@ def _room_color(room):
 
 def _room_visible(room, reveal_all):
     return reveal_all or room.state != "unseen"
+
+
+def _grid_rect(x, y, w, h):
+    """v3 · V13: rect með horn námunduð niður að sléttum tölum (2 px net)."""
+    x0, y0 = snap(x), snap(y)
+    return pygame.Rect(x0, y0, max(PX, snap(x + w) - x0), max(PX, snap(y + h) - y0))
+
+
+def _even_size(n):
+    return max(PX, (int(n) + PX - 1) // PX * PX)
 
 
 class Minimap:
@@ -183,35 +199,39 @@ class Minimap:
         dim = CURRENT_FILL_DIM
         if t is not None:
             dim += PULSE_AMP * math.sin(2 * math.pi * t / PULSE_PERIOD_S)
-        px = max(1, scale // ICON_PX_DIV)
+        px = max(PX, snap(scale // ICON_PX_DIV))     # V13: tákn í heilum UI-pixlum
         for room in floor.rooms:
             if not _room_visible(room, reveal_all):
                 continue
-            r = pygame.Rect(ox + room.x * scale, oy + room.y * scale,
-                            room.w * scale, room.h * scale)
+            r = _grid_rect(ox + room.x * scale, oy + room.y * scale,
+                           room.w * scale, room.h * scale)
             color = _room_color(room)
             k = self._reveal_k(floor, room, t)
             if k < 1.0:
                 color = panel.lerp(color, k)
             if room is current:     # dempuð fylling eins og á mynd 1; útlínan í lit tegundar
-                pygame.draw.rect(surf, color.lerp(panel, dim), r)
+                surf.fill(color.lerp(panel, dim), r)
+            else:                   # V13: öll herbergi sem sjást eru fyllt (daufara)
+                surf.fill(color.lerp(panel, ROOM_FILL_DIM), r)
             pygame.draw.rect(surf, color, r, ROOM_OUTLINE_PX)
             kind = self.icon_kind(floor, room)
             if kind is not None:
                 icon = self._icon(kind, color, px)
                 iw, ih = icon.get_size()
                 if r.w >= iw + 2 * ICON_MARGIN and r.h >= ih + 2 * ICON_MARGIN:
-                    surf.blit(icon, icon.get_rect(center=r.center))
+                    ir = icon.get_rect(center=r.center)
+                    surf.blit(icon, (snap(ir.x), snap(ir.y)))
 
     @staticmethod
     def _draw_dot(surf, player_pos, ox, oy, scale):
         if player_pos is None:
             return
-        size = max(DOT_MIN_PX, scale)
+        size = _even_size(max(DOT_MIN_PX, scale))
         cx = ox + int(player_pos[0] / TILE * scale)
         cy = oy + int(player_pos[1] / TILE * scale)
         dot = pygame.Rect(0, 0, size, size)
         dot.center = (cx, cy)
+        dot.topleft = (snap(dot.x), snap(dot.y))       # V13: 2 px net
         pygame.draw.rect(surf, pygame.Color(COLORS["bg"]),
                          dot.inflate(2 * DOT_BORDER_PX, 2 * DOT_BORDER_PX))
         pygame.draw.rect(surf, pygame.Color(COLORS["lamp"]), dot)
@@ -242,9 +262,11 @@ class Minimap:
         if not self.blink_visible(t):
             return
         wx, wy = self.blink
-        size = max(BLINK_MIN_PX, scale)
+        size = _even_size(max(BLINK_MIN_PX, scale))
         box = pygame.Rect(0, 0, size, size)
-        box.center = (ox + int(wx / TILE * scale), oy + int(wy / TILE * scale))
+        cx, cy = ox + int(wx / TILE * scale), oy + int(wy / TILE * scale)
+        box.center = (cx, cy)
+        box.topleft = (snap(box.x), snap(box.y))       # V13: 2 px net
         pygame.draw.rect(surf, pygame.Color(COLORS["bg"]),
                          box.inflate(2 * DOT_BORDER_PX, 2 * DOT_BORDER_PX))
         pygame.draw.rect(surf, pygame.Color(COLORS["focus"]), box)
@@ -264,8 +286,8 @@ class Minimap:
         try:
             self._draw_rooms(surf, floor, player_pos, ox, oy, MINIMAP_SCALE, reveal_all, t)
             self._draw_marks(surf, ox, oy, MINIMAP_SCALE)
-            self._draw_blink(surf, ox, oy, MINIMAP_SCALE, t)
             self._draw_dot(surf, player_pos, ox, oy, MINIMAP_SCALE)
+            self._draw_blink(surf, ox, oy, MINIMAP_SCALE, t)    # V13: ofan á punktinum
         finally:
             surf.set_clip(old_clip)
 
@@ -297,10 +319,10 @@ class Minimap:
             return
         rect = pygame.Rect(rect)
         map_w, map_h = floor.w * scale, floor.h * scale
-        ox = rect.x + (rect.w - map_w) // 2
-        oy = rect.y + (rect.h - map_h) // 2
+        ox = snap(rect.x + (rect.w - map_w) // 2)      # V13: 2 px net
+        oy = snap(rect.y + (rect.h - map_h) // 2)
         surf.blit(self._tiles_layer(floor, scale, reveal_all), (ox, oy))
         self._bind_stairs(floor)
         self._draw_rooms(surf, floor, player_pos, ox, oy, scale, reveal_all)
-        self._draw_blink(surf, ox, oy, scale)
         self._draw_dot(surf, player_pos, ox, oy, scale)
+        self._draw_blink(surf, ox, oy, scale)

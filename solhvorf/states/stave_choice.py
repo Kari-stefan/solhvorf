@@ -74,12 +74,13 @@ GLOW_PULSE_S = 2.6
 
 NAME_Y = 214
 NAME_SIZE = 32
-ORIGIN_Y = 246                      # efri miðja fyrstu línu uppruna
-ORIGIN_SIZE = 20
-ORIGIN_LINE_H = 21
-DIVIDER_Y = 296
+# v3 · V13: uppruninn í SMATT (pixel-letur) svo áhrifin (STORT) komist í þrjár línur
+ORIGIN_Y = 240                      # efri miðja fyrstu línu uppruna
+ORIGIN_SIZE = 18
+ORIGIN_LINE_H = 20                  # línubil ≥ hæð letursins + 2
+DIVIDER_Y = 282
 DIVIDER_HALF_W = 70
-EFFECT_Y = 318
+EFFECT_Y = 302
 EFFECT_SIZE = 22
 EFFECT_LINE_H = 24
 TEXT_WRAP = 246                     # textinn brotinn í þessa breidd
@@ -280,7 +281,8 @@ def build_page(assets, stave_id):
     # Texti.
     for text, pos, size, color in page_text_lines(assets, stave_id):
         img = assets.font(size).render(text, True, color)
-        page.blit(img, img.get_rect(center=pos))
+        r = img.get_rect(center=pos)
+        page.blit(img, (r.x & ~1, r.y & ~1))         # V13: á 2 px neti
     # Skraut milli uppruna og áhrifa: lína með tígli.
     cx = PAGE_W // 2
     for x in range(cx - DIVIDER_HALF_W, cx + DIVIDER_HALF_W, PX):

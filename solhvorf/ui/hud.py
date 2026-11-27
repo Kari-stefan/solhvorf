@@ -27,15 +27,17 @@ import math
 import pygame
 
 from .. import config, content, strings
-from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WEAPONS, WINDOW
+from ..config import (COLORS, LAMP, OUTLINE, PALETTE, RARITY_COLORS, RUNES, TIMING, UI,
+                      WEAPONS, WINDOW)
 from ..core.easing import ease_in_out_cubic, ease_out_cubic
 from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
                      HUD_SPRITE_SCALE, HUD_TEXT_GAP,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
-                     SLOT_LABEL_SIZE, TAB_MAP_SCALE, TOAST as TOAST_L)
+                     TAB_MAP_SCALE, TOAST as TOAST_L)
 from ..world.run_context import SEALS_REQUIRED
-from .glyphs import draw_glyph
-from .widgets import BORDER_PX, draw_panel
+from .glyphs import draw_glyph_px
+from .widgets import (BORDER_PX, KNOT_CELLS, KNOT_CENTER, KNOT_COLOR, PX, anchored_rect,
+                      draw_panel, snap)
 
 MS_PER_S = 1000.0
 SECONDS_PER_MINUTE = 60
@@ -44,8 +46,6 @@ BANNER_FADE_MS = 300            # borðinn dofnar síðustu 300 ms
 TEXT_CACHE_MAX = 256
 COOLDOWN_ALPHA = 170            # dökk hula yfir tákni meðan cooldown líður
 COOLDOWN_ARC_STEPS = 48         # fjöldi punkta á boga hulunnar (heill hringur)
-DASH_ARROW_W = 14               # tvöföld ör í Dash-sloti: breidd hvors þríhyrnings
-DASH_ARROW_H = 24               # hæð hvors þríhyrnings
 SLOT_KEYS = ("slot_lmb", "slot_rmb", "slot_flare", "slot_dash")
 FLARE_ICON = "eldstaedi_lit"
 HINT_EPS_MS = 1e-6              # tímamælir ábendingar undir þessu (ms) telst búinn
@@ -128,6 +128,23 @@ HINT_PANEL_CACHE_MAX = 32
 DENY_SLOTS = {"flare_denied": "slot_flare", "special_denied": "slot_rmb"}
 DENY_SHAKE_CYCLES = 2             # sveiflur hristingsins á deny_shake_ms
 
+# ── v3 · V13: HUD á 2 px neti (pixel-letur, grid í stað sléttra forma) ──
+OIL_TOP_COLOR = PALETTE["Y"]      # ljós efri brún lýsisfyllingar (ein UI-pixlaröð, #FFF1B8)
+OIL_TOP_DANGER_MIX = 0.45         # … undir low_oil: rauða fyllingin lýst í átt að henni
+OIL_FLAME = "hud_oil_flame"       # loginn við enda fyllingar (4 × 6, ×2)
+HUD_GRID_SCALE = 2                # takkamerki og logi: einn grid-pixill = einn UI-pixill
+DASH_ICON = "hud_dash"            # Dash-táknið (10 × 8) ×HUD_SPRITE_SCALE eins og önnur tákn
+SLOT_KEY_SPRITES = {"slot_lmb": "hud_key_lmb", "slot_rmb": "hud_key_rmb",
+                    "slot_flare": "hud_key_q", "slot_dash": "hud_key_bil"}
+# Hornhnútar reita: holur tígull úr 5 × 5 UI-pixlum með miðju 2 UI-pixla inn frá horni
+SLOT_KNOT_CELLS = ((2, 0), (1, 1), (3, 1), (0, 2), (4, 2), (1, 3), (3, 3), (2, 4))
+SLOT_KNOT_CORE = (2, 2)
+SLOT_KNOT_SIZE = 5
+# Boss-stikan: hornhnútar spjaldanna (widgets.KNOT_CELLS) á báðum endum og fasamerki
+BOSS_KNOT_CORE = COLORS["heart"]
+BOSS_MARK_ROWS = (1, 3, 5, 3, 1)  # tígull fasamerkis: breidd hverrar raðar í UI-pixlum
+BOSS_MARK_EDGE = COLORS["bg"]     # dökk brún um tígulinn
+
 
 def _guide(key):
     """Tala leiðsagnarinnar úr config.GUIDE (efnisskráin, v3 · V10)."""
@@ -193,6 +210,18 @@ def ghost_value(start, real, age_ms, hold_ms, fall_ms):
     if k <= 0:
         return max(real, start)
     return max(real, start - (start - real) * ease_in_out_cubic(k))
+
+
+def _even(v):
+    """v3 · V13: lengd námunduð að heilum UI-pixlum (sléttri tölu)."""
+    return int(round(v / PX)) * PX
+
+
+def _cells(surf, color, x0, y0, cells, center=(0, 0)):
+    """Fyllir UI-pixla (dálkur, röð) miðað við (x0, y0); `center` er dregið frá."""
+    cx, cy = center
+    for col, row in cells:
+        surf.fill(color, (x0 + (col - cx) * PX, y0 + (row - cy) * PX, PX, PX))
 
 
 class HUD:
@@ -740,7 +769,7 @@ class HUD:
         """Fylling Boss-stikunnar í hlutfalli við hp."""
         inner = self.boss_bar_inner()
         frac = self.boss_hp / self.boss_max_hp if self.boss_max_hp > 0 else 0.0
-        inner.w = int(round(inner.w * max(0.0, min(1.0, frac))))
+        inner.w = _even(inner.w * max(0.0, min(1.0, frac)))     # V13: 2 px net
         return inner
 
     def boss_mark_xs(self):
@@ -838,18 +867,13 @@ class HUD:
             if len(self._texts) >= TEXT_CACHE_MAX:
                 self._texts.clear()
             img = self.assets.font(size).render(text, True, pygame.Color(color))
+            img = img.copy()            # V13: eigið afrit (set_alpha í _blit_text)
             self._texts[key] = img
         return img
 
     def _blit_text(self, surf, text, pos, size, color, align="center", alpha=255):
         img = self._text(text, size, color)
-        rect = img.get_rect()
-        if align == "right":
-            rect.midright = pos
-        elif align == "left":
-            rect.midleft = pos
-        else:
-            rect.center = pos
+        rect = anchored_rect(img.get_size(), pos, align)      # V13: 2 px net
         if alpha < 255:
             if alpha <= 0:
                 return rect
@@ -886,6 +910,36 @@ class HUD:
             img = build()
             self._fx_cache[key] = img
         return img
+
+    def _grid(self, name, scale=HUD_GRID_SCALE, outline=False):
+        """v3 · V13: grid viðmótsins (content/packs/v13_ui.py), ×scale; með `outline`
+        fylgir dökk 1 px útlína gridsins (eins og sprites)."""
+        def build():
+            try:
+                base = self.assets.sprite(name, outline=outline)
+            except KeyError:
+                content.ensure_loaded()
+                base = self.assets.sprite(name, outline=outline)
+            w, h = base.get_size()
+            return pygame.transform.scale(base, (w * scale, h * scale))
+        return self._fx(("grid", name, scale, outline), build)
+
+    def _slot_frame(self, size):
+        """v3 · V13: spjald reits með hornhnútum (holur tígull í hverju horni)."""
+        def build():
+            w, h = size
+            img = pygame.Surface(size)
+            draw_panel(img, pygame.Rect(0, 0, w, h))
+            ring = pygame.Color(KNOT_COLOR)
+            core = pygame.Color(UI["panel"])
+            n = SLOT_KNOT_SIZE
+            for sx, sy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                for col, row in SLOT_KNOT_CELLS + (SLOT_KNOT_CORE,):
+                    x = col * PX if not sx else w - (n - col) * PX
+                    y = row * PX if not sy else h - (n - row) * PX
+                    img.fill(core if (col, row) == SLOT_KNOT_CORE else ring, (x, y, PX, PX))
+            return img
+        return self._fx(("slot_frame", tuple(size)), build)
 
     def _white(self, name):
         """Hvít skuggamynd sprites (×3) með sömu alpha-pixlum: blikk."""
@@ -944,9 +998,9 @@ class HUD:
     def _glint(self, h):
         def build():
             s = pygame.Surface((OIL_GLINT_W, h), pygame.SRCALPHA)
-            for x in range(OIL_GLINT_W):
-                k = 1.0 - abs((x + 0.5) / OIL_GLINT_W * 2.0 - 1.0)
-                s.fill((*WHITE, int(round(OIL_GLINT_ALPHA * k))), (x, 0, 1, h))
+            for x in range(0, OIL_GLINT_W, PX):         # V13: 2 px dálkar
+                k = 1.0 - abs((x + PX / 2) / OIL_GLINT_W * 2.0 - 1.0)
+                s.fill((*WHITE, int(round(OIL_GLINT_ALPHA * k))), (x, 0, PX, h))
             return s
         return self._fx(("glint", h), build)
 
@@ -958,23 +1012,25 @@ class HUD:
             w, h = size
             g = RUNE_GLOW_PX
             s = pygame.Surface((w + 2 * g, h + 2 * g), pygame.SRCALPHA)
-            for i in range(g):
-                a = int(round(255 * (i + 1) / g))
-                pygame.draw.rect(s, (*rgb, a), (i, i, w + 2 * (g - i), h + 2 * (g - i)), 1)
+            s.fill((*rgb, 0))
+            for i in range(0, g, PX):                   # V13: hringir í 2 px þrepum
+                a = int(round(255 * (i + PX) / g))
+                pygame.draw.rect(s, (*rgb, a), (i, i, w + 2 * (g - i), h + 2 * (g - i)), PX)
             return s
         return self._fx(("glow", tuple(size), rgb), build)
 
     def _seal_half(self, side):
         """Vinstri eða hægri helmingur lítils tíguls í COLORS["focus"]."""
         def build():
-            n = SEAL_ICON_SIZE
-            s = pygame.Surface((n, n), pygame.SRCALPHA)
-            half = n // 2
-            if side < 0:
-                pts = [(half, 0), (0, half), (half, n)]
-            else:
-                pts = [(half, 0), (n, half), (half, n)]
-            pygame.draw.polygon(s, pygame.Color(COLORS["focus"]), pts)
+            n = SEAL_ICON_SIZE // PX             # V13: tígull úr UI-pixlum
+            s = pygame.Surface((n * PX, n * PX), pygame.SRCALPHA)
+            s.fill((0, 0, 0, 0))
+            c = n // 2
+            color = pygame.Color(COLORS["focus"])
+            for row in range(n):
+                for col in range(n):
+                    if abs(col - c) + abs(row - c) <= c and (col <= c if side < 0 else col >= c):
+                        s.fill(color, (col * PX, row * PX, PX, PX))
             return s
         return self._fx(("seal", side), build)
 
@@ -1085,7 +1141,7 @@ class HUD:
         rect = pygame.Rect(L["oil_bar"]["rect"])
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
         frac = max(0.0, min(1.0, self.oil / LAMP["max_oil"]))
-        inner.w = int(round(inner.w * frac))
+        inner.w = _even(inner.w * frac)                  # V13: heilir UI-pixlar
         return inner
 
     def oil_ghost_rect(self):
@@ -1096,7 +1152,7 @@ class HUD:
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
         fill = self.oil_fill_rect()
         frac = max(0.0, min(1.0, self.oil_ghost_value() / LAMP["max_oil"]))
-        right = inner.x + int(round(inner.w * frac))
+        right = inner.x + _even(inner.w * frac)
         if right <= fill.right:
             return None
         return pygame.Rect(fill.right, inner.y, right - fill.right, inner.h)
@@ -1112,8 +1168,13 @@ class HUD:
             surf.fill(_mix(UI["text"], UI["panel"], OIL_GHOST_MIX), ghost)
         if fill.w > 0 and self.oil_fill_visible():
             surf.fill(pygame.Color(color), fill)
+            # V13: ljós efri brún (ein UI-pixlaröð) og logi við enda fyllingar
+            top = OIL_TOP_COLOR if not self.oil_low else _mix(COLORS["danger"], OIL_TOP_COLOR,
+                                                              OIL_TOP_DANGER_MIX)
+            surf.fill(pygame.Color(top), (fill.x, fill.y, fill.w, PX))
             if self._oil_glint is not None:
                 self._draw_glint(surf, fill)
+            self._draw_oil_flame(surf, rect, fill)
         pulse = self.shadow_pulse_alpha()
         if pulse > 0:                       # v3 · V10: tómur mælir púlsar (Skuggabaldur)
             inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
@@ -1127,10 +1188,23 @@ class HUD:
                         (rect.right + HUD_TEXT_GAP, rect.centery + dy),
                         spec["text_size"], color, "left")
 
+    def _draw_oil_flame(self, surf, rect, fill):
+        """v3 · V13: loginn (hud_oil_flame ×2) miðjaður á enda fyllingar, innan rammans."""
+        img = self._grid(OIL_FLAME, outline=True)        # útlínan: sést á gulri fyllingu
+        inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+        x = snap(fill.right - img.get_width() // 2)
+        y = snap(fill.centery - img.get_height() // 2)
+        old_clip = surf.get_clip()
+        surf.set_clip(inner.clip(old_clip) if old_clip else inner)
+        try:
+            surf.blit(img, (x, y))
+        finally:
+            surf.set_clip(old_clip)
+
     def _draw_glint(self, surf, fill):
         img = self._glint(fill.h)
         k = ease_out_cubic(self._oil_glint / OIL_GLINT_MS)
-        x = fill.x - OIL_GLINT_W + int(round((fill.w + OIL_GLINT_W) * k))
+        x = snap(fill.x - OIL_GLINT_W + int(round((fill.w + OIL_GLINT_W) * k)))
         old_clip = surf.get_clip()
         surf.set_clip(fill.clip(old_clip) if old_clip else fill)
         try:
@@ -1215,14 +1289,14 @@ class HUD:
             if age is not None:
                 k = ease_out_back(age / RUNE_POP_MS)
                 s = RUNE_POP_FROM + (1.0 - RUNE_POP_FROM) * k
-                g = pygame.Rect(0, 0, max(1, int(round(glyph.w * s))),
-                                max(1, int(round(glyph.h * s))))
+                g = pygame.Rect(0, 0, max(PX, _even(glyph.w * s)), max(PX, _even(glyph.h * s)))
                 g.center = glyph.center
+                g.topleft = (snap(g.x), snap(g.y))      # V13: 2 px net
                 glyph = g.clip(rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX))
                 self._blit_alpha(surf, self._glow(rect.size, color),
                                  (rect.x - RUNE_GLOW_PX, rect.y - RUNE_GLOW_PX),
                                  int(round(RUNE_GLOW_ALPHA * (1.0 - age / RUNE_POP_MS))))
-            draw_glyph(surf, rid, glyph, color, spec["glyph_width"])
+            draw_glyph_px(surf, rid, glyph, color, pen=spec["glyph_width"])   # V13
 
     def ready_flash_alpha(self, slot):
         """Blikk síðustu SLOT_READY_FLASH_MS cooldowns (0 → hámark → 0 um leið og
@@ -1240,8 +1314,8 @@ class HUD:
             rect = pygame.Rect(L[key]["rect"])
             dx = self.slot_shake(key)       # v3 · V10: reitur sem neitar hristist
             if dx:
-                rect = rect.move(dx, 0)
-            draw_panel(surf, rect)
+                rect = rect.move(snap(dx), 0)
+            surf.blit(self._slot_frame(rect.size), rect)     # V13: reitur með hornhnútum
             if key == "slot_lmb":
                 surf.blit(weapon_icon, weapon_icon.get_rect(center=rect.center))
                 self._draw_dim(surf, rect, self.cooldown_fraction("lmb"))
@@ -1265,18 +1339,15 @@ class HUD:
                 self._blit_text(surf, self.rmb_cost_text(),
                                 (rect.right - ix, rect.y + iy), SLOT_COST_SIZE,
                                 self.rmb_cost_color(), "right")
-            self._blit_text(surf, strings.HUD[key],
-                            (rect.centerx, rect.bottom + SLOT_LABEL_GAP),
-                            SLOT_LABEL_SIZE, UI["text_dim"])
+            # V13: takkamerki sem grid (mús, Q, BIL) í stað texta (strings.HUD[key])
+            label = self._grid(SLOT_KEY_SPRITES[key])
+            surf.blit(label, anchored_rect(label.get_size(),
+                                           (rect.centerx, rect.bottom + SLOT_LABEL_GAP)))
 
-    @staticmethod
-    def _draw_dash_icon(surf, rect):
-        color = pygame.Color(UI["text"])
-        cx, cy = rect.center
-        half_h = DASH_ARROW_H // 2
-        for x0 in (cx - DASH_ARROW_W, cx):
-            pygame.draw.polygon(surf, color, [(x0, cy - half_h), (x0 + DASH_ARROW_W, cy),
-                                              (x0, cy + half_h)])
+    def _draw_dash_icon(self, surf, rect):
+        """V13: tvöföld ör sem grid (hud_dash) ×HUD_SPRITE_SCALE, eins og önnur tákn."""
+        icon = self._sprite(DASH_ICON)
+        surf.blit(icon, icon.get_rect(center=rect.center))
 
     def _draw_dim(self, surf, rect, frac):
         """Grunnárás: hálfgegnsæ dökk hula yfir öllu slotinu meðan cooldown líður."""
@@ -1381,7 +1452,7 @@ class HUD:
         if self._boss_fill is None:
             return None
         inner = self.boss_bar_inner()
-        return int(round(inner.w * ease_out_cubic(self._boss_fill / BOSS_FILL_MS)))
+        return _even(inner.w * ease_out_cubic(self._boss_fill / BOSS_FILL_MS))
 
     def boss_display_fill_rect(self):
         """Fyllingin sem er teiknuð: eins og boss_fill_rect, en vex frá vinstri í innkomu."""
@@ -1398,7 +1469,7 @@ class HUD:
         inner = self.boss_bar_inner()
         fill = self.boss_display_fill_rect()
         frac = max(0.0, min(1.0, self.boss_ghost_value() / self.boss_max_hp))
-        right = inner.x + int(round(inner.w * frac))
+        right = inner.x + _even(inner.w * frac)
         grow = self._boss_grow_w()
         if grow is not None:
             right = min(right, inner.x + grow)
@@ -1424,16 +1495,44 @@ class HUD:
             a = BOSS_PHASE_FLASH_ALPHA * (1.0 - phase[0] / BOSS_PHASE_MS)
             self._blit_alpha(surf, self._overlay(inner.size, _rgb(UI["text"])),
                              inner.topleft, int(round(a)))
-        mark = pygame.Color(UI["text"])
-        for x in self.boss_mark_xs():
-            surf.fill(mark, (x - BOSS_BAR_MARK_W // 2, rect.y, BOSS_BAR_MARK_W, rect.h))
         if phase is not None and phase[1] is not None:
             k = phase[0] / BOSS_PHASE_MS
-            w = BOSS_BAR_MARK_W + int(round((BOSS_PHASE_MARK_W - BOSS_BAR_MARK_W) * (1.0 - k)))
+            w = _even(BOSS_BAR_MARK_W + (BOSS_PHASE_MARK_W - BOSS_BAR_MARK_W) * (1.0 - k))
             surf.fill(_mix(COLORS["focus"], UI["text"], k),
-                      (phase[1] - w // 2, rect.y - 2, w, rect.h + 4))
+                      (snap(snap(phase[1]) + PX // 2 - w // 2), rect.y - PX, w,
+                       rect.h + 2 * PX))
+        for x in self.boss_mark_xs():
+            self._draw_phase_mark(surf, x, rect)
+        self._draw_boss_knots(surf, rect)
         self._blit_text(surf, self.boss_title(), BOSS_BAR_NAME_POS, spec["name_size"],
                         UI["text"])
+
+    @staticmethod
+    def _draw_phase_mark(surf, x, rect):
+        """V13: fasamerki, tígull úr UI-pixlum (BOSS_MARK_ROWS) með dökkri brún, miðjaður
+        á UI-pixlinum sem x lendir í, á miðlínu stikunnar."""
+        cx, cy = snap(x), snap(rect.centery)
+        edge = (1,) + tuple(w + 2 for w in BOSS_MARK_ROWS) + (1,)
+        for widths, color in ((edge, BOSS_MARK_EDGE), (BOSS_MARK_ROWS, UI["text"])):
+            c = pygame.Color(color)
+            m = len(widths) // 2
+            for i, w in enumerate(widths):
+                surf.fill(c, (cx - (w // 2) * PX, cy + (i - m) * PX, w * PX, PX))
+
+    @staticmethod
+    def _draw_boss_knots(surf, rect):
+        """V13: hornhnútar spjaldanna (widgets.KNOT_CELLS) á báðum endum stikunnar,
+        lóðrétt á miðlínu; innan í hnútnum spjaldlitur og rauð miðja."""
+        ring, inside = pygame.Color(KNOT_COLOR), pygame.Color(UI["panel"])
+        core = pygame.Color(BOSS_KNOT_CORE)
+        center = (KNOT_CENTER, KNOT_CENTER)
+        near = tuple((KNOT_CENTER + dc, KNOT_CENTER + dr)
+                     for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        cy = snap(rect.centery)
+        for cx in (rect.x, rect.right - PX):
+            _cells(surf, inside, cx, cy, near, center)
+            _cells(surf, ring, cx, cy, KNOT_CELLS, center)
+            _cells(surf, core, cx, cy, (center,), center)
 
 
 # ── Toast (kafli 14): achievement opnað ──────────────
@@ -1512,7 +1611,7 @@ def draw_toast(surf, assets, achievement_id, t):
     for text, spec, color in ((title, TOAST_L["title"], UI["text_dim"]),
                               (name, TOAST_L["name"], UI["text"])):
         img = assets.font(spec["size"]).render(text, True, pygame.Color(color))
-        layer.blit(img, img.get_rect(center=(cx, spec["dy"])))
+        layer.blit(img, anchored_rect(img.get_size(), (cx, spec["dy"])))     # V13: 2 px net
     if alpha < 255:
         layer.set_alpha(alpha)
     rect.y += toast_offset(t)

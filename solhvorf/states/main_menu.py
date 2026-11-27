@@ -4,7 +4,7 @@ Bakgrunnurinn (næturhiminn, fjöllin í lögum með móðu, hellisop með sóla
 er teiknaður einu sinni í kóða og blittaður í hverjum ramma. Ofan á hann hreyfist
 (áfangi 2 · P04): norðurljós sem hliðrast og dofna og styrkjast, stjörnur sem
 tindra, stöku stjörnuhrap, snjór í tveimur dýptarlögum og sólarbjarmi sem púlsar.
-Titillinn hefur mjúkan bjarma og skraut, sögulínan dofnar inn og út og hnapparnir
+Merkið (v3 · V13) hefur þrepaðan bjarma og skraut, sögulínan dofnar inn og út og hnapparnir
 koma inn hver á eftir öðrum (myndin aðeins: rect og inntak eru óbreytt frá fyrsta
 ramma).
 
@@ -19,10 +19,10 @@ import random
 import pygame
 
 from .. import strings
-from ..config import COLORS, PALETTE, TITLE, UI, VERSION, WINDOW
+from ..config import COLORS, PALETTE, UI, VERSION, WINDOW
 from ..ui import layout
-from ..ui.widgets import (PX, Button, button_list_input, draw_text_spec, focus_first,
-                          glow_text, mix)
+from ..ui.widgets import (PX, Button, anchored_rect, button_list_input, draw_text_spec,
+                          focus_first, mix, stepped_glow)
 from .base import GameState
 
 L = layout.MAIN_MENU
@@ -129,10 +129,14 @@ SUN_CORE_RADIUS = 22
 SUN_CORE_COLOR = PALETTE["Y"]
 # Titill: bjarmi, púls og skraut undir.
 TITLE_GLOW_COLOR = COLORS["lamp"]
-TITLE_GLOW_SPREAD = 20
-TITLE_GLOW_STRENGTH = 1
 TITLE_GLOW_PULSE_S = 4.8
 TITLE_GLOW_MIN = 0.55
+# v3 · V13: merki leiksins (grid `logo_solhvorf`, content/packs/v13_ui.py) teiknað ×8 á
+# L["title"]["pos"] í stað texta; þrepaður bjarmi á bak við stafina, aldrei ofan á þeim.
+LOGO_SPRITE = "logo_solhvorf"
+LOGO_SCALE = 8
+LOGO_GLOW_CELL = 4                 # bjarminn vex í hálfum pixlum merkisins …
+LOGO_GLOW_STEPS = (4, 8, 12)       # … þrjú þrep út frá stöfunum (px)
 ORNAMENT_Y = 214
 ORNAMENT_HALF_W = 210
 ORNAMENT_COLOR = COLORS["focus"]
@@ -521,6 +525,22 @@ def _title_ornament(w):
     return surf
 
 
+def logo_layers(assets):
+    """(bjarmi, merki): merkið `logo_solhvorf` ×LOGO_SCALE og þrepaður bjarmi þess í
+    TITLE_GLOW_COLOR, tvær myndir af sömu stærð (merkið í (pad, pad)). Kallandinn
+    teiknar bjarmann fyrst og merkið ofan á."""
+    base = assets.sprite(LOGO_SPRITE, outline=False)
+    w, h = base.get_size()
+    logo = pygame.transform.scale(base, (w * LOGO_SCALE, h * LOGO_SCALE))
+    pad = LOGO_GLOW_STEPS[-1]
+    glow = stepped_glow(logo, TITLE_GLOW_COLOR, pad, steps=LOGO_GLOW_STEPS,
+                        cell=LOGO_GLOW_CELL)
+    text = pygame.Surface(glow.get_size(), pygame.SRCALPHA)
+    text.fill((0, 0, 0, 0))
+    text.blit(logo, (pad, pad))
+    return glow, text
+
+
 class MainMenuState(GameState):
     def __init__(self, game=None):
         super().__init__(game)
@@ -584,9 +604,8 @@ class MainMenuState(GameState):
     def _title_layers(self, assets):
         if self._title is None:
             spec = L["title"]
-            glow, text = glow_text(assets, TITLE, spec["size"], UI["text"],
-                                   TITLE_GLOW_COLOR, TITLE_GLOW_SPREAD, TITLE_GLOW_STRENGTH)
-            pos = text.get_rect(center=spec["pos"]).topleft
+            glow, text = logo_layers(assets)
+            pos = anchored_rect(text.get_size(), spec["pos"]).topleft
             orn = _title_ornament(WINDOW[0])
             orn_pos = orn.get_rect(center=(spec["pos"][0], ORNAMENT_Y)).topleft
             self._title = (glow, text, pos, orn, orn_pos)
@@ -598,6 +617,7 @@ class MainMenuState(GameState):
             spec = L["story"]
             img = assets.font(spec["size"]).render(strings.STORY[index], True,
                                                    pygame.Color(UI["text"]))
+            img = img.copy()            # V13: set_alpha að neðan; myndin úr letrinu er sameiginleg
             self._story_imgs[index] = img
         return img
 
@@ -617,7 +637,7 @@ class MainMenuState(GameState):
         story = self._story_img(assets, idx)
         story.set_alpha(story_alpha(self.story_ms - (self.story_ms // STORY_LINE_MS)
                                     * STORY_LINE_MS))
-        surf.blit(story, story.get_rect(center=L["story"]["pos"]))
+        surf.blit(story, anchored_rect(story.get_size(), L["story"]["pos"]))
         t_ms = t * 1000.0
         for i, b in enumerate(self.buttons):
             off = intro_offset(i, t_ms)
