@@ -352,6 +352,22 @@ class Jolakottur(Boss):
         hit = raycast_wall(self._is_wall, p0, p1)
         return p0, (Vector2(hit) if hit is not None else p1)
 
+    def threat_shapes(self):
+        """v3 · V06: sjálfgildi Enemy og, meðan Stökkið miðar (`pounce_aiming()`) eða
+        áhlaupið stendur, lína þess: Attack("segment", damage=0) úr `pounce_line()` með
+        breidd kattarins (snerting = radíus kattarins + radíus Sunnu). Breytir engu."""
+        shapes = super().threat_shapes()
+        if self.dead or self.pattern != "pounce":
+            return shapes
+        jumping = self.fsm.state == "active" and self.pounce_sub == "jump"
+        if not (self.pounce_aiming() or jumping):
+            return shapes
+        p0, p1 = self.pounce_line()
+        cfg = self.pattern_cfg("pounce")
+        shapes.append(Attack("segment", damage=0, telegraph_ms=cfg["tele"], active_ms=0,
+                             source=self, p0=p0, p1=p1, width=2 * self.radius))
+        return shapes
+
     def tele_pounce(self):
         cfg = self.pattern_cfg("pounce")
         self.pounce_count = int(cfg["chain"][self.phase - 1])

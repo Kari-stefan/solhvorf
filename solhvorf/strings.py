@@ -776,3 +776,66 @@ SMOKE_REPORT.update({
     "live_runs": "Lifandi RunState: {runs} · hlustendur: {listeners}",
     "watchdog": "inngrip varðhunds: {n}",
 })
+
+# ── v3 · V06 ──
+
+# V06 · invariants, mörg seeds og umsátur (qa/invariants.py, qa/siege.py, main.py)
+CLI.update({
+    "invariants": "með --smoke: reglur leiksins (qa/invariants.py) athugaðar eftir hvert "
+                  "skref; brot á reglu í raise-ham stöðvar keyrsluna með skilakóða 1",
+    "smoke_seed": "með --smoke: seed allra runa og botsins (sjálfgefið fasta seed-ið "
+                  "WORLD[\"fallback_seed\"])",
+    "smoke_siege": "með --smoke: umsátur; hvert run fer beint í Boss-salinn og Bossinn er "
+                   "ekki drepinn fyrr en eftir 180 s leiktíma",
+    "smoke_nodraw": "með --smoke: engin teikning, aðeins rökfræði leiksins (hraðara)",
+})
+SMOKE_REPORT.update({
+    "violation": "BROT {id} í skrefi {step} (seed {seed}, hæð {biome}): {msg}",
+    "invariants": "invariants: {n} brot safnað ({ids})",
+    "invariants_none": "engin",
+    "siege_boss": "umsátur ({boss}): hæsti fasi {n}, mynstur {used}/{total}",
+    "siege_unused": "VIÐVÖRUN: ónotað mynstur ({boss}): {names}",
+    "siege_fall": "umsátur ({boss}): bardagar {fights}, féll af damage {fell}, "
+                  "lengsti bardagi {s:.0f} s",
+})
+# Lýsing hvers brots (Violation.msg); lyklarnir eru reglan og afbrigði hennar.
+INVARIANTS = {
+    "I01": "lýsi {oil} utan bilsins [0, {max_oil}]",
+    "I02_hp": "líf {hp}, hámark {max_hp}, þak {cap}: ekki 0 ≤ líf ≤ hámark ≤ þak",
+    "I02_silver": "silfur {silver} < 0",
+    "I02_nan": "NaN í {name}",
+    "I03_finite": "staða {what} er ekki endanleg ({x}, {y})",
+    "I03_bounds": "Sunna utan korts á tile {tile}",
+    "I03_wall": "Sunna í vegg á ({x:.1f}, {y:.1f})",
+    "I04_bounds": "{enemy} utan korts á tile {tile}",
+    "I04_wall": "{enemy} á vegg-tile {tile}",
+    "I05": "{boss} utan salarins á ({x:.1f}, {y:.1f})",
+    "I06": "{enemy} utan herbergis bardagans í {ms:.0f} ms",
+    "I07": "bardagi í herbergi {room} án framvindu í {s:.1f} s",
+    "I08": "högg frá {source} án viðvörunar 250–5000 ms á undan",
+    "I09": "högg frá {source} gerði {amount} damage",
+    "I10_count": "{n} lifandi verur í bardaga (mest {max})",
+    "I10_pool": "{enemy} er ekki í pool bardagans ({pool})",
+    "I11": "{enemy} ósnertanleg í {s:.1f} s",
+    "I12": "{boss} óskynjanlegur í {s:.1f} s",
+    "I13_cleared": "hurð herbergis {room} lokuð eftir room_cleared",
+    "I13_locked": "Sunna ekki inni og laus þegar herbergi {room} læstist",
+    "I13_gates": "herbergi {room}: hurðir læstar {locked}, bardagi virkur {active}",
+    "I14_count": "{n} × {kind} á hæð {biome}",
+    "I14_stairs": "stigi á hæð {biome} áður en Bossinn féll",
+    "I15_depth": "dýpt staflans {n} (mest {max})",
+    "I15_overlay": "yfirlag {state} án RunState undir",
+    "I16": "{box} er ekki svartur þegar ekkert sést",
+    "I17": "atburðurinn {event} var sendur ({detail})",
+    "I18": "Boss óaðgengilegur: {boss} með óbreytt HP {hp} í {s:.0f} s",
+    "I19": "Sunna lokuð inni á tile {tile} án bardaga",
+    "I20_runs": "{runs} RunState á lífi við run_started",
+    "I20_listeners": "hlustendur {n} > grunnlína {base} + {slack}",
+    "I21": "save_data er ekki JSON: {error}",
+}
+INVARIANT_BOXES = {
+    "boss_strip": "Boss-ræman",
+    "banner": "Borðakassinn",
+    "hint": "Ábendingakassinn",
+    "prompt": "[E]-kassinn",
+}

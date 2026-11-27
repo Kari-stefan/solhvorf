@@ -91,6 +91,10 @@ class Game:
         self.smoke_runs = 0            # run sem smoke hefur byrjað (upphafshæðin í hring)
         self.smoke_stats = None        # talning smoke-keyrslu (--smoke-report)
         self._smoke_overlay = None     # yfirlag sem smoke-tikkið sá síðast ofan á RunState
+        # v3 · V06: --smoke-seed, --invariants og --smoke-siege (aðeins í smoke)
+        self.smoke_seed = None         # seed allra runa og botsins (None = fallback_seed)
+        self.invariants = None         # qa.invariants.Invariants
+        self.siege = None              # qa.siege.SiegeDirector
         self._seed_rng = random.SystemRandom()
         self.show_fps = False
         self.accumulator = 0.0
@@ -127,8 +131,10 @@ class Game:
             self.running = False
         return steps
 
-    def _advance(self, frame_dt, events):
-        """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning."""
+    def advance_logic(self, events, frame_dt=FIXED_DT):
+        """Rökfræði eins ramma án teikningar (v3 · V06): inntak, víxlar, fixed-timestep
+        uppfærslur og audio.update. Skilar fjölda skrefa. `_advance` kallar á þetta og
+        teiknar svo; `--smoke-nodraw` (Game.run með draw=False) og V17 nota þetta eitt."""
         frame_dt = min(float(frame_dt), MAX_FRAME_DT)
         self.frame_dt = frame_dt
 
@@ -158,6 +164,12 @@ class Game:
             self.accumulator = 0.0      # afgangi er hent (kafli 22)
 
         self.audio.update(frame_dt)
+        return steps
+
+    def _advance(self, frame_dt, events):
+        """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning."""
+        steps = self.advance_logic(events, frame_dt)
+        frame_dt = self.frame_dt
 
         alpha = self.accumulator / FIXED_DT
         self.stack.draw(self.screen, alpha)
@@ -202,8 +214,19 @@ class Game:
                       spec["size"], UI["focus"], spec["align"])
             y += spec["line_h"]
 
-    def run(self, smoke_steps=None, screenshot=None):
+    def run(self, smoke_steps=None, screenshot=None, invariants=False, siege=False,
+            seed=None, draw=True):
+        """Leikurinn (smoke_steps=None) eða `--smoke N`. Skilar skilakóðanum.
+
+        v3 · V06 (aðeins með smoke_steps): `invariants` (--invariants) athugar reglurnar í
+        qa/invariants.py eftir hvert skref; `siege` (--smoke-siege) setur umsátrið
+        (qa/siege.py) í stað smoke-tikksins og SmokeBot; `seed` (--smoke-seed) er seed
+        allra runa og botsins (None = WORLD["fallback_seed"]); `draw=False`
+        (--smoke-nodraw) keyrir aðeins advance_logic. Sjálfgildin gefa sömu hegðun og
+        áður. Brot í raise-ham: smoke hættir, ein lína prentuð og skilakóðinn er 1."""
         from .states.boot import BootState
+        code = 0
+        inv = None
         if smoke_steps is None:
             self.stack.switch(BootState(self))     # BootState → MainMenuState
             while self.running:
@@ -215,16 +238,30 @@ class Game:
             self.smoke = True
             self._track_smoke()
             self._smoke_boot()
-            seed = WORLD["fallback_seed"]
+            seed = WORLD["fallback_seed"] if seed is None else int(seed)
+            self.smoke_seed = seed
+            director = None
+            if invariants:                  # ÁÐUR en fyrsta run hefst (utan scope runsins)
+                from .qa.invariants import Invariants
+                inv = self.invariants = Invariants(self, draw=draw, siege=siege)
+            if siege:
+                from .qa.siege import SiegeDirector
+                director = self.siege = SiegeDirector(self)
             self.start_run()
-            bot = SmokeBot(seed)
+            if director is not None:
+                from .qa.siege import SiegeBot
+                bot = SiegeBot(seed)
+            else:
+                bot = SmokeBot(seed)
             last_hub = None             # v3 · V02: weakref, svo gamla baðstofan haldist ekki
             for i in range(int(smoke_steps)):
                 if not self.running or len(self.stack) == 0:
                     self.running = True
                     self.stack.clear()
                     self.start_run()
-                if (i + 1) % SMOKE_SKIP_STEPS == 0:
+                if director is not None:
+                    director.update(i)
+                elif (i + 1) % SMOKE_SKIP_STEPS == 0:
                     self.smoke_tick()
                 top = self.stack.top
                 if isinstance(top, HubState) and (last_hub is None or last_hub() is not top):
@@ -233,11 +270,41 @@ class Game:
                 # Yfirlag eða opið spjald í baðstofunni: botinn má ýta á Esc.
                 overlay = top is not None and (getattr(top, "is_overlay", False)
                                                or getattr(top, "panel", None) is not None)
-                self.step_frame(FIXED_DT, bot.events(i, overlay=overlay))
+                if director is not None:
+                    events = bot.events(i, overlay=overlay, game=self)
+                else:
+                    events = bot.events(i, overlay=overlay)
+                if draw:
+                    self.step_frame(FIXED_DT, events)
+                else:
+                    self.advance_logic(events)
+                    if len(self.stack) == 0:
+                        self.running = False
+                if inv is not None:
+                    broken = inv.after_step(i + 1)
+                    if broken:
+                        self._print_violation(broken[0], i + 1)
+                        code = 1
+                        break
         if screenshot is not None:
             self.save_screenshot(screenshot)
         self.close()
-        return 0
+        if inv is not None and code == 0:
+            broken = inv.finish()           # t.d. run_ended þegar leiknum var lokað
+            if broken:
+                self._print_violation(broken[0], int(smoke_steps))
+                code = 1
+        return code
+
+    def _print_violation(self, violation, step):
+        """v3 · V06: `BROT {id} í skrefi {step} (seed {seed}, hæð {biome}): {msg}`."""
+        from .states.run import RunState
+        run = next((s for s in reversed(self.stack.states) if isinstance(s, RunState)), None)
+        seed = run.ctx.seed if run is not None else self.smoke_seed
+        biome = run.ctx.biome_index if run is not None else "-"
+        print(strings.SMOKE_REPORT["violation"].format(
+            id=violation.id, step=step, seed=seed, biome=biome, msg=violation.msg),
+            flush=True)
 
     # ── --benchmark (kafli 27, „Álagspróf“) ──────
     def run_benchmark(self, frames=BENCH_FRAMES, warmup=BENCH_WARMUP_FRAMES):
@@ -495,13 +562,19 @@ class Game:
         lines.append(R["live_runs"].format(runs=live_run_states(),
                                            listeners=self.events.listener_count()))
         lines.append(R["watchdog"].format(n=stats.get("watchdog", 0)))
+        # v3 · V06: söfnuð brot (--invariants) og umsátrið (--smoke-siege)
+        if self.invariants is not None:
+            lines.append(self.invariants.report_line())
+        if self.siege is not None:
+            lines.extend(self.siege.report_lines())
         return lines
 
     def new_seed(self):
         """Nýtt run-seed úr random.SystemRandom() (1..2³¹ − 1); --smoke notar alltaf
-        WORLD["fallback_seed"]. Kortagerð og bardagi nota aðeins random.Random(seed)."""
+        WORLD["fallback_seed"] (v3 · V06: eða --smoke-seed). Kortagerð og bardagi nota
+        aðeins random.Random(seed)."""
         if self.smoke:
-            return WORLD["fallback_seed"]
+            return WORLD["fallback_seed"] if self.smoke_seed is None else self.smoke_seed
         return self._seed_rng.randint(SEED_MIN, SEED_MAX)
 
     def fade(self, ms=UI["fade_ms"]):

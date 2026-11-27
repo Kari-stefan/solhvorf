@@ -216,6 +216,24 @@ class Enemy(Actor):
         if collision is not None and a in collision.attacks:
             collision.attacks.remove(a)
 
+    # ── v3 · V06: viðvaranir utan CollisionSystem ──
+    def threat_shapes(self):
+        """Viðvaranir verunnar sem eru EKKI í `world.collision.attacks` (list af Attack).
+
+        Sjálfgefið: `[self.warning]` ef veran á `warning` (Attack sem aðeins er teiknað,
+        t.d. línuviðvörun áhlaups Nátttröllsins, Nykurs og Þorgeirsbola, hringir Grýlu og
+        Hurðaskellis, Kuldaský Skottu) og hún er ekki í collision.attacks; annars []. Dauð
+        vera teiknar enga viðvörun og skilar []. Breytir engu (invariant I08 og skynjun
+        V17 lesa þetta)."""
+        warning = getattr(self, "warning", None)
+        if warning is None or self.dead:
+            return []
+        collision = getattr(self.world, "collision", None)
+        attacks = getattr(collision, "attacks", None)
+        if attacks and any(a is warning for a in attacks):
+            return []
+        return [warning]
+
     # ── Viðbrögð ──────────────────────────────────
     def on_flare(self):
         if self.dead:

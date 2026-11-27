@@ -106,6 +106,7 @@ class WaveDirector:
         self.enemies = []
         self.rng = None
         self.elite_id = None
+        self.pool = {}               # v3 · V06: pool bardagans (eftir krókum; invariant I10)
         self._tiles = []             # gólf-tiles herbergisins (tx, ty)
         self._since_wave_ms = 0.0    # tími síðan síðasta wave var öll komin
 
@@ -117,6 +118,7 @@ class WaveDirector:
         self.waves = []
         self.pending = []
         self.enemies = []
+        self.pool = {}               # v3 · V06
         self._tiles = []
         self._since_wave_ms = 0.0
 
@@ -135,6 +137,7 @@ class WaveDirector:
         self.rng = rng
         self.elite_id = elite_id
         self.wave_budgets = split_budget(budget)
+        self.pool = dict(pool)       # v3 · V06: raunverulegt pool bardagans (I10 les það)
         self.waves = plan_waves(budget, pool, caps, rng)
         self._tiles = [(tx, ty) for tx, ty in room.interior_tiles()
                        if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
