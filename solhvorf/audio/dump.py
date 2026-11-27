@@ -12,6 +12,10 @@ Skrifar í DIR:
   RMS, dBA50, klemmd sýni, orka < 100 / 100–300 / > 300 Hz, ráðandi tíðni og „í lagi“
   eða það sem fellur (`analysis.checks`),
 - `mixes.txt`: blöndurnar sex með sjálfgildum og með allt á 1,0.
+- `music/` (v3 · V15): `<lag>_<stofn>.wav` (ein lengd stofns), `<lag>_<ástand>.wav`
+  (blanda yfir eina lengd lagsins með drón hæðarinnar á music × master = 1, fyrir hvert
+  ástand lagsins) og `metrics.txt` (lengd, toppur, RMS, dBA50, % yfir 300 Hz, klemmd
+  sýni, samskeyti og „í lagi“ eða það sem fellur; `music.stem_checks` / `mix_checks`).
 
 Leikurinn les aldrei hljóðskrár; þetta er úttak eins og `--screenshot`. Hvorki
 gluggi né pygame. Neitar slóð sem er `save/` eða undir henni (skilar 1 áður en
@@ -30,7 +34,8 @@ from array import array
 from .. import strings
 from ..config import AUDIO, SAVE_PATH
 from ..meta.save import default_save
-from . import analysis, sounds
+from . import analysis, music, sounds
+from .music_tracks import TRACKS
 
 SR = AUDIO["sample_rate"]
 SAMPLE_WIDTH = 2                      # 16 bita
@@ -61,7 +66,21 @@ TEXT = {
                     "toppur summu (dBFS; > 0 = klemmt í SDL) og hlutfall klemmdra sýna",
     "mix_all": "Blöndur, allt á 1,0",
     "mix_line": "  {name:12s} {peak:+5.1f} dBFS, klemmt {pct:5.2f}%  ({parts})",
+    # ── v3 · V15: music/metrics.txt ──
+    "music_done": "--audio-dump: tónlist {n} stofnar og {m} blöndur í {path}",
+    "music_header": ("# {id:18s} {s:>6s} {peak:>6s} {rms:>6s} {dba:>6s} {b2:>5s} "
+                     "{clip:>6s} {seam:>6s} {raw:>6s}  {res}"),
+    "music_row": ("{id:20s} {s:6.2f} {peak:6.1f} {rms:6.1f} {dba:6.1f} {b2:5.1f} "
+                  "{clip:6d} {seam:6.2f} {raw:6.2f}  {res}"),
+    "music_cols": {"id": "lag_stofn/ástand", "s": "s", "peak": "toppur",
+                   "rms": "RMS", "dba": "dBA50", "b2": ">300%", "clip": "klemmd",
+                   "seam": "samsk%", "raw": "halli%", "res": "niðurstaða"},
+    "music_note": ("# samsk% = stökk í samskeytum umfram stærsta skref í 64 sýnum hvorum "
+                   "megin (music.seam_jump); halli% = |s[0] - s[-1]| / toppur "
+                   "(analysis seam_rel). Blöndur: drón hæðarinnar á music × master = 1; "
+                   "klemmd = sýni yfir 32767."),
 }
+MUSIC_DIR = "music"
 
 
 def _norm(path):
@@ -181,7 +200,85 @@ def dump(out_dir):
                   f, indent=1, ensure_ascii=False)
     with open(os.path.join(out_dir, "mixes.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(mix_txt) + "\n")
-    return {"sounds": len(sounds.ALL_IDS), "mixes": len(analysis.WORST_MIXES)}
+    stems, state_mixes = dump_music(os.path.join(out_dir, MUSIC_DIR))
+    return {"sounds": len(sounds.ALL_IDS), "mixes": len(analysis.WORST_MIXES),
+            "music_stems": stems, "music_mixes": state_mixes}
+
+
+# ── Tónlist (v3 · V15) ────────────────────────────
+_music_memo = {}                      # lykill → (sýnin sem voru mæld, mæling)
+
+
+def _memo_measure(key, samples, loop):
+    """analysis.measure geymt meðan sýnin eru þau sömu (sama array-hlutur); dump keyrt
+    oftar en einu sinni í sama ferli (próf) mælir þá ekki aftur."""
+    hit = _music_memo.get(key)
+    if hit is not None and hit[0] is samples:
+        return hit[1]
+    m = analysis.measure(samples, loop=loop)
+    _music_memo[key] = (samples, m)
+    return m
+
+
+def music_stem_rows():
+    """[(nafn, sýni, mæling, samskeyti, athugasemdir)] fyrir hvern stofn hvers lags."""
+    rows = []
+    for tid in TRACKS:
+        pcm = music.build_track(tid)
+        for name, samples in pcm.items():
+            m = _memo_measure(("stem", tid, name), samples, True)
+            seam = music.seam_jump(samples)
+            rows.append((f"{tid}_{name}", samples, m, seam,
+                         music.stem_checks(name, m, seam)))
+    return rows
+
+
+def music_mix_rows():
+    """[(nafn, int16-sýni, mæling, toppur, klemmd, athugasemdir)] fyrir hvert ástand
+    hvers lags, með drón hæðarinnar á music × master = 1 (music.state_mix)."""
+    rows = []
+    for tid in TRACKS:
+        pcm = music.build_track(tid)
+        for state in music.track_states(tid):
+            acc = music.state_mix(tid, state, pcm=pcm)
+            peak = max((abs(v) for v in acc), default=0.0)
+            over = sum(1 for v in acc if abs(v) > music.INT16_MAX)
+            pcm16 = music.to_int16(acc)
+            key = ("mix", tid, state)
+            hit = _music_memo.get(key)
+            if hit is not None and hit[0] == pcm16:
+                m = hit[1]
+            else:
+                m = analysis.measure(pcm16)
+                _music_memo[key] = (pcm16, m)
+            rows.append((f"{tid}_{state}", pcm16, m, peak, over, music.mix_checks(peak)))
+    return rows
+
+
+def dump_music(out_dir):
+    """DIR/music: stofnar og ástandsblöndur hvers lags sem WAV og metrics.txt; skilar
+    (fjöldi stofna, fjöldi blandna)."""
+    os.makedirs(out_dir, exist_ok=True)
+    T = TEXT
+    lines = [T["music_header"].format(**T["music_cols"]), T["music_note"]]
+    stems = music_stem_rows()
+    for name, samples, m, seam, fails in stems:
+        write_wav(os.path.join(out_dir, f"{name}.wav"), samples)
+        lines.append(T["music_row"].format(
+            id=name, s=m["seconds"], peak=m["peak_dbfs"], rms=m["rms_dbfs"],
+            dba=m["dba50"], b2=m["above_300"] * PCT, clip=m["clipped"], seam=seam * PCT,
+            raw=m.get("seam_rel", 0.0) * PCT,
+            res=T["ok"] if not fails else "; ".join(fails)))
+    mixes = music_mix_rows()
+    for name, samples, m, peak, over, fails in mixes:
+        write_wav(os.path.join(out_dir, f"{name}.wav"), samples)
+        lines.append(T["music_row"].format(
+            id=name, s=m["seconds"], peak=analysis.db(peak / analysis.FS),
+            rms=m["rms_dbfs"], dba=m["dba50"], b2=m["above_300"] * PCT, clip=over,
+            seam=0.0, raw=0.0, res=T["ok"] if not fails else "; ".join(fails)))
+    with open(os.path.join(out_dir, "metrics.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return len(stems), len(mixes)
 
 
 def parse_args(argv):
@@ -209,6 +306,8 @@ def main(argv=None):
         result = dump(out_dir)
         print(TEXT["done"].format(n=result["sounds"], m=result["mixes"], path=out_dir,
                                   s=time.perf_counter() - t0))
+        print(TEXT["music_done"].format(n=result["music_stems"], m=result["music_mixes"],
+                                        path=os.path.join(out_dir, MUSIC_DIR)))
         return 0
     except Exception:
         traceback.print_exc()

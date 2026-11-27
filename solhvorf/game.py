@@ -54,6 +54,7 @@ BENCH_FRAMES = 600                      # 10 s × 60 rammar
 BENCH_WARMUP_FRAMES = 60                # ekki taldir (skyndiminni fyllast)
 BENCH_LIMIT_MS = 16.6                   # meðaltal yfir þessu → skilakóði 1
 BENCH_PERCENTILE = 0.95
+BENCH_P99_LIMIT_MS = 25.0               # v3 · V15: --benchmark --audio, 99. hundraðshluti
 _DEFAULT_SAVE_PATH = object()           # Game(save_path=...) ekki gefið
 _SAVE_LOG = logging.getLogger("solhvorf.save")   # V08: vistun sem bregst
 # Aðgerðir sem víxla stillingu hvar sem er (kafli 7): (aðgerð, lykill í settings)
@@ -554,13 +555,15 @@ class Game:
             flush=True)
 
     # ── --benchmark (kafli 27, „Álagspróf“) ──────
-    def run_benchmark(self, frames=BENCH_FRAMES, warmup=BENCH_WARMUP_FRAMES):
+    def run_benchmark(self, frames=BENCH_FRAMES, warmup=BENCH_WARMUP_FRAMES,
+                      frame_times=None):
         """Boss-salur 1. hæðar (fallback_seed) án Boss-bardaga, fyllt upp í
         BENCH_ENEMIES óvini, BENCH_PROJECTILES skot og BENCH_PARTICLES agnir í hverjum
         ramma. Hver rammi er eitt update-skref (FIXED_DT) og öll teikningin, tímasett
         með perf_counter(); flip() og klukkubið (aðeins í glugga) eru utan mælingar.
         Ekkert er vistað á disk. Skilar {"mean_ms", "p95_ms", "min_fps", "frames",
-        "enemies", "projectiles", "particles"}."""
+        "enemies", "projectiles", "particles"}. v3 · V15: sé listi `frame_times` gefinn
+        fær hann ms hvers talins ramma (--benchmark --audio reiknar 99. hundraðshluta)."""
         from .states.run import RunState
         self.saves = SaveManager(None)          # vistun aðeins í minni
         self.stack.clear()
@@ -582,6 +585,8 @@ class Game:
             ms = (perf() - t0) * MS_PER_S
             if i >= warmup:
                 times.append(ms)
+                if frame_times is not None:         # v3 · V15
+                    frame_times.append(ms)
             if not self.headless:
                 self.present()                      # v3 · V09: skjárinn í gluggann
                 pygame.display.flip()

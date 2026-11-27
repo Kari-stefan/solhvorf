@@ -263,6 +263,8 @@ def test_m9_menu_and_hub_have_no_music(m9_run_game):
     assert audio.music == "drone_hraun"                 # floor_entered 1. hæðar
     m9_run_game.stack.switch(HubState(m9_run_game))
     assert audio.music is None
+    # v3 · V15 (S11): baðstofan fær tónlist; bíður samsetningar (hub.py: set_track)
+    assert audio.track == "badstofa"
 
 
 def test_m9_pause_esc_plays_ui_back(m9_run_game):

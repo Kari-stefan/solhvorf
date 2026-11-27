@@ -12,6 +12,12 @@ Boss-lagið verða aldrei klippt og fá aldrei styrk brellna. `update()` hreinsa
 Tímamörkin (retrigger, fade, endir brellu) eru mæld með klukku AudioManager
 (`update(dt)`), ekki veggklukku.
 
+Tónlist (v3 · V15, `music.py`): `self.player` (MusicPlayer, aðeins virkt hljóð) smíðar
+lögin í bakgrunni og spilar stofnana á rásum 2–5; `set_track(id)` velur lag (`track`),
+atburðirnir (floor_entered, doors_locked, room_cleared, boss_started, oil_changed,
+oil_empty, boss_defeated, run_ended) velja ástand þess og `duck_pause(on)` lækkar alla
+tónlist (stofna, drón og Boss-lag) í × PAUSE_GAIN. Stofnar fara aldrei gegnum `play()`.
+
 Talning (v3 · V07): `requests[id]` (beðið), `counts[id]` (spilað) og
 `dropped[id][ástæða]` (fellt; ástæður í DROP_REASONS), svo að fyrir hvert id gildir
 beðið = spilað + fellt. Beiðni innan retrigger_ms er felld en hækkar styrk
@@ -22,8 +28,9 @@ línu per id sem var beðið um.
 import pygame
 
 from .. import strings
-from ..config import AUDIO, BOSSES
+from ..config import AUDIO, BOSSES, LAMP
 from . import policy, sounds
+from .music import BIOME_TRACKS, BOSS_TRACKS, PAUSE_GAIN, MusicPlayer      # v3 · V15
 
 MUSIC_CHANNEL = policy.DRONE_CHANNEL
 BOSS_CHANNEL = policy.BOSS_CHANNEL
@@ -109,6 +116,10 @@ class AudioManager:
         self._boss_target = 0.0
         self._boss_rate = 0.0            # gain per ms
         self._paused = False             # v3 · V09: pause() án resume() (fókus farinn)
+        # v3 · V15: tónlist
+        self.track = None                # lagið sem var valið (set_track), eða None
+        self._duck = 1.0                 # duck_pause: × PAUSE_GAIN á alla tónlist
+        self.player = MusicPlayer(self) if self.enabled else None
         if self.enabled and events is not None:
             self._subscribe(events)
 
@@ -119,6 +130,12 @@ class AudioManager:
         self._plays = []
         self._music_on = None
         self._boss_on = False
+        player, self.player = self.player, None        # v3 · V15
+        if player is not None:
+            try:
+                player.stop()
+            except Exception:
+                pass
 
     # ── Mixer og hleðsla ──────────────────────────
     def init(self):
@@ -174,12 +191,15 @@ class AudioManager:
         return float(s["music_volume"]) * float(s["master_volume"])
 
     def _refresh_volumes(self):
-        """Drón og Boss-lag: music × master × fade. Brellur: sfx × master × gain
-        færslunnar, mest 1,0; rás undir RESERVED_CHANNELS fær aldrei styrk brellu."""
+        """Drón og Boss-lag: music × master × fade × pása. Stofnar tónlistar (V15):
+        music × master × gain stofnsins × pása. Brellur: sfx × master × gain færslunnar,
+        mest 1,0; rás undir RESERVED_CHANNELS fær aldrei styrk brellu."""
         try:
-            mv = self._music_volume()
+            mv = self._music_volume() * self._duck
             pygame.mixer.Channel(MUSIC_CHANNEL).set_volume(mv * self._music_gain)
             pygame.mixer.Channel(BOSS_CHANNEL).set_volume(mv * self._boss_gain)
+            if self.player is not None:
+                self.player.refresh_volumes(mv)
             sv = self._sfx_volume()
             top = policy.MAX_CHANNEL_VOLUME
             for entry in self._plays:
@@ -416,6 +436,8 @@ class AudioManager:
             self._update_music(ms)
             self._update_boss(ms)
             self._keep_loops()
+            if self.player is not None:                # v3 · V15: smíði og stofnar
+                self.player.update(ms / MS_PER_S, paused=self._paused)
             self._refresh_volumes()
         except Exception:
             self._disable()
@@ -430,8 +452,48 @@ class AudioManager:
         self._boss_on = False
         self._boss_gain = self._boss_target = 0.0
         self._plays = []
+        self.track = None                              # v3 · V15
+        self._duck = 1.0
         try:
+            if self.player is not None:
+                self.player.stop()
             pygame.mixer.stop()
+        except Exception:
+            self._disable()
+
+    # ── Lög (v3 · V15) ────────────────────────────
+    def set_track(self, track_id):
+        """Lag tónlistarinnar (music.TRACKS, eftir TRACK_FALLBACK: "badstofa" →
+        "valmynd" í ástandinu hvild; None = þögn). Sama lag: aðeins ástandið breytist,
+        lagið er ekki endurræst. Annað lag: það gamla dofnar út, svo ræsist það nýja
+        (þegar það er smíðað). Lag sem er ekki til þagnar (aðeins drón)."""
+        if not self.enabled or self.player is None:
+            return
+        self.track = track_id
+        try:
+            self.player.set_track(track_id)
+            self._refresh_volumes()
+        except Exception:
+            self._disable()
+
+    def duck_pause(self, on):
+        """Pásuvalmyndin: öll tónlist (stofnar, drón, Boss-lag) × PAUSE_GAIN meðan on."""
+        if not self.enabled:
+            return
+        self._duck = PAUSE_GAIN if on else 1.0
+        self._refresh_volumes()
+
+    @property
+    def music_state(self):
+        """Ástand lagsins (valmynd, hvild, konnun, bardagi, lagt, myrkur, lok) eða None."""
+        return self.player.state if self.player is not None else None
+
+    def _music_event(self, fn, *args):
+        if self.player is None:
+            return
+        try:
+            fn(*args)
+            self._refresh_volumes()
         except Exception:
             self._disable()
 
@@ -483,6 +545,11 @@ class AudioManager:
         bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
         bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
         bus.subscribe("run_ended", self._on_run_ended, owner=self)
+        # v3 · V15: ástand tónlistarinnar
+        bus.subscribe("doors_locked", self._on_doors_locked, owner=self)
+        bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
+        bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
+        bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
 
     def _event_handler(self, cond, sound_id):
         def handler(**data):
@@ -494,14 +561,27 @@ class AudioManager:
     def _on_boss_started(self, boss_id=None, **_):
         cfg = BOSSES.get(boss_id)
         self.set_boss_layer(True, cfg["intro_ms"] if cfg else 0.0)
+        # v3 · V15: Boss-lag (V30) eða bardagi á lagi hæðarinnar
+        track = BOSS_TRACKS.get(boss_id)
+        if track is not None:
+            self.set_track(track)
+        elif self.player is not None:
+            self._music_event(self.player.set_state, "bardagi")
 
     def _on_boss_defeated(self, **_):
         self.set_boss_layer(False, BOSS_FADE_OUT_MS)
+        if self.player is not None:                    # v3 · V15
+            self._music_event(self.player.set_state, "lok")
 
     def _on_floor_entered(self, biome=None, **_):
-        loop_id = sounds.DRONES.get(_biome_index(biome))
+        index = _biome_index(biome)
+        loop_id = sounds.DRONES.get(index)
         if loop_id is not None:
             self.set_music(loop_id)
+        if index in BIOME_TRACKS and self.player is not None:      # v3 · V15
+            self.set_track(BIOME_TRACKS[index])
+            self._music_event(self.player.clear_overlays)
+            self._music_event(self.player.set_state, "konnun")
 
     def _on_run_ended(self, result=None, **_):
         sound_id = RUN_END_SOUNDS.get(result)
@@ -509,3 +589,26 @@ class AudioManager:
             self.play(sound_id)
         self.set_music(None)
         self.set_boss_layer(False, RUN_END_FADE_MS)
+        if self.player is not None:                    # v3 · V15
+            self._music_event(self.player.set_state, "lok")
+
+    # ── v3 · V15: ástand tónlistarinnar ──
+    def _on_doors_locked(self, **_):
+        if self.player is not None:
+            self._music_event(self.player.set_state, "bardagi")
+
+    def _on_room_cleared(self, **_):
+        if self.player is not None:
+            self._music_event(self.player.set_state, "konnun")
+
+    def _on_oil_changed(self, oil=None, **_):
+        if self.player is None or oil is None:
+            return
+        oil = float(oil)
+        self._music_event(self.player.set_low, oil < LAMP["low_oil"])
+        if oil > 0:
+            self._music_event(self.player.set_dark, False)
+
+    def _on_oil_empty(self, **_):
+        if self.player is not None:
+            self._music_event(self.player.set_dark, True)
