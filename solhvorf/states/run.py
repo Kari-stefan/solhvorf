@@ -922,6 +922,9 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.flow.compute(floor, tx, ty)
         if self.lightmap is not None:
             self.lightmap.set_visibility(floor, visible, floor.seen, snap=snap)
+            # Samsetning bylgju 3 (V14, H): auga skugganna er til eftir fyrstu sjónlínu,
+            # líka þegar draw_world er kallað án RunState.draw; draw setur það nákvæmar.
+            self.lightmap.set_eye(self.player.pos)
 
     def _collect_lights(self, alpha=None):
         """Byggir ljósalistann: lampinn, eldstæði, Blossar og sprungur (kafli 15).
