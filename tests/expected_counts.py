@@ -24,7 +24,7 @@ EXPECTED = {
     "stat_keys": 20,
     "history_keys": 11,
     "settings": 9,
-    "save_version": 1,
+    "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
     "sounds": 29,
     "loops": 4,
