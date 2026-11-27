@@ -66,6 +66,11 @@ EVENT_SOUNDS = (
     ("telegraph", None, "telegraph"),
     ("shadow_appeared", None, "shadow"),
     ("achievement_unlocked", None, "rune"),
+    # ── V10 ── svörun þegar eitthvað virkar ekki (V22 getur beint í eigin hljóð)
+    ("damage_blocked", None, "ui_back"),
+    ("flare_denied", None, "ui_back"),
+    ("special_denied", None, "ui_back"),
+    ("brazier_denied", None, "ui_back"),
 )
 RUN_END_SOUNDS = {"victory": "victory", "death": "game_over"}
 
