@@ -18,8 +18,8 @@ from solhvorf import config, strings
 from solhvorf.config import COLORS, FIXED_DT, TILE
 from solhvorf.entities.pickup import Pickup
 from solhvorf.scenes import _new_game
-from solhvorf.scenes.base import (add_enemy, begin_fight, boss_hall, new_run, room_of,
-                                  veteran)
+from solhvorf.scenes.base import (add_enemy, begin_fight, boss_hall, new_run, protect,
+                                  room_of, veteran)
 from solhvorf.states.pause import PauseState
 from solhvorf.ui.minimap import Minimap
 from solhvorf.world import watchdog as wd
@@ -71,6 +71,8 @@ def _no_net(monkeypatch, run):
     net = getattr(run, "confinement", None)     # V01 (eftir samsetningu)
     if net is not None:
         monkeypatch.setattr(net, "update", lambda dt: None)
+        # Flutningur V01 við 20 s líka: annars væri veran komin inn í herbergið við 40 s.
+        monkeypatch.setattr(run.watchdog, "relocate", None)
 
 
 def _stuck_fight(monkeypatch, game=None, outside=1, inside=0):
@@ -180,7 +182,7 @@ def test_minimap_marks_empty_by_default_changes_nothing():
 
 def test_resolved_creatures_vanish_without_loot(monkeypatch):
     monkeypatch.setitem(config.WAVES, "reward_chance", 0)
-    game, run, room, director, enemies = _stuck_fight(monkeypatch, outside=1, inside=1)
+    game, run, room, director, enemies = _stuck_fight(monkeypatch, outside=1, inside=0)
     rewards = []
     orig = run.roll_reward
 
@@ -213,6 +215,80 @@ def test_resolved_creatures_vanish_without_loot(monkeypatch):
     assert rewards == [(room, budget)]
     assert director.pending == [] and director.waves == []
     assert all(e not in run.enemies for e in enemies)
+
+
+def _enclosed_pos(run, room):
+    """Opið tile í herberginu, fjarri Sunnu, sem lokuð tile (floor.blocked) umlykja á
+    fjóra vegu: Sunna kemst ekki að því. Skilar miðju þess."""
+    floor = run.floor
+    ptile = floor.tile_at(run.player.pos)
+
+    def open_(t):
+        return room.contains_tile(*t) and floor.is_floor_tile(*t) and not floor.is_wall(*t)
+
+    for t in room.interior_tiles():
+        ring = [(t[0] + dx, t[1] + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        if abs(t[0] - ptile[0]) + abs(t[1] - ptile[1]) < 4 or ptile in ring:
+            continue
+        if open_(t) and all(open_(r) for r in ring):
+            floor.blocked.update(ring)
+            return Vector2((t[0] + 0.5) * TILE, (t[1] + 0.5) * TILE)
+    raise AssertionError("ekkert tile til að loka af")
+
+
+def test_reachable_creature_in_room_never_vanishes(monkeypatch):
+    # Vera inni í herberginu sem Sunna nær í, án framvindu í 60 s (Sunna varin og slær
+    # ekki): viðvörunin kemur við 20 s, en hún hverfur aldrei og bardaginn heldur áfram.
+    game, run, room, director, (enemy,) = _stuck_fight(monkeypatch, outside=0, inside=1)
+    assert run.floor.tile_at(enemy.pos) in run.watchdog._reachable(room)
+    log = _record(game, "watchdog", "room_cleared", "enemy_killed")
+    for _ in range(60):
+        _tick(game, 1.0)
+        protect(run)
+    assert [d["kind"] for d in log["watchdog"]] == ["warn"]
+    assert run.watchdog.idle_ms >= 59000           # engin framvinda allan tímann
+    assert enemy.alive and not enemy.dead and enemy in run.enemies
+    assert director.active and room.state != "cleared"
+    assert log["room_cleared"] == [] and log["enemy_killed"] == []
+    assert run.hud.banner_text != BANNER
+    assert run.watchdog.interventions == 1
+
+
+def test_only_outside_creature_vanishes_at_40s(monkeypatch):
+    # Vera utan herbergisins (öryggisnet V01 óvirkt) hverfur við 40 s eins og áður; veran
+    # í herberginu sem Sunna nær í stendur eftir og bardaginn heldur áfram.
+    game, run, room, director, (out, inside) = _stuck_fight(monkeypatch, outside=1,
+                                                            inside=1)
+    assert run.floor.room_at(out.pos) is None
+    log = _record(game, "watchdog", "room_cleared", "enemy_killed")
+    _tick(game, WD["resolve_s"] - 0.5)
+    assert [d["kind"] for d in log["watchdog"]] == ["warn"] and out.alive
+    _tick(game, 1.0)
+    assert [d["kind"] for d in log["watchdog"]] == ["warn", "resolve"]
+    assert not out.alive                            # (a) utan herbergis: horfin
+    assert inside.alive and not inside.dead         # Sunna nær í hana: stendur
+    assert director.active and log["room_cleared"] == [] and log["enemy_killed"] == []
+    assert run.hud.banner_text == BANNER
+    _tick(game, WD["resolve_s"] + 5)
+    assert inside.alive and director.active
+    assert "resolve" not in [d["kind"] for d in log["watchdog"][2:]]
+
+
+def test_unreachable_creature_in_room_vanishes_at_40s(monkeypatch):
+    # (b) Vera inni í herberginu á tile sem Sunna kemst ekki að (lokuð tile allt um kring)
+    # hverfur við 40 s og bardaginn klárast eftir venjulegu leiðinni.
+    game, run, room, director, _ = _stuck_fight(monkeypatch, outside=0, inside=0)
+    enemy = add_enemy(run, "draugur", _enclosed_pos(run, room), director=director)
+    _freeze(monkeypatch, enemy)
+    tile = run.floor.tile_at(enemy.pos)
+    assert run.floor.room_at(enemy.pos) is room
+    assert tile not in run.watchdog._reachable(room)
+    log = _record(game, "watchdog", "room_cleared", "enemy_killed")
+    _tick(game, WD["resolve_s"] + 0.5)
+    assert [d["kind"] for d in log["watchdog"]] == ["warn", "resolve"]
+    assert not enemy.alive and log["enemy_killed"] == []
+    assert [d["index"] for d in log["room_cleared"]] == [room.index]
+    assert not director.active
 
 
 def test_progress_resets_clock(monkeypatch):
