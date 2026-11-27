@@ -19,6 +19,7 @@ from solhvorf.ui import layout
 
 MS = FIXED_DT * 1000.0
 L = layout.GAME_OVER
+LV = layout.VICTORY_BUTTONS     # ákvörðun aðallotu (samsetning bylgju 4): sigurskjár
 
 
 # ── Hjálparföll ───────────────────────────────────
@@ -141,7 +142,7 @@ def test_click_guard_1500_ms(game):
 def test_click_guard_victory(game):
     from solhvorf.states.hub import HubState
     state = _end_state(game, "victory")
-    center = pygame.Rect(L["btn_hub"]["rect"]).center
+    center = pygame.Rect(LV["btn_hub"]["rect"]).center
     _click(game, center)
     assert game.stack.top is state
     _steps(game, round(1600 / MS))
@@ -239,12 +240,14 @@ def test_three_buttons_and_focus(game):
     from solhvorf.states.run import RunState
     G = strings.GAME_OVER
     assert G["btn_again"] == "Aftur út í nóttina"
+    rects = {"game_over": [(270, 620, 220, 52), (530, 620, 220, 52), (790, 620, 220, 52)],
+             # ákvörðun aðallotu: á sigurskjá hægra megin svo Amma og Sunna sjáist
+             "victory": [(530, 620, 220, 52), (790, 620, 220, 52), (1050, 620, 220, 52)]}
     for which in ("victory", "game_over"):
         state = _end_state(game, which)
         assert [b.label for b in state.buttons] == [G["btn_hub"], G["btn_menu"],
                                                     G["btn_again"]]
-        assert [tuple(b.rect) for b in state.buttons] == [
-            (270, 620, 220, 52), (530, 620, 220, 52), (790, 620, 220, 52)]
+        assert [tuple(b.rect) for b in state.buttons] == rects[which]
         assert [b.focused for b in state.buttons] == [True, False, False]
     _tap(game, "d")
     _tap(game, "d")
@@ -256,6 +259,32 @@ def test_three_buttons_and_focus(game):
     _tap(game, "d")
     _tap(game, "return")
     assert isinstance(game.stack.top, RunState) and len(game.stack) == 1
+
+
+def test_victory_buttons_clear_of_amma_and_sunna(game):
+    """Ákvörðun aðallotu (samsetning bylgju 4): á sigurskjánum skarast hnapparnir
+    hvorki við Ömmu né Sunnu við bæinn (PEOPLE) né hver við annan og eru innan skjásins;
+    smellur á hvern hnapp virkar á nýja staðnum."""
+    from solhvorf.states.main_menu import MainMenuState
+    from solhvorf.states.victory import (PEOPLE, PEOPLE_SCALE, _shared_layers,
+                                         VictoryState)
+    state = _end_state(game, "victory")
+    assert isinstance(state, VictoryState)
+    screen = pygame.Rect((0, 0), WINDOW)
+    rects = [b.rect for b in state.buttons]
+    people = []
+    for (night, img, pos), (name, cx, feet) in zip(
+            _shared_layers(WINDOW, game.assets)["people"], PEOPLE):
+        r = img.get_bounding_rect().move(pos)
+        assert r.w > 0 and abs(r.centerx - cx) <= PEOPLE_SCALE * 2, name
+        people.append(r)
+    for i, r in enumerate(rects):
+        assert screen.contains(r)
+        assert r.collidelist(people) == -1
+        assert all(not r.colliderect(o) for o in rects[i + 1:])
+    _steps(game, round(1600 / MS))
+    _click(game, rects[1].center)                    # „Aðalvalmynd“ á nýja staðnum
+    assert isinstance(game.stack.top, MainMenuState)
 
 
 def test_again_button_label_fits(game):

@@ -167,6 +167,14 @@ GAME_OVER_SIDE = {
     "bottom_pad": 16,                       # textinn endar svona ofan við neðri brún
     "slide_px": 28,                         # spjöldin renna inn utan frá
 }
+# ── v3 · V20 (ákvörðun aðallotu, samsetning bylgju 4) ── sigurskjár: hnapparöðin færð til
+# hægri (x 530, 790, 1050; sama breidd og y) svo Amma og Sunna við bæinn sjáist
+# (states/victory.PEOPLE, x 268 og 316, fætur y 670–674); Game over heldur GAME_OVER
+VICTORY_BUTTONS = {
+    "btn_hub": {"rect": (530, 620, 220, 52)},
+    "btn_menu": {"rect": (790, 620, 220, 52)},
+    "btn_again": {"rect": (1050, 620, 220, 52)},
+}
 
 # ── v3 · V20: staðfesting ofan á pásu (ConfirmState) ──
 CONFIRM = {

@@ -7,7 +7,9 @@ nákvæmlega einu sinni.
 
 v3 · V20: þrír hnappar („Aftur út í nóttina“ og R), varnartíminn (Bil og LMB fyrstu
 1500 ms), spjaldið „NÆST“ og reiturinn „Nýtt“ koma úr GameOverState; „RÁÐ ÖMMU“ er
-ekki á sigurskjánum (`advice_text` → None).
+ekki á sigurskjánum (`advice_text` → None). Hnapparöðin er hægra megin
+(`layout.VICTORY_BUTTONS`: x 530, 790, 1050) svo Amma og Sunna við bæinn sjáist
+(ákvörðun aðallotu í samsetningu bylgju 4); Game over heldur sinni röðun.
 
 Áfangi 2 · P14: sólarupprásin sem verðlaun. Á SUNRISE_MS litast himinninn í lögum
 (nótt → fjólublár → rauðgulur → gullinn; efst fer hann úr COLORS["bg"] í
@@ -27,6 +29,7 @@ import pygame
 from .. import strings
 from ..config import COLORS, PALETTE, SILVER, UI
 from ..sprites import EXTRA_SPRITES
+from ..ui import layout
 from ..ui.widgets import draw_text_spec, mix
 from .game_over import L, GameOverState
 from .main_menu import (AURORA_BANDS, MOUNTAIN, MOUNTAIN_BACK, MOUNTAIN_BACK_COLOR,
@@ -142,6 +145,9 @@ SMOKE_COLOR = "#C9BFC8"
 PEOPLE = (("amma", 268, 670), ("sunna", 316, 674))   # (sprite, miðja x, fætur y)
 PEOPLE_SCALE = 3
 PEOPLE_NIGHT_MULT = (90, 92, 120)
+
+# v3 · V20 (ákvörðun aðallotu): hnapparnir þrír hægra megin, í sömu röð og á Game over
+BUTTON_KEYS = ("btn_hub", "btn_menu", "btn_again")
 
 # ── Fuglar ──
 BIRDS = ((-40, 150, 46.0, 0.0), (-80, 162, 44.0, 1.7), (-64, 138, 47.0, 0.6),
@@ -391,6 +397,9 @@ class VictoryState(GameOverState):
         summary["result"] = "victory"
         self.elapsed_ms = 0.0
         super().enter(summary=summary, **kwargs)
+        # ── V20 (ákvörðun aðallotu) ── hnapparöðin hægra megin, fólkið við bæinn sést
+        for button, key in zip(self.buttons, BUTTON_KEYS):
+            button.rect = pygame.Rect(layout.VICTORY_BUTTONS[key]["rect"])
 
     # ── Tölur og textar ───────────────────────────
     def silver_amount(self):

@@ -181,12 +181,24 @@ class PauseState(GameState):
             run.abandon()
 
     def _abandon(self):
-        """„Hætta í runi“ → baðstofan (kafli 21)."""
+        """„Hætta í runi“ → baðstofan (kafli 21). ── V20 ── spyr fyrst (ConfirmState) ef
+        runið er komið af stað (states/confirm.ask_end_run)."""
+        from .confirm import ask_end_run
+        if not ask_end_run(self.game, self._run_state(), self._do_abandon):
+            self._do_abandon()
+
+    def _do_abandon(self):
         self._end_run()
         self.game.stack.pop()
         self.game.open_hub()
 
     def _to_menu(self):
+        """„Aðalvalmynd“. ── V20 ── spyr fyrst eins og „Hætta í runi“."""
+        from .confirm import ask_end_run
+        if not ask_end_run(self.game, self._run_state(), self._do_to_menu):
+            self._do_to_menu()
+
+    def _do_to_menu(self):
         from .main_menu import MainMenuState
         self._end_run()
         self.game.fade()

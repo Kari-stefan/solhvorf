@@ -142,6 +142,8 @@ GLOW_LEVELS = 4                          # birtustig glóðar undir hlutunum þr
 GLOW_PULSE_MS = 2400
 GLOW_SIZE = (28, 10)
 GLOW_COLORS = {"amma": (46, 32, 14), "chest": (52, 40, 10), "door": (26, 42, 78)}
+# ── V20 ── Amma glóir bjartar (×1,5) í baðstofunni þegar silfrið dugar fyrir næstu kaupum
+GLOW_COLORS_V20 = {"amma_rich": tuple(min(255, round(c * 1.5)) for c in GLOW_COLORS["amma"])}
 GLOW_NEAR_MULT = 1.6                     # bjartara þegar Sunna stendur við hlutinn
 CHEST_GLINT_EVERY_MS = 1900
 CHEST_GLINT_MS = 360
@@ -829,7 +831,7 @@ class HubRoom:
 
     def _build_glows(self):
         gw, gh = GLOW_SIZE
-        for kind, color in GLOW_COLORS.items():
+        for kind, color in {**GLOW_COLORS, **GLOW_COLORS_V20}.items():     # ── V20 ──
             for lv in range(GLOW_LEVELS + 1):
                 f = (0.55 + 0.45 * lv / GLOW_LEVELS)
                 for near in (False, True):
@@ -953,7 +955,10 @@ class HubRoom:
             surf.fill(_scale(SNOW_COLOR, 1.0 - q), (x - ox, y - oy, 1, 1))
         # Hlutirnir þrír sem má nota glóa daufilega (bjartara þegar Sunna er við þá).
         target = hub.player.target_prop if hub.player is not None else None
-        for kind, prop, dy, phase in (("amma", hub.amma, 11, 0.0), ("chest", hub.chest, 9, 2.1),
+        # ── V20 ── glóð Ömmu: bjartari ef silfrið dugar fyrir næstu kaupum
+        from ..meta.next_goals import affordable
+        amma_glow = "amma_rich" if affordable(getattr(hub.game, "save_data", None)) else "amma"
+        for kind, prop, dy, phase in ((amma_glow, hub.amma, 11, 0.0), ("chest", hub.chest, 9, 2.1),
                                       ("door", hub.door, -5, 4.2)):
             img = self._glows[(kind, self._pulse_level(GLOW_PULSE_MS, phase), target is prop)]
             surf.blit(img, (int(prop.pos.x) - img.get_width() // 2 - ox,
