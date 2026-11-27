@@ -50,6 +50,9 @@ def apply_addon_args(args):
 
 
 def main(argv=None):
+    # v3 · V09: skörp mynd á skjá með 125–150 % skölun; SDL les vísinn við display.init,
+    # svo hann er settur áður en pygame er flutt inn (Game.__init__ gerir það líka).
+    os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
     argv = sys.argv[1:] if argv is None else list(argv)
     # ── V07 ── --audio-dump DIR: á undan argparse (hvorki gluggi né pygame)
     if any(a == "--audio-dump" or a.startswith("--audio-dump=") for a in argv):

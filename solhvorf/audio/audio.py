@@ -103,6 +103,7 @@ class AudioManager:
         self._boss_gain = 0.0
         self._boss_target = 0.0
         self._boss_rate = 0.0            # gain per ms
+        self._paused = False             # v3 · V09: pause() án resume() (fókus farinn)
         if self.enabled and events is not None:
             self._subscribe(events)
 
@@ -419,6 +420,29 @@ class AudioManager:
         self._plays = []
         try:
             pygame.mixer.stop()
+        except Exception:
+            self._disable()
+
+    # ── Fókus gluggans (v3 · V09) ─────────────────
+    def pause(self):
+        """Allar rásir í bið (glugginn missti fókus eða var lágmarkaður); null-hamur:
+        ekkert."""
+        if not self.enabled:
+            return
+        try:
+            pygame.mixer.pause()
+        except Exception:
+            self._disable()
+            return
+        self._paused = True
+
+    def resume(self):
+        """Rásirnar halda áfram; gerir aðeins eitthvað eftir pause(). Null-hamur: ekkert."""
+        if not self.enabled or not self._paused:
+            return
+        self._paused = False
+        try:
+            pygame.mixer.unpause()
         except Exception:
             self._disable()
 

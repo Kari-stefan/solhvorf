@@ -5,6 +5,7 @@ import math
 import os
 import random
 import time
+import warnings
 import weakref
 
 import pygame
@@ -20,6 +21,9 @@ from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SA
 from .core.events import EventBus
 from .core.input import InputManager
 from .core.state_stack import StateStack
+from .core.window import (MOUSE_EVENTS, VIEW_PX, cursor_scale, make_cursor, make_icon,
+                          map_event, pick_start_fullscreen, present_rect, usable_area,
+                          window_scale)
 from .entities.entity import Entity
 from .meta.achievements import AchievementManager
 from .meta.progression import MetaProgression
@@ -52,11 +56,24 @@ _DEFAULT_SAVE_PATH = object()           # Game(save_path=...) ekki gefið
 # Aðgerðir sem víxla stillingu hvar sem er (kafli 7): (aðgerð, lykill í settings)
 GLOBAL_TOGGLES = (("fullscreen", "fullscreen"), ("debug_fps", "show_fps"),
                   ("mute", "muted"))
+# v3 · V09: glugginn (core/window.py hefur stærðirnar og skölunina)
+DPI_AWARENESS = ("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")   # SDL les við display.init
+FALLBACK_DESKTOP = (1920, 1080)         # ef stærð skjáborðsins fæst ekki
+MINIMIZED_FPS = 10                      # Game.run: klukkan meðan glugginn er lágmarkaður
+ENTER_KEYS = (pygame.K_RETURN, pygame.K_KP_ENTER)               # Alt+Enter: fullscreen
+RESIZE_EVENTS = (pygame.VIDEORESIZE, pygame.WINDOWSIZECHANGED)
+FOCUS_LOST_EVENTS = (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED)
+FOCUS_GAINED_EVENTS = (pygame.WINDOWFOCUSGAINED, pygame.WINDOWRESTORED)
+WINDOW_BG = (0, 0, 0)                   # utan um ramma skjásins í glugganum
+CURSOR_CROSS, CURSOR_ARROW = "cross", "arrow"
 
 
 class Game:
     def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None):
         self.headless = bool(headless)
+        if not self.headless:
+            # v3 · V09: skörp mynd á skjá með 125–150 % skölun (á undan display.init).
+            os.environ.setdefault(*DPI_AWARENESS)
         # Mixerinn í sniði kafla 17 áður en pygame.init() ræsir hann.
         pygame.mixer.pre_init(AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"],
                               AUDIO["buffer"])
@@ -68,17 +85,30 @@ class Game:
             save_path = None if self.headless else SAVE_PATH
         self.saves = SaveManager(save_path)
         self.save_data = self.saves.load()
+        # v3 · V09: ný vistun (engin skrá fannst) ræsir í fullscreen; sjálfgildið helst.
+        if not self.headless and getattr(self.saves, "created_new", False):
+            self.settings["fullscreen"] = True
+            self.save()
 
         self._fullscreen_on = False    # núverandi ástand gluggans
         self._vsync_on = bool(self.settings["vsync"])   # síðasta vsync sem beðið var um
+        # v3 · V09: self.window er birtiflöturinn; self.screen er alltaf 1280 × 720 og
+        # allt teiknar á hann. present() skalar hann í gluggann (headless: sami flötur).
+        self._fs_setting = None        # fullscreen-stillingin sem var beitt síðast
+        self._start_fullscreen = False  # pick_start_fullscreen við ræsingu
+        self._minimized = False        # meðan á: engin teikning, present né flip
+        self._sdl_window = None        # pygame.Window.from_display_module() (geymt)
+        self._target = None            # subsurface gluggans sem skjárinn fer í
+        self._target_size = None       # stærð gluggans þegar _target var reiknaður
+        self._cursor_key = None        # (tegund, kvarði) bendilsins sem var settur
+        self._cursors = {}             # kvarði → pygame.cursors.Cursor
+        self.view_k = WINDOW[0] // VIEW_PX[0]          # kvarði heimsins í glugganum
+        self.view_rect = pygame.Rect((0, 0), WINDOW)   # rammi skjásins í glugganum
         if self.headless:
             self.screen = pygame.display.set_mode(WINDOW)
+            self.window = self.screen
         else:
-            try:
-                self.screen = pygame.display.set_mode(WINDOW, pygame.SCALED,
-                                                      vsync=int(self._vsync_on))
-            except pygame.error:
-                self.screen = pygame.display.set_mode(WINDOW, pygame.SCALED, vsync=0)
+            self._open_window()
         pygame.display.set_caption(TITLE)
 
         self.clock = pygame.time.Clock()
@@ -130,7 +160,10 @@ class Game:
     # ── Lykkjan ───────────────────────────────────
     def step_frame(self, frame_dt, events):
         steps = self._advance(frame_dt, events)
-        pygame.display.flip()
+        if not self._minimized:        # v3 · V09: lágmarkaður gluggi teiknar ekkert
+            self.present()
+            pygame.display.flip()
+        self._update_cursor()
         if len(self.stack) == 0:
             self.running = False
         return steps
@@ -171,8 +204,12 @@ class Game:
         return steps
 
     def _advance(self, frame_dt, events):
-        """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning."""
+        """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning.
+        v3 · V09: atburðir gluggans fyrst (_window_events); lágmarkað: engin teikning."""
+        events = self._window_events(events)
         steps = self.advance_logic(events, frame_dt)
+        if self._minimized:
+            return steps
         frame_dt = self.frame_dt
 
         alpha = self.accumulator / FIXED_DT
@@ -183,6 +220,165 @@ class Game:
         if self.show_fps:
             self._draw_debug()
         return steps
+
+    # ── Glugginn (v3 · V09) ───────────────────────
+    def _open_window(self):
+        """Gluggi 640k × 360k (k = window_scale), RESIZABLE, með tákni; self.screen er
+        sér flötur 1280 × 720 í sniði gluggans. Kemst gluggi af kvarða MIN_WINDOW_K ekki
+        fyrir er ræst í fullscreen (apply_settings) án þess að stillingin breytist."""
+        try:
+            pygame.display.set_icon(make_icon())        # á undan set_mode
+        except pygame.error:
+            pass
+        usable = self._usable_area()
+        k = window_scale(usable)
+        self._start_fullscreen = pick_start_fullscreen(usable)
+        size = (VIEW_PX[0] * k, VIEW_PX[1] * k)
+        try:
+            self.window = pygame.display.set_mode(size, pygame.RESIZABLE,
+                                                  vsync=int(self._vsync_on))
+        except pygame.error:
+            self.window = pygame.display.set_mode(size, pygame.RESIZABLE, vsync=0)
+        self.screen = pygame.Surface(WINDOW).convert()
+        self._layout()
+
+    @staticmethod
+    def _usable_area():
+        """Nýtanlegt svæði skjás 0 (skjáborðið án verkstiku)."""
+        try:
+            sizes = pygame.display.get_desktop_sizes()
+        except pygame.error:
+            sizes = []
+        return usable_area(sizes[0] if sizes else FALLBACK_DESKTOP)
+
+    def _layout(self):
+        """Rammi skjásins í glugganum (present_rect): glugginn fylltur svörtu einu sinni
+        og subsurface rammans geymt í self._target. Gluggi minni en 640 × 360: ramminn
+        klipptur við gluggann."""
+        self._target = None
+        window = self.window
+        size = window.get_size()
+        self._target_size = size
+        k, rect = present_rect(size)
+        rect = rect.clip(window.get_rect())
+        self.view_k, self.view_rect = k, rect
+        if rect.w <= 0 or rect.h <= 0:
+            return
+        window.fill(WINDOW_BG)
+        self._target = window.subsurface(rect)
+
+    def _relayout(self):
+        """Glugginn breyttist (stærð, fullscreen, vsync, endurheimt): flöturinn sóttur
+        aftur og ramminn reiknaður upp á nýtt."""
+        if self.headless:
+            return
+        surf = pygame.display.get_surface()
+        if surf is not None:
+            self.window = surf
+        self._layout()
+
+    def present(self):
+        """self.screen (1280 × 720) í gluggann: skalaður ×k/2 (nearest) í rammann, eða
+        blittaður ef ramminn er 1280 × 720. Headless: ekkert. Ekkert nýtt Surface."""
+        if self.headless or self._minimized or self.window is self.screen:
+            return
+        if self.window.get_size() != self._target_size:
+            self._layout()
+        target = self._target
+        if target is None:
+            return
+        size = target.get_size()
+        if size == self.screen.get_size():
+            target.blit(self.screen, (0, 0))
+            return
+        try:
+            pygame.transform.scale(self.screen, size, target)
+        except ValueError:              # annað snið en skjárinn (á ekki að gerast)
+            target.blit(pygame.transform.scale(self.screen, size), (0, 0))
+
+    def _window_events(self, events):
+        """Atburðir gluggans á undan InputManager: músaratburðir varpaðir í 1280 × 720
+        (aðeins í glugga); Alt+Enter víxlar fullscreen og fer EKKI áfram; breytt stærð
+        reiknar rammann aftur; fókus farinn / lágmarkað → _on_focus_lost; fókus kominn /
+        endurheimt → _on_focus_gained. Skilar listanum sem fer áfram."""
+        out = []
+        windowed = self.window is not self.screen
+        for ev in events:
+            t = ev.type
+            if (t == pygame.KEYDOWN and getattr(ev, "key", None) in ENTER_KEYS
+                    and getattr(ev, "mod", 0) & pygame.KMOD_ALT):
+                self.toggle_setting("fullscreen")
+                continue
+            if t in MOUSE_EVENTS:
+                if windowed:
+                    ev = map_event(ev, self.view_rect)
+            elif t in RESIZE_EVENTS:
+                self._relayout()
+            elif t in FOCUS_LOST_EVENTS:
+                self._on_focus_lost(minimized=t == pygame.WINDOWMINIMIZED)
+            elif t in FOCUS_GAINED_EVENTS:
+                self._on_focus_gained()
+            out.append(ev)
+        return out
+
+    def _on_focus_lost(self, minimized=False):
+        """Alt+Tab eða lágmörkun: hljóðið í bið (mute_unfocused) og efsta skjánum sagt
+        frá (auto_pause; RunState opnar pásu). Lyklunum sleppir InputManager."""
+        if minimized:
+            self._minimized = True
+        settings = self.settings
+        if settings.get("mute_unfocused", True):
+            self.audio.pause()
+        if settings.get("auto_pause", True):
+            hook = getattr(self.stack.top, "on_focus_lost", None)
+            if callable(hook):
+                hook()
+
+    def _on_focus_gained(self):
+        was_minimized = self._minimized
+        self._minimized = False
+        self.audio.resume()
+        if was_minimized:
+            self._relayout()
+
+    def _wants_crosshair(self):
+        if not self.settings.get("crosshair", True):
+            return False
+        from .states.hub import HubState
+        from .states.run import RunState
+        top = self.stack.top
+        return isinstance(top, RunState) or (isinstance(top, HubState)
+                                             and getattr(top, "panel", None) is None)
+
+    def _update_cursor(self):
+        """Miðunarkross í runi og í baðstofunni án spjalds (stillingin crosshair),
+        annars ör kerfisins. Settur aðeins þegar tegund eða kvarði breytist."""
+        if self.headless:
+            return
+        if self._wants_crosshair():
+            key = (CURSOR_CROSS, cursor_scale(self.view_k))
+        else:
+            key = (CURSOR_ARROW, None)
+        if key == self._cursor_key:
+            return
+        self._cursor_key = key
+        try:
+            if key[0] == CURSOR_CROSS:
+                cursor = self._cursors.get(key[1])
+                if cursor is None:
+                    cursor = self._cursors[key[1]] = make_cursor(key[1])
+                pygame.mouse.set_cursor(cursor)
+            else:
+                pygame.mouse.set_cursor(pygame.SYSTEM_CURSOR_ARROW)
+        except pygame.error:
+            pass
+
+    def _get_sdl_window(self):
+        if self._sdl_window is None:
+            with warnings.catch_warnings():         # úrelt í 2.5.8, en virkar
+                warnings.simplefilter("ignore", DeprecationWarning)
+                self._sdl_window = pygame.Window.from_display_module()
+        return self._sdl_window
 
     # ── Toast (kafli 14): ofan á alla skjái, eitt í einu ──
     def _on_achievement_unlocked(self, achievement_id=None, **_):
@@ -234,7 +430,8 @@ class Game:
         if smoke_steps is None:
             self.stack.switch(BootState(self))     # BootState → MainMenuState
             while self.running:
-                frame_dt = self.clock.tick(FPS) / MS_PER_S
+                fps = MINIMIZED_FPS if self._minimized else FPS     # v3 · V09
+                frame_dt = self.clock.tick(fps) / MS_PER_S
                 self.step_frame(frame_dt, pygame.event.get())
         else:
             from .smoke import SmokeBot
@@ -340,6 +537,7 @@ class Game:
             if i >= warmup:
                 times.append(ms)
             if not self.headless:
+                self.present()                      # v3 · V09: skjárinn í gluggann
                 pygame.display.flip()
                 self.clock.tick(FPS)
         return benchmark_result(times, counts)
@@ -377,33 +575,58 @@ class Game:
         settings = self.settings
         self.show_fps = bool(settings["show_fps"])
         self._apply_vsync(bool(settings["vsync"]))
-        self._apply_fullscreen(bool(settings["fullscreen"]))
+        # v3 · V09: fullscreen aðeins þegar stillingin breytist (fyrsta kall: stillingin
+        # EÐA pick_start_fullscreen), svo ræsing í fullscreen á litlum skjá haldist
+        # þegar annarri stillingu er breytt.
+        fullscreen = bool(settings["fullscreen"])
+        if fullscreen != self._fs_setting:
+            first = self._fs_setting is None
+            self._fs_setting = fullscreen
+            self._apply_fullscreen(fullscreen or (first and self._start_fullscreen))
         self.audio.apply_settings(settings)
         self.events.emit("settings_changed", settings=dict(settings))
         self.events.flush()
 
     def _apply_vsync(self, on):
-        """Nýtt vsync-gildi: glugginn er búinn til aftur (ekki í headless). Takist það
-        ekki heldur fyrri gluggi sér."""
+        """Nýtt vsync-gildi: glugginn er búinn til aftur í núverandi stærð (ekki í
+        headless) og fullscreen sett aftur ef það var á. Takist það ekki heldur fyrri
+        gluggi sér."""
         if on == self._vsync_on:
             return
         self._vsync_on = on
         if self.headless:
             return
+        was_fullscreen = self._fullscreen_on
         try:
-            self.screen = pygame.display.set_mode(WINDOW, pygame.SCALED, vsync=int(on))
+            self.window = pygame.display.set_mode(self.window.get_size(), pygame.RESIZABLE,
+                                                  vsync=int(on))
         except pygame.error:
             return
+        self._sdl_window = None
         self._fullscreen_on = False    # nýr gluggi byrjar ekki í fullscreen
+        self._layout()
+        if was_fullscreen:
+            self._apply_fullscreen(True)
 
     def _apply_fullscreen(self, on):
+        """v3 · V09: fullscreen á skjáborðsstærð (set_fullscreen(desktop=True)) eða
+        gluggi 640k × 360k (window_scale) í miðjum skjá. pygame.error: fyrra ástand
+        helst."""
         if on == self._fullscreen_on or self.headless:
             return
         try:
-            pygame.display.toggle_fullscreen()
+            win = self._get_sdl_window()
+            if on:
+                win.set_fullscreen(desktop=True)
+            else:
+                win.set_windowed()
+                k = window_scale(self._usable_area())
+                win.size = (VIEW_PX[0] * k, VIEW_PX[1] * k)
+                win.position = pygame.WINDOWPOS_CENTERED
         except pygame.error:
             return
         self._fullscreen_on = on
+        self._relayout()
 
     # ── Vistun (kafli 25) og lokun (kafli 21) ─────
     def save(self):

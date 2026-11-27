@@ -21,6 +21,8 @@ BUFFERED_ACTIONS = ("primary", "secondary", "dash", "flare", "interact")
 
 # Lyklar Shift (fyrir F7 + Shift).
 _SHIFT_KEYS = (pygame.K_LSHIFT, pygame.K_RSHIFT)
+# Glugginn missir fókus eða er lágmarkaður (v3 · V09): öllum lyklum og tökkum sleppt.
+_RELEASE_ALL_EVENTS = (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED)
 
 
 class InputManager:
@@ -99,7 +101,7 @@ class InputManager:
             self._release(("m", event.button))
         elif t == pygame.MOUSEMOTION:
             self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
-        elif t == pygame.WINDOWFOCUSLOST:
+        elif t in _RELEASE_ALL_EVENTS:          # v3 · V09: líka við lágmörkun
             self._release_all()
 
     def update(self, dt):
