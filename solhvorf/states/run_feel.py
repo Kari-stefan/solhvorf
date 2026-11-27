@@ -47,12 +47,18 @@ class RunFeelMixin:
     def _feel(key):
         return FEEL[strings.FEEL_KEYS[key]]
 
-    def _apply_feel(self, key, pos=None, color=None, direction=None):
-        """Áhrif atburðar úr FEEL: hit stop, trauma, agnir og hljóð (kafli 16)."""
+    def _apply_feel(self, key, pos=None, color=None, direction=None, **data):
+        """Áhrif atburðar úr FEEL: hit stop, trauma, agnir og hljóð (kafli 16). V22: gögn
+        atburðarins (target, enemy_id) fara í audio.resolve, sem velur afbrigði hljóðsins
+        (högg á Boss → hit_boss); play fær áfram eitt id."""
         feel = self._feel(key)
         audio = getattr(self.game, "audio", None)
         if feel["sound"] and audio is not None:
-            audio.play(feel["sound"])
+            resolve = getattr(audio, "resolve", None)
+            sound_id = feel["sound"]
+            if resolve is not None and data:
+                sound_id = resolve(sound_id, **data)
+            audio.play(sound_id)
         if feel["hit_stop_ms"]:
             self.hit_stop(feel["hit_stop_ms"])
         if feel["trauma"] and self.camera is not None:
@@ -91,7 +97,8 @@ class RunFeelMixin:
             colors = self.game.assets.sprite_colors(enemy_id)
             if elite:
                 colors.append(ELITE_DEATH_COLOR)
-        self._apply_feel("elite_die" if elite else "enemy_die", pos, color=colors)
+        self._apply_feel("elite_die" if elite else "enemy_die", pos, color=colors,
+                         enemy_id=enemy_id)                      # ── V22 ──
 
     def _on_damage_dealt(self, amount, crit=False, source=None, pos=None, target=None, **_):
         self.ctx.damage_dealt += amount
@@ -100,7 +107,7 @@ class RunFeelMixin:
         if self._setting("damage_numbers", True):
             self.damage_numbers.spawn(amount, pos, crit)
         if crit:
-            self._apply_feel("crit", pos)
+            self._apply_feel("crit", pos, target=target)       # ── V22 ──
             return
         direction = None
         src = None if isinstance(source, str) else getattr(source, "pos", None)
@@ -112,7 +119,8 @@ class RunFeelMixin:
         sprite = getattr(target, "sprite", None)
         if self.game is not None and sprite:
             colors = self.game.assets.sprite_colors(sprite)
-        self._apply_feel("melee_hit", pos, color=colors, direction=direction)
+        self._apply_feel("melee_hit", pos, color=colors, direction=direction,
+                         target=target)                          # ── V22 ──
 
     def _on_boss_phase(self, boss_id=None, phase=None, **_):
         boss = self.boss

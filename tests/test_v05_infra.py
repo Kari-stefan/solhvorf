@@ -104,6 +104,42 @@ def test_split_is_deterministic_and_complete():
     assert rt.split([], 6, table) == ([], [])
 
 
+def test_each_run_writes_to_own_folder(monkeypatch, tmp_path):
+    """Ákvörðun N (samsetning bylgju 4): hver keyrsla skrifar log, junit og basetemp
+    hópanna í eigin möppu, build/run_tests/<pid>/, svo tvær samtímis keyrslur skrifi ekki
+    hvor yfir aðra."""
+    rt = _run_tests_module()
+    assert rt.run_dir() == ROOT / "build" / "run_tests" / str(os.getpid())
+    assert rt.run_dir(101) != rt.run_dir(102)
+    monkeypatch.setattr(rt, "OUT", tmp_path / "run_tests")
+    monkeypatch.setattr(rt, "list_test_files", lambda: ["test_a.py", "test_b.py"])
+    monkeypatch.setattr(rt, "collect_count", lambda extra, timeout=600: (0, None))
+    seen = []
+
+    class FakeProc:
+        def __init__(self, cmd, cwd=None, env=None, stdout=None, stderr=None):
+            seen.append((cmd, Path(stdout.name)))
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(rt.subprocess, "Popen", FakeProc)
+    rt.main(["--jobs", "2"])
+    own = tmp_path / "run_tests" / str(os.getpid())
+    assert len(seen) == 2
+    for i, (cmd, log) in enumerate(seen, start=1):
+        assert log == own / f"g{i}.log"
+        assert f"--basetemp={own / f'tmp{i}'}" in cmd
+        assert f"--junitxml={own / f'g{i}.xml'}" in cmd
+    assert not list((tmp_path / "run_tests").glob("g*.log"))      # ekkert í sameiginlegu
+
+
 def test_split_unknown_file_counts_default_seconds():
     rt = _run_tests_module()
     groups, loads = rt.split(["test_zzz_nytt.py"], 6, {})

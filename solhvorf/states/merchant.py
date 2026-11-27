@@ -255,9 +255,16 @@ class MerchantState(GameState):
             self._select(self.focus)
 
     def _select(self, index):
-        """Enter eða smellur: ui_select og kaup (buy)."""
-        play_ui(self.game, UI_SELECT)
-        return self.buy(index)
+        """Enter eða smellur: kaup (buy). V22: kaupin spila buy (purchase); mistekin kaup
+        senda purchase_failed (ui_deny); ekkert ui_select, svo eitt hljóð per smell."""
+        if self.buy(index):
+            return True
+        bus = self.game.events if self.game is not None else None
+        if bus is not None and 0 <= index < len(KINDS):
+            kind = KINDS[index]
+            bus.emit("purchase_failed", kind=kind,
+                     id=self.rune_id if kind == "rune" else kind)
+        return False
 
     def update(self, dt):
         ms = dt * MS_PER_S

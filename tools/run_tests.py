@@ -6,9 +6,11 @@ Skiptir `tests/test_*.py` í N hópa (sjálfgefið `min(6, os.cpu_count())`) eft
 `FILE_SECONDS` hér að neðan (óþekkt skrá telst `DEFAULT_SECONDS`): lengsta skrá fyrst, hver
 í léttasta hópinn. Hver hópur er keyrður sem
 
-    sys.executable -m pytest -q -p no:cacheprovider --basetemp=build/run_tests/tmp<i> <skrár>
+    sys.executable -m pytest -q -p no:cacheprovider --basetemp=build/run_tests/<pid>/tmp<i> <skrár>
 
-úr rót verkefnisins; úttak hvers hóps fer í `build/run_tests/g<i>.log`. Prentar fjölda prófa
+úr rót verkefnisins; úttak hvers hóps fer í `build/run_tests/<pid>/g<i>.log`, þar sem <pid>
+er ferli þessarar keyrslu (`run_dir()`), svo tvær samtímis keyrslur skrifi ekki hvor yfir
+aðra (ákvörðun N, samsetning bylgju 4). Prentar fjölda prófa
 og tíma hvers hóps, samtals og veggtíma. Skilar 1 ef einhver hópur fellur EÐA ef samanlagður
 fjöldi prófa er annar en `pytest --collect-only -q` gefur (með sömu rofum).
 
@@ -19,7 +21,7 @@ fjöldi prófa er annar en `pytest --collect-only -q` gefur (með sömu rofum).
   --timeout   hámarkstími hvers hóps í sekúndum (sjálfgefið 1800); hópur sem fer yfir
               er stöðvaður og telst fallinn.
 
-Fjöldi og tímar hvers hóps eru lesnir úr `build/run_tests/g<i>.xml` (`--junitxml`).
+Fjöldi og tímar hvers hóps eru lesnir úr `build/run_tests/<pid>/g<i>.xml` (`--junitxml`).
 Ekkert nýtt safn: aðeins pytest og staðalsafn Python.
 """
 import argparse
@@ -231,6 +233,12 @@ def split(files, jobs, seconds=None, default=DEFAULT_SECONDS):
     return [g for g, _ in pairs], [load for _, load in pairs]
 
 
+def run_dir(pid=None):
+    """Mappa keyrslunnar: build/run_tests/<pid>/ (log, junit og basetemp hópanna), svo
+    tvær samtímis keyrslur skrifi ekki hvor yfir aðra (ákvörðun N)."""
+    return OUT / str(os.getpid() if pid is None else pid)
+
+
 def _pytest_cmd(extra):
     return [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *extra]
 
@@ -328,7 +336,8 @@ def main(argv=None):
 
     files = list_test_files()
     groups, loads = split(files, args.jobs, file_seconds(args.fast))
-    OUT.mkdir(parents=True, exist_ok=True)
+    out = run_dir()                                 # ── ákvörðun N ── eigin mappa
+    out.mkdir(parents=True, exist_ok=True)
     mode = " (--fast)" if args.fast else ""
     print(f"{len(files)} prófunarskrár í {len(groups)} hópum{mode}")
     for i, (g, load) in enumerate(zip(groups, loads), start=1):
@@ -339,11 +348,11 @@ def main(argv=None):
     procs, results = [], []
     try:
         for i, g in enumerate(groups, start=1):
-            log = open(OUT / f"g{i}.log", "w", encoding="utf-8", errors="replace")
-            junit = OUT / f"g{i}.xml"
+            log = open(out / f"g{i}.log", "w", encoding="utf-8", errors="replace")
+            junit = out / f"g{i}.xml"
             if junit.exists():
                 junit.unlink()
-            cmd = _pytest_cmd([f"--basetemp=build/run_tests/tmp{i}", f"--junitxml={junit}",
+            cmd = _pytest_cmd([f"--basetemp={out / f'tmp{i}'}", f"--junitxml={junit}",
                                *extra, *[f"tests/{f}" for f in g]])
             p = subprocess.Popen(cmd, cwd=ROOT, env=_env(), stdout=log,
                                  stderr=subprocess.STDOUT)
@@ -380,7 +389,7 @@ def main(argv=None):
         total += count or 0
         status = "í lagi" if ok else ("TÍMAMÖRK" if timed_out else f"FELL (skilakóði {rc})")
         n = "?" if count is None else count
-        log_path = OUT / f"g{i}.log"
+        log_path = out / f"g{i}.log"
         print(f"hópur {i}: {n} próf, {elapsed:.1f} s, {status} · {_summary_line(log_path)}")
         if not ok:
             for line in _failed_lines(log_path):

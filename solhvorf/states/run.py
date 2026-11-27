@@ -700,10 +700,13 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         return pickup
 
     def spawn_enemy(self, enemy_id, pos, elite=False):
-        """Ný vera í spawn_queue; fer í enemies (og entities) í lok skrefs (kafli 24)."""
+        """Ný vera í spawn_queue; fer í enemies (og entities) í lok skrefs (kafli 24).
+        V22: enemy_spawned (hljóðið spawn), ekki fyrir Skuggabaldur."""
         enemy = ENEMY_CLASSES[enemy_id](self, Vector2(pos), biome_index=self.ctx.biome_index,
                                         elite=elite)
         self.spawn_queue.append(enemy)
+        if enemy_id != SHADOW_ID:                       # ── V22 ──
+            self._emit("enemy_spawned", enemy_id=enemy_id, pos=Vector2(pos))
         return enemy
 
     def spawn_boss(self, boss_id, pos):

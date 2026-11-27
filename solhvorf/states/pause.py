@@ -24,8 +24,8 @@ from ..config import COLORS, PALETTE, RARITY_COLORS, RUNES, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
 from ..ui.glyphs import glow_pad, glyph_glow, glyph_image
-from ..ui.widgets import (PX, UI_BACK, Button, blit_panel, button_list_input, focus_first,
-                          mix, play_ui)
+from ..ui.widgets import (PX, UI_MOVE, UI_SELECT, Button, blit_panel, button_list_input,
+                          focus_first, focused_index, mix, play_ui)
 from .base import GameState
 
 L = layout.PAUSE
@@ -117,6 +117,9 @@ def ease_out(t):
     return 1.0 - (1.0 - t) ** 3
 
 
+PAUSE_IN, PAUSE_OUT = "pause_in", "pause_out"       # ── V22 ── hljóð pásunnar
+
+
 class PauseState(GameState):
     is_overlay = True
 
@@ -131,15 +134,16 @@ class PauseState(GameState):
         self._runes_img = None
         self._texts = {}
         self._map_frame = None
+        self._quiet = False             # ── V22 (M) ── „Halda áfram“ virkjað í þessum ramma
 
     def enter(self, run=None, **kwargs):
         self.run = run
         P = strings.PAUSE
         self.buttons = [
-            Button(L["btn_resume"]["rect"], P["resume"], self._resume),
-            Button(L["btn_settings"]["rect"], P["settings"], self._settings),
-            Button(L["btn_abandon"]["rect"], P["abandon"], self._abandon),
-            Button(L["btn_menu"]["rect"], P["menu"], self._to_menu),
+            Button(L["btn_resume"]["rect"], P["resume"], self._press(self._resume, quiet=True)),
+            Button(L["btn_settings"]["rect"], P["settings"], self._press(self._settings)),
+            Button(L["btn_abandon"]["rect"], P["abandon"], self._press(self._abandon)),
+            Button(L["btn_menu"]["rect"], P["menu"], self._press(self._to_menu)),
         ]
         focus_first(self.buttons)
         self.age_ms = 0.0
@@ -147,6 +151,7 @@ class PauseState(GameState):
         audio = getattr(self.game, "audio", None)       # ── V15 ── tónlist × 0,4
         if audio is not None:
             audio.duck_pause(True)
+        play_ui(self.game, PAUSE_IN)                    # ── V22 ──
 
     def exit(self):
         if self.game is not None:
@@ -155,8 +160,21 @@ class PauseState(GameState):
         audio = getattr(self.game, "audio", None)       # ── V15 ──
         if audio is not None:
             audio.duck_pause(False)
+        play_ui(self.game, PAUSE_OUT)                   # ── V22 ──
 
     # ── Aðgerðir ──────────────────────────────────
+    def _press(self, action, quiet=False):
+        """── V22 (ákvörðun M) ── aðgerð hnapps: ui_select og svo aðgerðin, eins og
+        button_list_input(game=…) gerir. „Halda áfram“ (quiet) spilar hvorki ui_select né
+        ui_move: exit spilar pause_out, svo aðgerðin spili nákvæmlega eitt hljóð."""
+        def press():
+            if quiet:
+                self._quiet = True
+            else:
+                play_ui(self.game, UI_SELECT)
+            action()
+        return press
+
     def _resume(self):
         self.game.stack.pop()
 
@@ -208,10 +226,16 @@ class PauseState(GameState):
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
         if inp.pressed("pause"):
-            play_ui(self.game, UI_BACK)
-            self._resume()
+            self._resume()                              # V22: exit spilar pause_out
             return
-        self._mouse = button_list_input(self.buttons, inp, self._mouse, game=self.game)
+        # ── V22 (ákvörðun M) ── hnapparnir án hljóða widgets: ui_select kemur úr _press og
+        # ui_move hér (eins og button_list_input með game), nema „Halda áfram“ hafi verið
+        # virkjað (þá aðeins pause_out við exit)
+        self._quiet = False
+        before = focused_index(self.buttons)
+        self._mouse = button_list_input(self.buttons, inp, self._mouse)
+        if not self._quiet and focused_index(self.buttons) != before:
+            play_ui(self.game, UI_MOVE)
 
     def update(self, dt):
         self.age_ms += dt * MS_PER_S

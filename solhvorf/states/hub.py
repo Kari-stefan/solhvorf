@@ -1241,12 +1241,34 @@ class HubState(GameState):
                     hit = (amma_buy_rect(i).collidepoint(mouse) if self.panel == "amma"
                            else True)
                     if hit:
-                        play_ui(self.game, UI_SELECT)
-                        self._activate(i)
+                        self._activate_row(i)                  # ── V22 ──
                     return
         if inp.pressed("confirm"):
+            self._activate_row(self.focus)                     # ── V22 ──
+
+    # ── V22 ── eitt hljóð per virkjun línu
+    def _is_purchase(self, index):
+        """Er línan kaup: lína hjá Ömmu, eða vopn í Vopnakistu sem er ekki keypt."""
+        if self.panel == "amma":
+            return True
+        return (0 <= index < len(WEAPON_ORDER)
+                and not self.meta.weapon_unlocked(WEAPON_ORDER[index]))
+
+    def _activate_row(self, index):
+        """Val spilar ui_select; kaup spila ekki ui_select heldur buy (purchase, úr
+        meta) eða ui_deny (purchase_failed hér), svo virkjun spili nákvæmlega eitt hljóð."""
+        if not self._is_purchase(index):
             play_ui(self.game, UI_SELECT)
-            self._activate(self.focus)
+            return self._activate(index)
+        ok = self._activate(index)
+        if not ok and self.game is not None:
+            if self.panel == "amma":
+                kind = "garment"
+                item = GARMENT_ORDER[index] if 0 <= index < len(GARMENT_ORDER) else None
+            else:
+                kind, item = "weapon", WEAPON_ORDER[index]
+            self.game.events.emit("purchase_failed", kind=kind, id=item)
+        return ok
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):

@@ -213,7 +213,9 @@ class RoomFightMixin:
                     gate.open()
                 opened = True
         self._gates_changed()
-        self._emit("room_cleared", index=room.index, seals=ctx.seals)
+        # ── V22 ── seal: innsigli brotið (bardagaherbergi); gate: fjórða opnaði hliðin
+        self._emit("room_cleared", index=room.index, seals=ctx.seals,
+                   seal=room.type == "combat", gate=opened)
         if room.type == "combat":
             self._banner("gate_open" if opened else "seal_broken")
         self.roll_reward(room, self._fight_budget)

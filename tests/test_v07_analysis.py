@@ -110,7 +110,9 @@ def test_classes_and_tables():
         "storir": -12.0, "umbun": -18.0, "heimur": -19.0, "stef": -16.0,
         "smatt": -28.0, "umhverfi": -32.0}
     assert analysis.CLASS_TOL_DB == 2.0
-    assert set(analysis.SOUND_CLASS) == set(sounds.SOUND_IDS)
+    # v3 · V22 (nýtt vænt gildi, sama og ákvörðun L): taflan er grunnhljóðin 29; flokkar
+    # nýju hljóðanna eru í uppskriftum þeirra (tests/test_v22_sounds.py)
+    assert set(analysis.SOUND_CLASS) == set(sounds.BASE_SOUND_IDS)
     assert set(analysis.SOUND_CLASS.values()) <= set(analysis.CLASSES)
     assert analysis.BASS_LAYERS == {"drone_hraun", "drone_is", "drone_hellir"}
     assert len(analysis.WORST_MIXES) == 6

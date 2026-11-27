@@ -1758,7 +1758,10 @@ def test_killing_all_opens_doors_breaks_seal_and_banner(run_game):
     assert room.state == "cleared"
     assert run.ctx.seals == 1 and run.ctx.rooms_cleared == 1
     _steps(run_game, 1)
-    assert log == [("room_cleared", {"index": room.index, "seals": 1})]
+    # v3 · V22 (nýtt vænt gildi): room_cleared fær seal= og gate= (hljóðin seal og
+    # gate_open)
+    assert log == [("room_cleared", {"index": room.index, "seals": 1, "seal": True,
+                                     "gate": False})]
     assert run.hud.banner_text == "Innsigli brotið."
     assert run.hud.seals_text() == "Innsigli 1 / 4"
     run.draw(run_game.screen, 0.5)

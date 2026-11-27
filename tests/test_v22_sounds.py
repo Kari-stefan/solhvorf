@@ -745,3 +745,53 @@ def test_pause_in_and_out():
         assert counts.get("pause_out") == 1 and "ui_back" not in counts
     finally:
         game.audio.stop()
+
+
+def _pause_delta(counts, before):
+    keys = set(counts) | set(before)
+    return {k: counts.get(k, 0) - before.get(k, 0) for k in keys
+            if counts.get(k, 0) != before.get(k, 0)}
+
+
+def test_pause_resume_plays_only_pause_out():
+    """Ákvörðun M (samsetning bylgju 4): „Halda áfram“ (Enter, eða smellur, líka þegar
+    smellurinn færir fókusinn á hnappinn) spilar hvorki ui_select né ui_move, aðeins
+    pause_out við exit; aðrir hnappar pásunnar spila áfram ui_select (Stillingar)."""
+    from solhvorf.states.pause import PauseState
+    from solhvorf.states.settings import SettingsState
+    from solhvorf.ui import layout
+    game, run = _audio_run()
+    try:
+        counts = game.audio.counts
+        # Enter á „Halda áfram“ (fókus á honum í byrjun)
+        tap(game, "escape")
+        assert isinstance(game.stack.top, PauseState)
+        _steps(game, 3)
+        before = dict(counts)
+        tap(game, "return")
+        assert game.stack.top is run
+        assert _pause_delta(counts, before) == {"pause_out": 1}
+        # Smellur á „Halda áfram“ meðan fókusinn er á „Stillingar“
+        tap(game, "escape")
+        _steps(game, 3)
+        tap(game, "s")
+        pause = game.stack.top
+        assert isinstance(pause, PauseState) and pause.buttons[1].focused
+        pos = pygame.Rect(layout.PAUSE["btn_resume"]["rect"]).center
+        before = dict(counts)
+        game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, pos)])
+        game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONUP, 1, pos)])
+        assert game.stack.top is run
+        ui = {"ui_move", "ui_select", "ui_back", "pause_in", "pause_out"}
+        # (smellurinn nær líka til runsins sem tekur við: sveifla er ekki hljóð pásunnar)
+        assert {k: v for k, v in _pause_delta(counts, before).items() if k in ui}             == {"pause_out": 1}
+        # Aðrir hnappar: ui_select eins og áður
+        tap(game, "escape")
+        _steps(game, 3)
+        tap(game, "s")
+        before = dict(counts)
+        tap(game, "return")
+        assert isinstance(game.stack.top, SettingsState)
+        assert _pause_delta(counts, before) == {"ui_select": 1}
+    finally:
+        game.audio.stop()

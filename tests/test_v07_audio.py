@@ -79,11 +79,13 @@ def test_priority_table_and_limits():
           "room_clear"}
     p1 = {"swing", "dash", "throw", "oil", "silver", "ignite", "snuff", "ui_move",
           "ui_select", "ui_back"}
-    assert p3 | p2 | p1 == set(sounds.SOUND_IDS)
+    # v3 · V22 (ákvörðun L, nýtt vænt gildi): grunnhljóðin 29; forgangur og mörk nýju
+    # hljóðanna eru prófuð í tests/test_v22_sounds.py
+    assert p3 | p2 | p1 == set(sounds.BASE_SOUND_IDS)
     for ids, p in ((p3, 3), (p2, 2), (p1, 1)):
         for sid in ids:
             assert policy.priority_of(sid) == p
-    for sid in sounds.SOUND_IDS:
+    for sid in sounds.BASE_SOUND_IDS:
         assert policy.limits_of(sid) == (AUDIO["retrigger_ms"], AUDIO["max_same_sound"])
     assert policy.limits_of("hit") == (40.0, 3)
 
@@ -358,9 +360,11 @@ def test_max_same_counts_as_dropped(audio):
 
 
 def test_gates_closed_plays_door_lock_once(audio):
+    # v3 · V22 (ákvörðun L, nýtt vænt gildi): hlið Boss-salarins skella í lás með eigin
+    # hljóði, gate_slam, í stað door_lock
     audio.events.emit("gates_closed", boss_id="natttroll")
     audio.events.flush()
-    assert audio.counts == {"door_lock": 1}
+    assert audio.counts == {"gate_slam": 1}
 
 
 # ── Alvöru hæð: Boss-salur ────────────────────────
@@ -387,7 +391,7 @@ def test_gates_closed_on_real_boss_hall():
         log = []
         game.events.subscribe("gates_closed", lambda **d: log.append(d))
         game.step_frame(FIXED_DT, [])
-        before = game.audio.counts.get("door_lock", 0)
+        before = game.audio.counts.get("gate_slam", 0)     # V22 (L): í stað door_lock
         run.ctx.seals = 4
         for g in run.boss_gates:
             g.open()
@@ -400,7 +404,7 @@ def test_gates_closed_on_real_boss_hall():
             game.step_frame(FIXED_DT, [])
         assert run.boss is not None and run.ctx.boss_fight
         assert len(log) == 1
-        assert game.audio.counts.get("door_lock", 0) - before == 1
+        assert game.audio.counts.get("gate_slam", 0) - before == 1
         assert game.audio.counts.get("boss_intro") == 1
     finally:
         game.audio.stop()
