@@ -92,6 +92,21 @@ from .run_feel import RunFeelMixin
 from .run_parts import *  # noqa: F401,F403  (endurútflutt: run_parts.__all__)
 from .run_rooms import RoomFightMixin
 
+# ── V20 · gögn lokaskjásins ──
+V20_HITS = 5                        # summary["hits"]: síðustu 5 player_hit
+
+
+def killer_lit_of(source):
+    """`source.lit` banamannsins (vera eða Boss), eða sendanda skots / árásarforms
+    (`source.source`); None fyrir hættur (strengir og form án sendanda)."""
+    if source is None or isinstance(source, str):
+        return None
+    for obj in (source, getattr(source, "source", None)):
+        lit = getattr(obj, "lit", None)
+        if isinstance(lit, bool):
+            return lit
+    return None
+
 
 class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameState):
     def __init__(self, game=None):
@@ -239,6 +254,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._death_summary = None
         self._pending_game_over = False
         self._ended_sent = False
+        self._v20_reset()                   # ── V20 ── afrek og met við upphaf runs
         if self.game is not None:
             self.minimap = Minimap(self.game.assets)
             if self.hud is not None:
@@ -313,6 +329,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         bus.subscribe("daybreak", self._on_daybreak, owner=self)
         bus.subscribe("projectile_exploded", self._on_projectile_exploded, owner=self)
         bus.subscribe("settings_changed", self._on_settings_changed, owner=self)
+        bus.subscribe("player_hit", self._v20_on_player_hit, owner=self)    # ── V20 ──
         self.watchdog.bind(bus)             # v3 · V02: framvinda bardaga
 
     @property
@@ -424,6 +441,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if self.player is None:
             bus = self.game.events if self.game is not None else None
             self.player = Player(Vector2(pos), self.floor, bus=bus)
+            self._v20_watch_killer(self.player)     # ── V20 ── killer_lit í summary
             cls = WEAPON_CLASSES.get(self.ctx.weapon, WEAPON_CLASSES[DEFAULT_WEAPON])
             self.player.equip(cls(self.player, self))
             self.player.stat_source = self     # flíkur og rúnir (RunState.stat)
@@ -615,8 +633,9 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if not offer:
             return None
         from .rune_choice import RuneChoiceState
+        # ── V20 ── source fer áfram: eftir Boss ("boss") hefur rúnavalið varnartíma
         self.game.stack.push(RuneChoiceState(self.game), run=self, offer=offer,
-                             can_skip=can_skip, on_done=on_done)
+                             can_skip=can_skip, on_done=on_done, source=source)
         return offer
 
     def _use_rune_stone(self, stone):
@@ -820,7 +839,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
 
     def summary(self, killed_by=None, result="death"):
         ctx = self.ctx
-        return {
+        out = {
             "result": result,
             "biome_index": ctx.biome_index,
             "biome": ctx.biome.id,
@@ -833,6 +852,64 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             "seed": ctx.seed,
             "weapon": ctx.weapon,
             "killed_by": killed_by,
+        }
+        out.update(self._v20_summary())     # ── V20 ── gögn lokaskjásins
+        return out
+
+    # ── V20 · gögn lokaskjásins ───────────────────
+    def _v20_reset(self):
+        """Við upphaf runs: afrek og met eins og þau eru í vistuninni (ach_start,
+        best_start), síðustu högg (hits) og hvort banamaðurinn var í ljósi."""
+        self._v20_hits = []
+        self._v20_killer_lit = None
+        self._v20_ach_start = {}
+        self._v20_best_start = {}
+        data = getattr(self.game, "save_data", None)
+        if not isinstance(data, dict):
+            return
+        from ..meta import next_goals
+        store = data.get("achievements")
+        if isinstance(store, dict):
+            self._v20_ach_start = {
+                aid: (bool(entry.get("unlocked")), next_goals.achievement_progress(data, aid))
+                for aid, entry in store.items() if isinstance(entry, dict)}
+        stats = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+        self._v20_best_start = {"highest_biome": int(stats.get("highest_biome") or 0),
+                                "best_time_s": stats.get("best_time_s")}
+
+    def _v20_watch_killer(self, player):
+        """Banahöggið: Player.die(source) er vafið á þessu eintaki svo summary fái
+        `source.lit` banamannsins (atburðurinn player_died ber aðeins source_id). Skot og
+        árásarform: sá sem sendi þau (`source.source`). Hættur (strengir, form án
+        sendanda): None."""
+        die = player.die
+        run = self
+
+        def watched(source=None):
+            run._v20_killer_lit = killer_lit_of(source)
+            return die(source)
+
+        player.die = watched
+
+    def _v20_on_player_hit(self, amount=0, source_id=None, **_):
+        """Síðustu V20_HITS högg: source_id, amount og lýsið þá."""
+        lantern = getattr(self.player, "lantern", None)
+        oil = float(lantern.oil) if lantern is not None else None
+        hits = self._v20_hits
+        hits.append({"source_id": source_id, "amount": amount, "oil": oil})
+        if len(hits) > V20_HITS:
+            del hits[:-V20_HITS]
+
+    def _v20_summary(self):
+        """Nýju lyklar summary: oil (lýsi við dauða), killer_lit, hits, ach_start og
+        best_start."""
+        lantern = getattr(self.player, "lantern", None)
+        return {
+            "oil": float(lantern.oil) if lantern is not None else None,
+            "killer_lit": getattr(self, "_v20_killer_lit", None),
+            "hits": [dict(h) for h in getattr(self, "_v20_hits", ())],
+            "ach_start": dict(getattr(self, "_v20_ach_start", {})),
+            "best_start": dict(getattr(self, "_v20_best_start", {})),
         }
 
     def _game_over(self):

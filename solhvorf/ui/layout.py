@@ -139,12 +139,39 @@ GAME_OVER = {
     "stats": {"rect": (340, 250, 600, 250), "size": 24},
     "silver": {"pos": (640, 540), "size": 36, "align": "center"},
     "ach": {"pos": (640, 580), "size": 18, "align": "center"},
-    "btn_hub": {"rect": (400, 620, 220, 52)},
-    "btn_menu": {"rect": (660, 620, 220, 52)},
+    # v3 · V20: þrír hnappar (voru 400 og 660); „Aftur út í nóttina“ aftast
+    "btn_hub": {"rect": (270, 620, 220, 52)},
+    "btn_menu": {"rect": (530, 620, 220, 52)},
+    "btn_again": {"rect": (790, 620, 220, 52)},
     "seed": {"pos": (32, 680), "size": 16, "align": "left"},    # kafli 13: seed á lokaskjá
+    # ── v3 · V20 ── spjöldin „NÆST“ (Game over og sigur) og „RÁÐ ÖMMU“ (aðeins Game
+    # over), samhverf um töfluna; mynd banamanns vinstra megin við orsakarlínuna
+    "next": {"rect": (40, 250, 280, 250)},
+    "advice": {"rect": (960, 250, 280, 250)},
+    "killer": {"box": 48, "gap": 12},       # reitur 48 × 48; hægri brún 12 px frá texta
 }
 GAME_OVER_STATS_PAD = 32    # bil frá hlið spjalds að heiti (vinstri) og gildi (hægri)
 GAME_OVER_STATS_ROWS = 5    # Tími · Hæð · Kills · Damage · Rúnir, jafnt dreift lóðrétt
+# v3 · V20: innihald hliðarspjaldanna („NÆST“, „RÁÐ ÖMMU“); dy frá efri brún spjalds
+GAME_OVER_SIDE = {
+    "pad": 20,                              # vinstri og hægri spássía texta
+    "title": {"dy": 28, "size": 22},        # fyrirsögn, vinstrijöfnuð, miðja í dy
+    "rule_dy": 46,                          # 2 px lína undir fyrirsögn
+    "body": {"dy": 60, "size": 18, "line_h": 20},   # efri brún fyrstu línu; 18 px línur
+    "item_gap": 8,                          # bil milli lína í „NÆST“
+    "bottom_pad": 16,                       # textinn endar svona ofan við neðri brún
+    "slide_px": 28,                         # spjöldin renna inn utan frá
+}
+
+# ── v3 · V20: staðfesting ofan á pásu (ConfirmState) ──
+CONFIRM = {
+    "panel": {"rect": (380, 220, 520, 270)},
+    "title": {"pos": (640, 268), "size": 44, "align": "center"},
+    "body": {"top": 304, "size": 18, "wrap": 440, "line_h": 20},
+    "btn_no": {"rect": (410, 410, 220, 52)},
+    "btn_yes": {"rect": (650, 410, 220, 52)},
+    "dim_alpha": 120,                       # dimma yfir pásunni
+}
 
 # ── F3-yfirlag (kafli 27; staðsetning ekki í kafla 14) ──
 DEBUG_OVERLAY = {

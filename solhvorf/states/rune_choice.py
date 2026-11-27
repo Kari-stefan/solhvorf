@@ -13,13 +13,17 @@ Valið sjálft gerist strax (eins og áður): skjárinn lokast í sama skrefi.
 Kyrrstæð lög (spjald per rún, titill, ábending, dimma) eru teiknuð einu sinni í
 cache; í kyrrstöðu verður engin ný mynd til per ramma. Öll hreyfing kemur úr
 uppsöfnuðum `dt` (age_ms), svo sama skrefafjöldi gefur sömu mynd.
+
+v3 · V20: `enter(source="rune_stone")`. Við `source == "boss"` gera Bil og vinstri
+smellur ekkert fyrstu `ENDSCREEN["rune_guard_ms"]` (500) ms og fókusinn (lyfting, bjarmi,
+neistar) kviknar fyrst þá; Enter, 1/2/3 og A/D virka frá fyrsta ramma.
 """
 
 import math
 
 import pygame
 
-from .. import strings
+from .. import config, strings
 from ..config import COLORS, PALETTE, RARITY_COLORS, RUNES, UI, WINDOW
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
@@ -385,6 +389,7 @@ class RuneChoiceState(GameState):
         self.offer = []
         self.can_skip = True
         self.on_done = None
+        self.source = "rune_stone"          # ── V20 ── "boss": varnartími
         self.focus = 0
         self.age_ms = 0.0
         self.done = False
@@ -395,15 +400,18 @@ class RuneChoiceState(GameState):
         self._title = None
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, run=None, offer=(), can_skip=True, on_done=None, **kwargs):
+    def enter(self, run=None, offer=(), can_skip=True, on_done=None, source="rune_stone",
+              **kwargs):
         self.run = run
         self.offer = list(offer)[:len(PICK_ACTIONS)]
         self.can_skip = bool(can_skip)
         self.on_done = on_done
+        self.source = source                # ── V20 ──
         self.focus = 0
         self.age_ms = 0.0
         self.done = False
-        self._focus_k = [1.0 if i == 0 else 0.0 for i in range(len(self.offer))]
+        lit = 0.0 if self.guarded() else 1.0
+        self._focus_k = [lit if i == 0 else 0.0 for i in range(len(self.offer))]
         self._chrome = None
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
 
@@ -458,9 +466,19 @@ class RuneChoiceState(GameState):
             self.on_done(None)
 
     # ── Inntak og uppfærsla ───────────────────────
+    def guarded(self):
+        """── V20 ── True meðan Bil og vinstri smellur gera ekkert (rúnaval eftir Boss,
+        fyrstu rune_guard_ms); fókusinn kviknar ekki fyrr."""
+        if getattr(self, "source", None) != "boss":
+            return False
+        return self.age_ms < float(config.ENDSCREEN["rune_guard_ms"])
+
     def handle_input(self, inp):
         if self.done:
             return
+        if self.guarded():
+            from .game_over import GuardedInput
+            inp = GuardedInput(inp)
         n = len(self.offer)
         for i, action in enumerate(PICK_ACTIONS[:n]):
             if inp.pressed(action):
@@ -497,8 +515,9 @@ class RuneChoiceState(GameState):
         step = dt * MS_PER_S / FOCUS_MS
         if len(self._focus_k) != len(self.offer):
             self._focus_k = [1.0 if i == self.focus else 0.0 for i in range(len(self.offer))]
+        guarded = self.guarded()            # ── V20 ── fókusinn kviknar eftir varnartímann
         for i, k in enumerate(self._focus_k):
-            target = 1.0 if i == self.focus else 0.0
+            target = 1.0 if i == self.focus and not guarded else 0.0
             if k < target:
                 self._focus_k[i] = min(target, k + step)
             elif k > target:

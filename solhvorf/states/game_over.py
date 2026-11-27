@@ -13,20 +13,39 @@ og augu opnast í myrkrinu, eitt par af öðru. Titillinn kemur inn með köldum
 yfirlitið lið fyrir lið, silfrið telur upp og hnapparnir koma síðastir (þeir eru
 virkir frá fyrsta ramma; aðeins myndin kemur seinna). Textar, raðir og hnit eru
 óbreytt. Öll hreyfing er úr uppsöfnuðum tíma (anim_ms) og öll yfirborð í cache.
+
+v3 · V20: lokaskjár sem kennir og selur næsta run (VictoryState erfir það allt nema
+„RÁÐ ÖMMU“):
+- Þriðji hnappurinn „Aftur út í nóttina“ (aftast) og R (`KEYS["again"]`) kalla á
+  `game.start_run()`: nýtt seed, vistaða vopnið, engin baðstofa. R virkar frá fyrsta ramma.
+- Varnartími: fyrstu `ENDSCREEN["guard_ms"]` (1500) ms gera Bil og vinstri smellur
+  ekkert (`GuardedInput`); Enter, W/S, A/D og R virka strax.
+- Mynd banamanns (`killed_by` í SPRITES eða EXTRA_SPRITES) vinstra megin við orsakarlínuna,
+  innan 48 × 48 reits (`killer_rect`).
+- „RÁÐ ÖMMU“ (`death_tip`): fyrsta skilyrði sem á við (Skuggabaldur > tómur lampi > utan
+  ljóss > lína regluspjalds eða hættu); óþekkt id: ekkert spjald.
+- „NÆST“: `meta/next_goals.next_goals(save_data)`; tómur listi: ekkert spjald.
+- „Nýtt“ í reitnum `ach` (`new_items`): opnanir runsins (V21, `game.unlocks`), afrek sem
+  opnuðust, ný met, annars afrekið sem færðist mest.
+Lokaskjárinn þolir að nýju lyklar `summary` vanti (próf búa það til sjálf).
 """
 
 import math
 
 import pygame
 
-from .. import strings
+from .. import config, guide, strings
 from ..config import COLORS, PALETTE, SILVER, UI
+from ..meta import next_goals as goals_mod
+from ..sprites import EXTRA_SPRITES, SPRITES
 from ..ui import layout
-from ..ui.widgets import (UI_MOVE, Button, button_list_input, draw_panel, draw_text_spec,
-                          focus_first, focused_index, glow_text, play_ui, set_focus)
+from ..ui.widgets import (PX, UI_MOVE, UI_SELECT, Button, blit_panel, button_list_input,
+                          draw_panel, draw_text_spec, focus_first, focused_index, glow_text,
+                          mix, play_ui, set_focus)
 from .base import GameState
 
 L = layout.GAME_OVER
+S = layout.GAME_OVER_SIDE
 SECONDS_PER_MINUTE = 60
 
 # ── Útlit og tímar skjásins (áfangi 2 · P14; ekki spilunartölur) ──
@@ -38,6 +57,9 @@ REVEAL_GAME_OVER = {
     "rows": (2050, 150, 300),          # (byrjun, bil milli raða, lengd)
     "silver": (2900, 600),             # talning upp í silfrið
     "buttons": (3100, 90, 300),        # (byrjun, bil, lengd)
+    # v3 · V20: hliðarspjöldin („NÆST“, „RÁÐ ÖMMU“) og reiturinn „Nýtt“
+    "side": (2300, 140, 320),          # (byrjun, bil, lengd)
+    "ach": (3000, 400),
 }
 ROW_SLIDE_PX = 28                      # raðir renna inn frá vinstri
 BUTTON_SLIDE_PX = 24                   # hnappar renna upp
@@ -117,6 +139,162 @@ TITLE_GLOW_PULSE_S = 4.2
 def format_time(seconds):
     total = int(seconds)
     return f"{total // SECONDS_PER_MINUTE:02d}:{total % SECONDS_PER_MINUTE:02d}"
+
+
+# ── v3 · V20: varnartíminn ────────────────────────
+def guard_ms():
+    """Varnartími lokaskjáa (ms): Bil og vinstri smellur gera ekkert svona lengi."""
+    return float(config.ENDSCREEN["guard_ms"])
+
+
+class GuardedInput:
+    """Staðbundinn inntaksproxy (v3 · V20): `pressed("confirm")` svarar neitandi ef
+    `pressed("dash")` er satt (Bil er bæði Dash og confirm) og `pressed("primary")`
+    alltaf neitandi; allt annað (Enter, W/S, A/D, R, mús) fer óbreytt í gegn."""
+
+    def __init__(self, inp):
+        self._inp = inp
+
+    def pressed(self, action):
+        if action == "primary":
+            return False
+        if action == "confirm" and self._inp.pressed("dash"):
+            return False
+        return self._inp.pressed(action)
+
+    def __getattr__(self, name):
+        return getattr(self._inp, name)
+
+
+# ── v3 · V20: „RÁÐ ÖMMU“ ──────────────────────────
+SHADOW_ID = "skuggabaldur"
+HAZARD_TIPS = ("lava", "dropasteinn", "glodagos")    # hættur með eigin línu (röð 4)
+
+
+def death_tip(summary):
+    """Ráð Ömmu: fyrsta skilyrði sem á við (taflan í V20), eða None (spjaldið ekki
+    teiknað). 1 Skuggabaldur · 2 tómur lampi (oil == 0) · 3 banamaðurinn utan ljóss
+    (killer_lit is False) · 4 lína regluspjalds veru eða Boss (guide.card_text) eða
+    lína hættunnar (lava, dropasteinn, glodagos)."""
+    s = summary or {}
+    T = strings.DEATH_TIPS
+    killer = s.get("killed_by")
+    if killer == SHADOW_ID:
+        return T["skuggabaldur"]
+    oil = s.get("oil")
+    if oil is not None and oil <= 0:
+        return T["empty"]
+    name = strings.ENEMY_NAMES.get(killer) if killer else None
+    if s.get("killer_lit") is False and name:
+        return T["unlit"].format(name=name)
+    if not killer:
+        return None
+    for prefix in ("e:", "b:"):
+        card = guide.card_text(prefix + str(killer))
+        if card is not None and card.get("line"):
+            return card["line"]
+    if killer in HAZARD_TIPS:
+        return T[killer]
+    return None
+
+
+def wrap_lines(font, text, max_w):
+    """Textinn brotinn í línur sem eru mest max_w px (orð sem er lengra fær eigin línu)."""
+    lines, line = [], ""
+    for word in str(text).split():
+        test = f"{line} {word}" if line else word
+        if line and font.size(test)[0] > max_w:
+            lines.append(line)
+            line = word
+        else:
+            line = test
+    if line:
+        lines.append(line)
+    return lines
+
+
+# ── v3 · V20: „Nýtt“ ──────────────────────────────
+NEW_MAX_ITEMS = 3
+NEW_SEP = " · "
+
+
+def unlock_names(game):
+    """Nöfn opnana runsins (V21: `game.unlocks.last_announced`, listi af
+    {aid, items: [(kind, id, nafn)]}); [] án V21."""
+    unlocks = getattr(game, "unlocks", None)
+    announced = getattr(unlocks, "last_announced", None) or ()
+    out = []
+    for entry in announced:
+        items = entry.get("items", ()) if isinstance(entry, dict) else ()
+        for item in items:
+            if isinstance(item, (tuple, list)) and len(item) >= 3 and item[2]:
+                out.append(str(item[2]))
+    return out
+
+
+def _ach_name(aid):
+    return strings.ACHIEVEMENTS.get(aid, {}).get("name", aid)
+
+
+def new_items(summary, save_data, unlocks=()):
+    """Atriðin í „Nýtt“ (mest NEW_MAX_ITEMS), í röð pakkalýsingarinnar: opnanir runsins,
+    afrek sem opnuðust („{nafn} opnað“), ný met („Lengst náð: {n}. hæð“, „Besti tími
+    {mm:ss}“), annars afrekið sem færðist mest („Dansari 63 → 71 / 100“; mest miðað við
+    hlutfall af marki, jafnt: röð afrekatöflunnar). Þolir að ach_start og best_start
+    vanti í summary (þá koma þau atriði ekki)."""
+    G = strings.GAME_OVER
+    s = summary or {}
+    items = [str(u) for u in unlocks]
+    start = s.get("ach_start")
+    store = (save_data or {}).get("achievements")
+    store = store if isinstance(store, dict) else {}
+    if isinstance(start, dict):
+        for aid, before in start.items():
+            was = bool(before[0]) if isinstance(before, (tuple, list)) and before else False
+            entry = store.get(aid)
+            if not was and isinstance(entry, dict) and entry.get("unlocked"):
+                items.append(G["new_unlocked"].format(name=_ach_name(aid)))
+    best = s.get("best_start")
+    if isinstance(best, dict):
+        hb = best.get("highest_biome")
+        n = int(s.get("biome_index", 0) or 0)
+        if hb is not None and n > int(hb or 0):
+            items.append(G["new_floor"].format(n=n))
+        if s.get("result") == "victory" and "best_time_s" in best:
+            bt = best.get("best_time_s")
+            t = float(s.get("time_s", 0.0) or 0.0)
+            if bt is None or t < float(bt):
+                items.append(G["new_time"].format(time=format_time(t)))
+    if not items and isinstance(start, dict):
+        moved = None
+        targets = goals_mod.achievement_targets()
+        for aid, before in start.items():
+            target = targets.get(aid)
+            if target is None or goals_mod.achievement_unlocked(save_data, aid):
+                continue
+            a = int(before[1]) if isinstance(before, (tuple, list)) and len(before) > 1 else 0
+            b = goals_mod.achievement_progress(save_data, aid, target)
+            if b <= a or b >= target:       # náð marki en ekki opnað: ekki „færðist“
+                continue
+            frac = (b - a) / target
+            if moved is None or frac > moved[0]:
+                moved = (frac, aid, a, b, target)
+        if moved is not None:
+            _, aid, a, b, target = moved
+            items.append(G["new_progress"].format(name=_ach_name(aid), a=a, b=b, total=target))
+    return items[:NEW_MAX_ITEMS]
+
+
+def new_line(items, unlocks=()):
+    """Línan í reitnum `ach` („Nýtt: …“), eða "" ef ekkert er nýtt. Opnanir runsins (V21)
+    koma fremst undir fyrirsögninni „Nýtt í næsta runi“ (UNLOCK_TEXT["next_run"], V21)."""
+    if not items:
+        return ""
+    joined = NEW_SEP.join(items)
+    head = getattr(strings, "UNLOCK_TEXT", {}).get("next_run") if unlocks else None
+    if head:
+        return f"{head}: {joined}"
+    return strings.GAME_OVER["new"].format(items=joined)
 
 
 def kept_silver(silver):
@@ -222,6 +400,12 @@ class GameOverState(GameState):
         self._texts = {}
         self._silver_img = (None, None)
         self._title_glow = None
+        # ── V20 ── hliðarspjöldin, „Nýtt“ og mynd banamanns (cache)
+        self._goals = None              # [(texti, litur)] „NÆST“ (None: ekki reiknað)
+        self._new = ""                  # línan í reitnum ach
+        self._side_imgs = {}            # "next"/"advice" -> (lykill, mynd)
+        self._panels = None             # (markmiðalistinn, side_panels())
+        self._killer = None             # (nafn, mynd) eða None
 
     # ── Líftími ───────────────────────────────────
     def enter(self, summary=None, **kwargs):
@@ -231,9 +415,13 @@ class GameOverState(GameState):
         self.buttons = [
             Button(L["btn_hub"]["rect"], G["btn_hub"], self._to_hub),
             Button(L["btn_menu"]["rect"], G["btn_menu"], self._to_menu),
+            Button(L["btn_again"]["rect"], G["btn_again"], self._again),    # ── V20 ──
         ]
         focus_first(self.buttons)
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
+        self._goals = None
+        self._new = ""
+        self._panels = None
         if not self._ended_sent and self.game is not None:
             self._ended_sent = True
             self.game.events.emit("run_ended", **self.run_ended_data())
@@ -312,9 +500,27 @@ class GameOverState(GameState):
         self.game.fade()
         self.game.stack.switch(MainMenuState(self.game))
 
+    def _again(self):
+        """── V20 ── „Aftur út í nóttina“ / R: nýtt run strax (game.start_run: nýtt seed,
+        vistaða vopnið, engin baðstofa). run_ended er afhent fyrst, svo nýja runið byrji
+        á vistuninni eftir þetta run (afrek og met við upphaf runs)."""
+        self.game.events.flush()
+        self.game.start_run()
+
     # ── Inntak og uppfærsla ───────────────────────
+    def guarded(self):
+        """── V20 ── True meðan Bil og vinstri smellur gera ekkert (fyrstu guard_ms)."""
+        return self.anim_ms < guard_ms()
+
     def handle_input(self, inp):
-        # A/D færa fókus milli hnappanna tveggja (W/S gera það í button_list_input).
+        # ── V20 ── R virkar frá fyrsta ramma; Bil og LMB ekki fyrr en eftir guard_ms.
+        if inp.pressed("again"):
+            play_ui(self.game, UI_SELECT)
+            self._again()
+            return
+        if self.guarded():
+            inp = GuardedInput(inp)
+        # A/D færa fókus milli hnappanna (W/S gera það í button_list_input).
         i = focused_index(self.buttons)
         if inp.pressed("move_left") and i > 0:
             set_focus(self.buttons, i - 1)
@@ -327,7 +533,36 @@ class GameOverState(GameState):
     def update(self, dt):
         self.anim_ms += dt * 1000.0
         if self.game is not None:
-            self.game.events.flush()
+            delivered = self.game.events.flush()
+            if delivered or self._goals is None:
+                self.refresh_info()             # ── V20 ── eftir run_ended (silfur, afrek)
+
+    # ── V20: „NÆST“, „Nýtt“ og ráðið ──────────────
+    def save_data(self):
+        return getattr(self.game, "save_data", None) or {}
+
+    def refresh_info(self):
+        """„NÆST“ og „Nýtt“ úr vistuninni eins og hún er núna (eftir run_ended)."""
+        data = self.save_data()
+        goals = goals_mod.next_goals(data)
+        if goals != self._goals:            # sami listi: spjöldin ekki reiknuð aftur
+            self._goals = goals
+        unlocks = unlock_names(self.game)
+        self._new = new_line(new_items(self.summary, data, unlocks), unlocks)
+
+    def goals(self):
+        if self._goals is None:
+            self.refresh_info()
+        return self._goals
+
+    def new_text(self):
+        if self._goals is None:
+            self.refresh_info()
+        return self._new
+
+    def advice_text(self):
+        """Ráð Ömmu (aðeins Game over; VictoryState: None)."""
+        return death_tip(self.summary)
 
     # ── Textamyndir (cache) ───────────────────────
     def outline_px(self, size):
@@ -475,11 +710,164 @@ class GameOverState(GameState):
         self.draw_background(surf)
         self.draw_title(surf)
         self.draw_cause(surf)
+        self.draw_killer(surf)              # ── V20 ──
         self.draw_stats(surf)
+        self.draw_side(surf)                # ── V20 ── „NÆST“ og „RÁÐ ÖMMU“
         self.draw_silver(surf)
         self.draw_seed(surf)
-        # L["ach"]: ný achievements koma í M9.
+        self.draw_new(surf)                 # ── V20 ── L["ach"]: „Nýtt: …“
         self.draw_buttons(surf)
+
+    # ── V20: mynd banamanns ───────────────────────
+    def killer_grid(self):
+        name = self.summary.get("killed_by")
+        if not name:
+            return None
+        return SPRITES.get(name) or EXTRA_SPRITES.get(name)
+
+    def cause_rect(self):
+        """Rammi orsakarlínunnar eins og hún er teiknuð (heading → blit_text)."""
+        spec = L["cause"]
+        img = self.text_image(self.cause_text(), spec["size"], self.cause_color)
+        rect = img.get_rect()
+        rect.center = spec["pos"]
+        return rect
+
+    def killer_rect(self):
+        """Reitur myndar banamanns (skjáhnit) eða None: kvarði 48 // max(w, h), miðjuð
+        lóðrétt á orsakarlínuna, hægri brún `gap` px vinstra megin við texta hennar."""
+        grid = self.killer_grid()
+        if grid is None:
+            return None
+        rows = grid["grid"]
+        w, h = len(rows[0]), len(rows)
+        box = L["killer"]["box"]
+        k = max(1, box // max(w, h))
+        rect = pygame.Rect(0, 0, w * k, h * k)
+        rect.right = self.cause_rect().left - L["killer"]["gap"]
+        rect.centery = L["cause"]["pos"][1]
+        return rect
+
+    def _killer_image(self, rect):
+        name = self.summary.get("killed_by")
+        if self._killer is None or self._killer[0] != (name, rect.size):
+            src = self.game.assets.sprite(name, outline=False)
+            img = pygame.transform.scale(src, rect.size)     # eigið eintak (set_alpha)
+            self._killer = ((name, rect.size), img)
+        return self._killer[1]
+
+    def draw_killer(self, surf):
+        k = self.reveal_of("cause")
+        if k <= 0:
+            return
+        rect = self.killer_rect()
+        if rect is None:
+            return
+        img = self._killer_image(rect)
+        img.set_alpha(int(255 * k))
+        surf.blit(img, rect)
+
+    # ── V20: hliðarspjöldin ───────────────────────
+    def side_width(self):
+        return L["next"]["rect"][2] - 2 * S["pad"]
+
+    def advice_lines(self):
+        """Ráðið brotið í 18 px línur innan spjaldsins; [] ef ekkert ráð."""
+        text = self.advice_text()
+        if not text:
+            return []
+        font = self.game.assets.font(S["body"]["size"])
+        return wrap_lines(font, text, self.side_width())
+
+    def goal_lines(self):
+        """[(lína, litur, nýtt atriði?)] „NÆST“: hver lína markmiðs brotin í 18 px línur."""
+        font = self.game.assets.font(S["body"]["size"])
+        out = []
+        for text, color in self.goals():
+            for n, line in enumerate(wrap_lines(font, text, self.side_width())):
+                out.append((line, color, n == 0))
+        return out
+
+    def side_text_bottom(self, lines):
+        """Neðri brún síðustu línu (frá efri brún spjalds) fyrir línurnar `lines` (sama
+        snið og goal_lines)."""
+        b = S["body"]
+        y = b["dy"]
+        for i, (_, _, first) in enumerate(lines):
+            if i and first:
+                y += S["item_gap"]
+            y += b["line_h"]
+        return y - (b["line_h"] - self.game.assets.font(b["size"]).get_height())
+
+    def _build_side(self, rect, title, lines):
+        """Spjald með fyrirsögn, línu og textalínum: ein mynd (SRCALPHA) í cache."""
+        assets = self.game.assets
+        rect = pygame.Rect(rect)
+        img = pygame.Surface(rect.size, pygame.SRCALPHA)
+        img.fill((0, 0, 0, 0))
+        blit_panel(img, (0, 0, rect.w, rect.h))
+        pad = S["pad"]
+        t = S["title"]
+        timg = assets.font(t["size"]).render(title, True, pygame.Color(UI["text"]))
+        img.blit(timg, timg.get_rect(midleft=(pad, t["dy"])))
+        rule = mix(UI["line"], COLORS["focus"], 0.5)
+        img.fill(rule, (pad, S["rule_dy"], rect.w - 2 * pad, PX))
+        b = S["body"]
+        font = assets.font(b["size"])
+        y = b["dy"]
+        for i, (line, color, first) in enumerate(lines):
+            if i and first:
+                y += S["item_gap"]
+            img.blit(font.render(line, True, pygame.Color(color)), (pad, y))
+            y += b["line_h"]
+        return img
+
+    def _side_image(self, key, rect, title, lines):
+        sig = (title, tuple(lines))
+        cached = self._side_imgs.get(key)
+        if cached is None or cached[0] != sig:
+            cached = (sig, self._build_side(rect, title, lines))
+            self._side_imgs[key] = cached
+        return cached[1]
+
+    def side_panels(self):
+        """[(lykill, rect, fyrirsögn, línur, hlið)] spjaldanna sem eru teiknuð: „NÆST“ ef
+        markmið eru til, „RÁÐ ÖMMU“ ef ráð er til (hlið -1 vinstri, +1 hægri). Reiknað
+        einu sinni eftir hverja endurnýjun (refresh_info)."""
+        goals = self.goals()
+        if self._panels is not None and self._panels[0] is goals:
+            return self._panels[1]
+        G = strings.GAME_OVER
+        out = []
+        goal_lines = self.goal_lines()
+        if goal_lines:
+            out.append(("next", L["next"]["rect"], G["next_title"], goal_lines, -1))
+        advice = self.advice_lines()
+        if advice:
+            lines = [(line, UI["text"], False) for line in advice]
+            out.append(("advice", L["advice"]["rect"], G["advice_title"], lines, 1))
+        self._panels = (goals, out)
+        return out
+
+    def draw_side(self, surf):
+        for i, (key, rect, title, lines, side) in enumerate(self.side_panels()):
+            k = self.reveal_of("side", i)
+            if k <= 0:
+                continue
+            img = self._side_image(key, rect, title, lines)
+            dx = int(round(side * S["slide_px"] * (1.0 - k) / PX)) * PX
+            img.set_alpha(int(255 * k))
+            surf.blit(img, (rect[0] + dx, rect[1]))
+
+    # ── V20: „Nýtt“ ───────────────────────────────
+    def draw_new(self, surf):
+        text = self.new_text()
+        if not text:
+            return
+        k = self.reveal_of("ach")
+        if k <= 0:
+            return
+        self.heading(surf, text, L["ach"], UI["text"], 255 * k)
 
     # ── Lampinn, reykurinn og augun ───────────────
     def _lamp_origin(self):

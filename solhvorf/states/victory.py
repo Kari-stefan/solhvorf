@@ -2,8 +2,12 @@
 „Skjár: Game over og sigur“; kafli 21).
 
 Sami rammi og GameOverState (erfir hann): titill, orsök, tölur, silfur, seed og
-hnapparnir tveir. `enter(summary=...)` sendir `run_ended(result="victory", ...)`
+hnapparnir. `enter(summary=...)` sendir `run_ended(result="victory", ...)`
 nákvæmlega einu sinni.
+
+v3 · V20: þrír hnappar („Aftur út í nóttina“ og R), varnartíminn (Bil og LMB fyrstu
+1500 ms), spjaldið „NÆST“ og reiturinn „Nýtt“ koma úr GameOverState; „RÁÐ ÖMMU“ er
+ekki á sigurskjánum (`advice_text` → None).
 
 Áfangi 2 · P14: sólarupprásin sem verðlaun. Á SUNRISE_MS litast himinninn í lögum
 (nótt → fjólublár → rauðgulur → gullinn; efst fer hann úr COLORS["bg"] í
@@ -156,6 +160,9 @@ REVEAL_VICTORY = {
     "rows": (3950, 170, 300),
     "silver": (5000, 900),
     "buttons": (5300, 100, 300),
+    # v3 · V20: spjaldið „NÆST“ og reiturinn „Nýtt“ (ekkert „RÁÐ ÖMMU“ á sigurskjá)
+    "side": (4300, 140, 320),
+    "ach": (5200, 400),
 }
 SILVER_GHOST = 24                       # silfurlínan er dauf áður en talningin hefst
 
@@ -400,6 +407,10 @@ class VictoryState(GameOverState):
 
     def cause_text(self):
         return strings.VICTORY["cause"]
+
+    def advice_text(self):
+        """v3 · V20: „RÁÐ ÖMMU“ er aðeins á Game over."""
+        return None
 
     @property
     def progress(self):
