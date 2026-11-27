@@ -1,0 +1,1412 @@
+"""Heiðarlegi botinn (v3 · V17): `Bot(skill, weapon, rng).decide(snapshot) -> Action`.
+
+Botinn les AÐEINS `perception.Snapshot` (það sem sést á skjánum) og gefur AÐEINS inntak sem
+leikmaður gæti gefið: `Action.to_events(camera)` býr til sömu pygame-atburði og lyklaborð
+og mús (fyrsti lykill hverrar aðgerðar í `config.KEYS`, mús í 1280 × 720). Aldrei F-takkar,
+Tab né debug-aðgerðir.
+
+Lögin í forgangsröð (PLAN-V3.md, V17):
+  1. lifa: út úr hættusvæði gangandi ef tíminn dugar, annars Dash í gegn (i-frames);
+     Blossi ef 3 verur eða fleiri eru innan 80 px og lýsið dugar;
+  2. berjast: skotmark (Tilberi með feng fyrst, svo skyttur, svo næsta vera), fjarlægð
+     eftir vopni (`PROFILES`);
+  3. lýsi: tunna þegar lýsi < 60; eldstæði eftir færnistigi (Boss-salir og langir bardagar);
+  4. kanna: næsta ókláraða herbergi eftir Dijkstra yfir séð tiles (`Nav`), annars jaðar
+     þess sem hefur sést; svo salurinn, svo stiginn;
+  5. yfirlög (`policy.py`).
+
+Færnistigin (`SKILLS`): viðbragðstími (viðvörun er tekin eftir þegar hún hefur sést svo
+lengi), ákvörðun endurmetin á fresti, skekkja í miði, líkur á að taka ekki eftir viðvörun eða
+halda áfram að ráðast á, Dash, Blossi, eldstæði og hvað sést af óupplýstum verum.
+
+Endurtakanleiki: allt slembi úr `rng` (random.Random, ótengt leiknum); tími í skrefum; engin
+röðun eða slembi eftir id() hluta (aðeins lyklar `perception.Memory`).
+"""
+
+import heapq
+import math
+
+import pygame
+
+from ..combat.collision import circle_hits_wall, has_los, move_circle
+from ..config import ENEMIES, FIXED_DT, FLARE, KEYS, LAMP, PLAYER, SCALE, TILE, WEAPONS, WINDOW
+from ..world.floor import T_CRACK, T_ICE
+from .perception import hits
+
+# ══ Færnistigin (upphafsgildi; V44 og V49 bera þau saman við mannlega spilun) ══
+SKILLS = {
+    "byrjandi": {"reaction_ms": 450, "replan_ms": 250, "aim_sigma_deg": 25.0,
+                 "miss": 0.25, "greedy": 0.50, "dash": "panic", "dash_forget": 0.40,
+                 "flare": "never", "brazier": "never", "eyes": "none", "elite": False,
+                 "overlay_ms": 1200},
+    "medal": {"reaction_ms": 280, "replan_ms": 150, "aim_sigma_deg": 12.0,
+              "miss": 0.10, "greedy": 0.25, "dash": "dodge", "dash_forget": 0.0,
+              "flare": "surrounded", "brazier": "boss", "eyes": "pos", "elite": True,
+              "overlay_ms": 900},
+    "godur": {"reaction_ms": 180, "replan_ms": 100, "aim_sigma_deg": 5.0,
+              "miss": 0.03, "greedy": 0.05, "dash": "through", "dash_forget": 0.0,
+              "flare": "tactical", "brazier": "worth", "eyes": "dir", "elite": True,
+              "overlay_ms": 600},
+}
+SKILL_ORDER = tuple(SKILLS)
+
+# ══ Vopnaprófílar: fjarlægð (lo, hi) í px frá miðju skotmarks og sérárás ══
+PROFILES = {
+    "atgeir": {"kind": "melee", "lo": 22.0, "hi": 28.0, "rmb": "throw", "dash_gap": False},
+    "sax": {"kind": "melee", "lo": 10.0, "hi": 20.0, "rmb": "knives", "dash_gap": True},
+    "slongva": {"kind": "ranged", "lo": 110.0, "hi": 170.0, "rmb": "ember",
+                "dash_gap": False},
+    "stafur": {"kind": "melee", "lo": 28.0, "hi": 34.0, "rmb": "arrow", "dash_gap": False},
+}
+DEFAULT_PROFILE = {"kind": "melee", "lo": 22.0, "hi": 28.0, "rmb": "none", "dash_gap": False}
+
+# ══ Tölur botsins (stýra aðeins botinum, ekki spiluninni) ══
+PR = float(PLAYER["radius"])
+DANGER_MARGIN = 2.0
+SPEED = float(PLAYER["speed"])
+DASH_PX = float(PLAYER["dash_distance"])
+DASH_S = PLAYER["dash_ms"] / 1000.0
+DASH_IFRAMES_S = PLAYER["dash_iframes_ms"] / 1000.0
+INTERACT_PX = 12.0
+INTERACT_COOLDOWN_STEPS = 18
+PROP_GIVE_UP_S = 1.5            # E nær ekki til hlutarins svona lengi: hætt við hann
+OIL_BARREL_AT = 60.0            # lag 3: tunna þegar lýsi < 60
+OIL_NEAR_BARREL = 85.0          # ... eða < 85 og tunnan er nálægt
+NEAR_BARREL_TILES = 8.0
+OIL_RESERVE = 15.0              # sérárás/Blossi aðeins ef lýsi ≥ kostnaður + þetta
+FLARE_SURROUND_N = 3
+FLARE_SURROUND_PX = 80.0
+FIGHT_BRAZIER_OIL = 50.0        # lag 3: eldstæði í bardaga ef lýsi ≥ 50 ...
+FIGHT_BRAZIER_S = 10.0          # ... og bardaginn hefur staðið yfir 10 s
+EXPLORE_REPLAN_S = 0.5
+PICKUP_NEAR_TILES = 10.0
+ENGAGE_PX = 110.0               # vera utan bardaga sem kemur svona nærri er barin
+DEFAULT_ENEMY_REACH = 16.0      # radíus árásar óvinar sem ekki hefur hit_range
+WINDUP_BACKOFF_PX = 46.0
+JOLA_WAIT_BAND = (105.0, 135.0)     # melee gegn Jólakettinum meðan hann miðar
+STUCK_JIGGLE_S = 0.6
+PATH_STALL_S = 4.0              # engin framvinda eftir leið svona lengi: hnikað
+CRACK_STEP_PENALTY = 0.05       # skref inn á sprungu (meiðir aðeins ef staðið er á henni)
+BRAZIER_COST = float(LAMP["brazier_cost"])
+DIRS8 = tuple((math.cos(math.radians(a)), math.sin(math.radians(a))) for a in range(0, 360, 45))
+DIRS16 = tuple((math.cos(math.radians(a)), math.sin(math.radians(a)))
+               for a in range(0, 360, 22))
+MOVE_ACTIONS = ("move_up", "move_down", "move_left", "move_right")
+PRIORITY_KILL = ("tilberi", "kertasnikir")
+SHADOW = "skuggabaldur"
+DIAG = 1.4142
+ATTACK_STATES = ("windup", "telegraph", "attack", "charge", "active", "slam", "hook", "cast")
+
+
+# ══ Inntak: Action og lyklarnir ════════════════════
+def _code(action):
+    return pygame.key.key_code(KEYS[action][0])
+
+
+class KeyState:
+    """Það sem botinn heldur niðri (lyklar, LMB), staða músar og útgáfur sem bíða."""
+
+    def __init__(self):
+        self.moves = ()
+        self.lmb = False
+        self.mouse = (WINDOW[0] // 2, WINDOW[1] // 2)
+        self.release = []           # [("k", kóði) | ("m", takki)] næsta ramma
+        self.sent_codes = []        # allir lykilkóðar sem hafa farið niður (próf)
+        self._codes = {}
+
+    def code(self, action):
+        c = self._codes.get(action)
+        if c is None:
+            c = self._codes[action] = _code(action)
+        return c
+
+
+class Action:
+    """Ein ákvörðun: hreyfing í 8 áttir (mengi af MOVE_ACTIONS), mið (heims-px), LMB haldið,
+    RMB smellt, og lyklar sem ýtt er á einu sinni (dash, flare, interact, pick_1–3, confirm,
+    pause, move_*)."""
+
+    __slots__ = ("move", "aim", "lmb", "rmb", "taps", "keys")
+
+    def __init__(self, keys, move=(), aim=None, lmb=False, rmb=False, taps=()):
+        self.keys = keys
+        self.move = tuple(move)
+        self.aim = aim
+        self.lmb = bool(lmb)
+        self.rmb = bool(rmb)
+        self.taps = tuple(taps)
+
+    def to_events(self, camera):
+        """Sömu pygame-atburðir og lyklaborð og mús. `camera`: Camera (offset()) eða
+        (ox, oy) í heims-px."""
+        k = self.keys
+        out = []
+        for kind, code in k.release:
+            if kind == "k":
+                out.append(pygame.event.Event(pygame.KEYUP, key=code, mod=0, unicode="",
+                                              scancode=0))
+            else:
+                out.append(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=k.mouse, button=code))
+        k.release = []
+        want = self.move
+        for name in MOVE_ACTIONS:
+            if name in k.moves and name not in want:
+                out.append(pygame.event.Event(pygame.KEYUP, key=k.code(name), mod=0,
+                                              unicode="", scancode=0))
+        for name in MOVE_ACTIONS:
+            if name in want and name not in k.moves:
+                code = k.code(name)
+                k.sent_codes.append(code)
+                out.append(pygame.event.Event(pygame.KEYDOWN, key=code, mod=0, unicode="",
+                                              scancode=0))
+        k.moves = want
+        if self.aim is not None:
+            if hasattr(camera, "offset"):
+                ox, oy = camera.offset()
+            else:
+                ox, oy = camera
+            x = int(round((self.aim[0] - ox) * SCALE))
+            y = int(round((self.aim[1] - oy) * SCALE))
+            x = max(0, min(WINDOW[0] - 1, x))
+            y = max(0, min(WINDOW[1] - 1, y))
+            if (x, y) != k.mouse:
+                k.mouse = (x, y)
+                out.append(pygame.event.Event(pygame.MOUSEMOTION, pos=k.mouse, rel=(0, 0),
+                                              buttons=(1 if k.lmb else 0, 0, 0)))
+        if self.lmb and not k.lmb:
+            k.lmb = True
+            out.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=k.mouse, button=1))
+        elif not self.lmb and k.lmb:
+            k.lmb = False
+            out.append(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=k.mouse, button=1))
+        if self.rmb:
+            out.append(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=k.mouse, button=3))
+            k.release.append(("m", 3))
+        for name in self.taps:
+            code = k.code(name)
+            k.sent_codes.append(code)
+            out.append(pygame.event.Event(pygame.KEYDOWN, key=code, mod=0, unicode="",
+                                          scancode=0))
+            k.release.append(("k", code))
+        return out
+
+
+# ══ Leiðir yfir séð tiles ══════════════════════════
+class Nav:
+    """Kortið eins og leikmaður þekkir það: séð gólf-tiles (`floor.seen`) sem eru ekki
+    veggir eða lokaðar hurðir. Dijkstra (8 áttir, ekki skáhallt fram hjá horni) með
+    aukakostnaði á glóandi sprungum, svelli og við veggi (probe.py:333–360)."""
+
+    def __init__(self):
+        self.floor = None
+        self.floor_key = None
+        self.W = self.H = 0
+        self.static_wall = None
+        self.extra = None
+        self.walk = None
+        self.seen_n = -1
+        self.blocked = None
+        self.version = 0
+        self._fields = {}
+        self._from = None
+        self.last_known_sync = -1e9
+
+    def sync(self, snap, force=False):
+        floor = snap.floor
+        if snap.floor_key != self.floor_key or floor is not self.floor:
+            self.floor = floor
+            self.floor_key = snap.floor_key
+            W, H = floor.w, floor.h
+            self.W, self.H = W, H
+            wall = bytearray(W * H)
+            extra = [0.0] * (W * H)
+            tiles = floor.tiles
+            for y in range(H):
+                row = tiles[y]
+                for x in range(W):
+                    t = row[x]
+                    if t == 0 or x == 0 or y == 0 or x == W - 1 or y == H - 1:
+                        wall[y * W + x] = 1
+            for y in range(H):
+                row = tiles[y]
+                for x in range(W):
+                    i = y * W + x
+                    if wall[i]:
+                        continue
+                    t = row[x]
+                    c = 0.0
+                    if t == T_CRACK:
+                        c += 3.0
+                    elif t == T_ICE:
+                        c += 0.6
+                    if wall[i - 1] or wall[i + 1] or wall[i - W] or wall[i + W]:
+                        c += 0.25
+                    extra[i] = c
+            self.static_wall = wall
+            self.extra = extra
+            self.seen_n = -1
+            self.blocked = None
+            self._fields = {}
+            self._from = None
+        blocked = frozenset(floor.blocked)
+        n = len(floor.seen)
+        changed = blocked != self.blocked
+        if n != self.seen_n and (force or changed or snap.time_s - self.last_known_sync >= 0.4
+                                 or self.seen_n < 0):
+            changed = True
+        if not changed:
+            return
+        self.blocked = blocked
+        self.seen_n = n
+        self.last_known_sync = snap.time_s
+        W = self.W
+        walk = bytearray(W * self.H)
+        wall = self.static_wall
+        for (x, y) in floor.seen:
+            if 0 <= x < W and 0 <= y < self.H:
+                i = y * W + x
+                if not wall[i]:
+                    walk[i] = 1
+        for (x, y) in blocked:
+            if 0 <= x < W and 0 <= y < self.H:
+                walk[y * W + x] = 0
+        self.walk = walk
+        self.version += 1
+        self._fields = {}
+        self._from = None
+
+    def idx(self, x, y):
+        return int(y // TILE) * self.W + int(x // TILE)
+
+    def known(self, i):
+        return self.walk is not None and 0 <= i < len(self.walk) and self.walk[i] == 1
+
+    def _dijkstra(self, sources):
+        W = self.W
+        walk = self.walk
+        extra = self.extra
+        n_all = len(walk)
+        INF = 1e18
+        dist = [INF] * n_all
+        heap = []
+        for s in sources:
+            if 0 <= s < n_all:
+                dist[s] = 0.0
+                heap.append((0.0, s))
+        heapq.heapify(heap)
+        pop, push = heapq.heappop, heapq.heappush
+        while heap:
+            d, i = pop(heap)
+            if d > dist[i]:
+                continue
+            e = walk
+            for j, c in ((i + 1, 1.0), (i - 1, 1.0), (i + W, 1.0), (i - W, 1.0)):
+                if e[j]:
+                    nd = d + c + extra[j]
+                    if nd < dist[j]:
+                        dist[j] = nd
+                        push(heap, (nd, j))
+            r, l, dn, up = e[i + 1], e[i - 1], e[i + W], e[i - W]
+            if r and dn and e[i + W + 1]:
+                j = i + W + 1
+                nd = d + DIAG + extra[j]
+                if nd < dist[j]:
+                    dist[j] = nd
+                    push(heap, (nd, j))
+            if l and dn and e[i + W - 1]:
+                j = i + W - 1
+                nd = d + DIAG + extra[j]
+                if nd < dist[j]:
+                    dist[j] = nd
+                    push(heap, (nd, j))
+            if r and up and e[i - W + 1]:
+                j = i - W + 1
+                nd = d + DIAG + extra[j]
+                if nd < dist[j]:
+                    dist[j] = nd
+                    push(heap, (nd, j))
+            if l and up and e[i - W - 1]:
+                j = i - W - 1
+                nd = d + DIAG + extra[j]
+                if nd < dist[j]:
+                    dist[j] = nd
+                    push(heap, (nd, j))
+        return dist
+
+    def field(self, goal_i):
+        """Fjarlægðarsvið frá goal (tile-vísir); geymt eftir útgáfu kortsins."""
+        f = self._fields.get(goal_i)
+        if f is None:
+            if len(self._fields) > 10:
+                self._fields = {}
+            f = self._fields[goal_i] = self._dijkstra([goal_i])
+        return f
+
+    def from_tile(self, start_i):
+        """Fjarlægðir frá tile Sunnu (geymt meðan hún er á sama tile og kortið óbreytt)."""
+        if self._from is not None and self._from[0] == start_i:
+            return self._from[1]
+        d = self._dijkstra([start_i])
+        self._from = (start_i, d)
+        return d
+
+    def nearest_known(self, i):
+        """Næsti þekkti gólfreitur við i (i sjálfur ef þekktur)."""
+        if self.known(i):
+            return i
+        W = self.W
+        x0, y0 = i % W, i // W
+        for r in range(1, 4):
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    j = (y0 + dy) * W + (x0 + dx)
+                    if self.known(j):
+                        return j
+        return i
+
+    def center(self, i):
+        W = self.W
+        return ((i % W + 0.5) * TILE, (i // W + 0.5) * TILE)
+
+    def frontier(self, dist):
+        """Þekktir gólfreitir með óséðan nágranna (jaðar þess sem hefur sést), raðað
+        eftir fjarlægð frá Sunnu: [(fjarlægð, vísir)]."""
+        floor = self.floor
+        seen = floor.seen
+        W, H = self.W, self.H
+        walk = self.walk
+        out = []
+        for (x, y) in seen:
+            if not (0 < x < W - 1 and 0 < y < H - 1):
+                continue
+            i = y * W + x
+            if not walk[i]:
+                continue
+            d = dist[i]
+            if d >= 1e17:
+                continue
+            if (x + 1, y) not in seen or (x - 1, y) not in seen or \
+                    (x, y + 1) not in seen or (x, y - 1) not in seen:
+                out.append((d, i))
+        out.sort()
+        return out
+
+
+# ══ Botinn ═════════════════════════════════════════
+class Bot:
+    def __init__(self, skill, weapon, rng):
+        if skill not in SKILLS:
+            raise ValueError(f"óþekkt færnistig {skill!r}")
+        self.skill = skill
+        self.cfg = SKILLS[skill]
+        self.weapon = weapon
+        self.profile = dict(PROFILES.get(weapon, DEFAULT_PROFILE))
+        lmb = WEAPONS.get(weapon, {}).get("lmb", {})
+        self.reach = float(lmb.get("range", 30))
+        self.arc = float(lmb.get("arc", 90))
+        self.proj_speed = float(lmb.get("speed", 0) or 0)
+        self.rng = rng
+        self.keys = KeyState()
+        self.nav = Nav()
+        from .policy import OverlayPolicy
+        self.policy = OverlayPolicy(self)
+        self.replan_steps = max(1, int(round(self.cfg["replan_ms"] / (FIXED_DT * 1000.0))))
+        self.reaction_s = self.cfg["reaction_ms"] / 1000.0
+        self.last_step = -10 ** 9
+        self.step = 0
+        self.cont = Action(self.keys)
+        # minni botsins
+        self.rolls = {}             # lykill hættu -> (tekur ekki eftir, heldur áfram)
+        self.target_key = None
+        self.goal = None            # (x, y)
+        self.goal_kind = None
+        self.goal_key = None
+        self.goal_until = -1.0
+        self.no_path = False
+        self.visited_merchant = set()
+        self.ignored = set()        # hlutir sem E nær ekki til (annar hlutur á sama stað)
+        self.blocked_prop = None
+        self.blocked_t = 0.0
+        self.last_seen = {}         # lykill veru -> (x, y, tími) í bardaga
+        self.fight_room = -1
+        self.fight_t0 = 0.0
+        self.sweep_i = 0
+        self.interact_step = -10 ** 9
+        self.jiggle_until = -1.0
+        self.jiggle_dir = None
+        self.stall_t = 0.0
+        self.stall_pos = None
+        self.dash_forgot = {}
+        self.boss_flare_t = -10.0
+        self.prog_goal = None       # framvinda að markmiði leiðar (sveiflast botinn?)
+        self.prog_best = 1e18
+        self.prog_t = 0.0
+        self.mode = "start"
+
+    # ── Viðmótið ──────────────────────────────────
+    def wants_snapshot(self, step):
+        return step - self.last_step >= self.replan_steps
+
+    def decide(self, snap):
+        if snap is None:
+            return self._continue()
+        self.step = snap.step
+        if snap.overlay is not None:
+            act = self.policy.decide(snap)
+            self.cont = Action(self.keys, aim=None, lmb=False)
+            return act
+        self.policy.reset()
+        p = snap.player
+        if p is None or p.dead:
+            self.cont = Action(self.keys)
+            return self.cont
+        self.last_step = snap.step
+        act = self._think(snap)
+        self.cont = Action(self.keys, move=act.move, aim=None, lmb=act.lmb)
+        return act
+
+    def _continue(self):
+        c = self.cont
+        return Action(self.keys, move=c.move, aim=None, lmb=c.lmb)
+
+    # ── Hættur ────────────────────────────────────
+    def _roll(self, key):
+        r = self.rolls.get(key)
+        if r is None:
+            miss = self.rng.random() < self.cfg["miss"]
+            greedy = self.rng.random() < self.cfg["greedy"]
+            r = self.rolls[key] = (miss, greedy)
+            if len(self.rolls) > 4000:
+                self.rolls = {key: r}
+        return r
+
+    def _noticed(self, threats):
+        """Hættur sem botinn hefur tekið eftir: sést nógu lengi (viðbragðstími) og ekki
+        „misst af“ (líkur `miss`). Gjarðir og skot sjást alltaf (viðvörunin var á undan)."""
+        out = []
+        react = self.reaction_s
+        for t in threats:
+            if t.shape != "ring" and t.age < react - 1e-9 and t.t_left > 0.0:
+                continue
+            if self._roll(t.key)[0]:
+                continue
+            out.append(t)
+        return out
+
+    @staticmethod
+    def _hits_any(threats, x, y, r, horizon=None):
+        for t in threats:
+            if horizon is not None and t.t_left > horizon:
+                continue
+            if hits(t, x, y, r):
+                return t
+        return None
+
+    def _clear(self, floor, ax, ay, bx, by, r=PR + 0.5):
+        dx, dy = bx - ax, by - ay
+        n = max(1, int(math.hypot(dx, dy) / 3))
+        wall = floor.is_wall
+        for i in range(1, n + 1):
+            f = i / n
+            if circle_hits_wall(wall, ax + dx * f, ay + dy * f, r):
+                return False
+        return True
+
+    def _dodge(self, snap, threats, attacking):
+        """(stefna, dash) ef Sunna er í hættusvæði sem hún forðast, annars None."""
+        p = snap.player
+        x, y = p.x, p.y
+        rr = PR + DANGER_MARGIN
+        inside = []
+        for t in threats:
+            if t.shape == "ring":
+                if self._ring_close(t, x, y):
+                    inside.append(t)
+                continue
+            if hits(t, x, y, rr):
+                if attacking and not t.soft and self._roll(t.key)[1]:
+                    continue        # heldur áfram að ráðast á (líkur greedy)
+                inside.append(t)
+        if not inside:
+            return None
+        hard = [t for t in inside if not t.soft]
+        rings = [t for t in hard if t.shape == "ring"]
+        floor = snap.floor
+        if rings and p.can_dash:
+            # Gjörð nálgast: Dash í gegnum hana (i-frames), í átt að miðju hennar
+            t = rings[0]
+            dx, dy = t.a[0] - x, t.a[1] - y
+            n = math.hypot(dx, dy) or 1.0
+            return ((dx / n, dy / n), self._may_dash(t.key))
+        tmin = min((t.t_left for t in hard), default=9.0)
+        best = None
+        for dx, dy in DIRS16:
+            for s in range(6, 96, 6):
+                cx, cy = x + dx * s, y + dy * s
+                if circle_hits_wall(floor.is_wall, cx, cy, PR):
+                    break
+                bad = False
+                for t in threats:
+                    if t.shape == "ring":
+                        continue
+                    if hits(t, cx, cy, rr):
+                        bad = True
+                        break
+                if not bad:
+                    pen = s + (8 if self._crack(floor, cx, cy) else 0)
+                    if best is None or pen < best[0]:
+                        best = (pen, s, (dx, dy))
+                    break
+        if best is None:
+            return ((0.0, 0.0), False) if not hard else (self._away(snap, hard), False)
+        _, s, d = best
+        if not hard:
+            return (d, False)
+        walk_s = s / max(1.0, p.speed)
+        if walk_s <= tmin - 0.03:
+            return (d, False)
+        # Gangan dugar ekki: Dash (i-frames) ef hægt
+        if p.can_dash and self._may_dash(hard[0].key):
+            dash = None
+            for ddx, ddy in DIRS8:
+                cx, cy = x + ddx * DASH_PX, y + ddy * DASH_PX
+                if not self._clear(floor, x, y, cx, cy, PR):
+                    continue
+                if self._hits_any([t for t in threats if t.shape != "ring"], cx, cy, rr):
+                    if self.cfg["dash"] != "through":
+                        continue
+                    pen = 200.0
+                else:
+                    pen = 0.0
+                ang = abs(math.degrees(math.atan2(ddx * d[1] - ddy * d[0],
+                                                  ddx * d[0] + ddy * d[1])))
+                pen += ang
+                if dash is None or pen < dash[0]:
+                    dash = (pen, (ddx, ddy))
+            if dash is not None and (tmin <= DASH_S + DASH_IFRAMES_S or dash[0] < 200):
+                return (dash[1], True)
+        return (d, False)
+
+    def _may_dash(self, key):
+        mode = self.cfg["dash"]
+        if mode != "panic":
+            return True
+        r = self.dash_forgot.get(key)
+        if r is None:
+            r = self.dash_forgot[key] = self.rng.random() < self.cfg["dash_forget"]
+            if len(self.dash_forgot) > 2000:
+                self.dash_forgot = {key: r}
+        return not r
+
+    @staticmethod
+    def _ring_close(t, x, y):
+        """Gjörð sem nær Sunnu innan 0,22 s (eða er á henni)."""
+        cx, cy, rad, thick, speed, mx = t.a
+        d = math.hypot(x - cx, y - cy)
+        edge = rad + thick / 2 + PR + 1.0
+        if d < rad - thick / 2 - PR - 1.0:
+            return False                    # gjörðin er komin fram hjá
+        if mx > 0 and d > mx + thick / 2 + PR + 1.0:
+            return False                    # nær aldrei svona langt
+        if d <= edge:
+            return True
+        if speed <= 0:
+            return False
+        return (d - edge) / speed <= 0.22
+
+    def _away(self, snap, hard):
+        p = snap.player
+        ax = ay = 0.0
+        for t in hard:
+            dx, dy = p.x - t.a[0], p.y - t.a[1]
+            n = math.hypot(dx, dy) or 1.0
+            ax += dx / n
+            ay += dy / n
+        n = math.hypot(ax, ay)
+        if n <= 1e-9:
+            return (1.0, 0.0)
+        return (ax / n, ay / n)
+
+    @staticmethod
+    def _crack(floor, x, y):
+        tx, ty = int(x // TILE), int(y // TILE)
+        return floor.in_bounds(tx, ty) and floor.tiles[ty][tx] == T_CRACK
+
+    # ── Hreyfing ──────────────────────────────────
+    def _sim_move(self, floor, x, y, dx, dy, frames):
+        q = move_circle(floor.is_wall, (x, y), PR, (dx * SPEED * FIXED_DT * frames,
+                                                     dy * SPEED * FIXED_DT * frames))[0]
+        return q.x, q.y
+
+    def _choose_dir(self, snap, desired, threats):
+        """Átt (af 8) næst óskinni sem fer ekki inn í hættu og helst ekki á sprungu."""
+        p = snap.player
+        floor = snap.floor
+        x, y = p.x, p.y
+        if desired is None or math.hypot(*desired) < 0.15:
+            if self._crack(floor, x, y):
+                desired = (1.0, 0.0)
+            else:
+                return None
+        n = math.hypot(*desired)
+        ux, uy = desired[0] / n, desired[1] / n
+        rr = PR + DANGER_MARGIN
+        live = [t for t in threats if t.shape != "ring"]
+        in_now = self._hits_any(live, x, y, rr) is not None
+        best, bs = None, -1e9
+        full = SPEED * FIXED_DT * 4
+        for dx, dy in DIRS8:
+            qx, qy = self._sim_move(floor, x, y, dx, dy, 4)
+            prog = math.hypot(qx - x, qy - y) / full
+            if prog < 0.3:
+                s = -2.0
+            else:
+                s = ((qx - x) * ux + (qy - y) * uy) / (full * 1.0)
+            if live and not in_now:
+                ax, ay = x + dx * SPEED * 0.25, y + dy * SPEED * 0.25
+                t = self._hits_any(live, ax, ay, rr, horizon=0.6)
+                if t is not None:
+                    s -= 1.0 if t.soft else 5.0
+            if self._crack(floor, x + dx * 10, y + dy * 10) and not self._crack(floor, x, y):
+                s -= CRACK_STEP_PENALTY
+            if s > bs:
+                best, bs = (dx, dy), s
+        if bs < -1.0:
+            return None
+        return best
+
+    @staticmethod
+    def _moves(d):
+        if d is None:
+            return ()
+        dx, dy = d
+        out = []
+        if dx > 0.3:
+            out.append("move_right")
+        elif dx < -0.3:
+            out.append("move_left")
+        if dy > 0.3:
+            out.append("move_down")
+        elif dy < -0.3:
+            out.append("move_up")
+        return tuple(out)
+
+    def _steer(self, snap, gx, gy):
+        """Stefna að (gx, gy) eftir fjarlægðarsviðinu (hermt skref; probe.py `_steer_path`)."""
+        p = snap.player
+        nav = self.nav
+        floor = snap.floor
+        x, y = p.x, p.y
+        if math.hypot(gx - x, gy - y) < 2.0:
+            return None
+        if math.hypot(gx - x, gy - y) < 2 * TILE and self._clear(floor, x, y, gx, gy, PR):
+            return (gx - x, gy - y)
+        goal_i = nav.nearest_known(nav.idx(gx, gy))
+        field = nav.field(goal_i)
+        here = self._potential(field, x, y)
+        self._watch_progress(snap, goal_i, here)
+        if here >= 1e17:
+            # Óþekkt leið: beint ef sést, annars ekkert
+            if self._clear(floor, x, y, gx, gy, PR):
+                return (gx - x, gy - y)
+            self.no_path = True
+            return (gx - x, gy - y)
+        best, bv = None, here - 0.02
+        for dx, dy in DIRS8:
+            qx, qy = self._sim_move(floor, x, y, dx, dy, 6)
+            v = self._potential(field, qx, qy)
+            if self._crack(floor, qx, qy):
+                v += 0.15
+            if v < bv:
+                best, bv = (dx, dy), v
+        if best is None:
+            return (gx - x, gy - y)
+        return best
+
+    def _watch_progress(self, snap, goal_i, here):
+        """Lækkar fjarlægðin að markinu ekki um tile á PATH_STALL_S (botinn sveiflast við
+        horn eða sprungu): hnikað í handahófsátt (slembi botsins) í smástund."""
+        now = snap.time_s
+        if goal_i != self.prog_goal:
+            self.prog_goal, self.prog_best, self.prog_t = goal_i, here, now
+            return
+        if here < self.prog_best - 0.75:
+            self.prog_best, self.prog_t = here, now
+            return
+        if now - self.prog_t > PATH_STALL_S:
+            self.jiggle_dir = DIRS8[self.rng.randrange(8)]
+            self.jiggle_until = now + STUCK_JIGGLE_S
+            self.prog_t = now
+            self.prog_best = here
+
+    def _potential(self, field, x, y):
+        W = self.nav.W
+        tx, ty = int(x // TILE), int(y // TILE)
+        best = 1e18
+        for oy in (-1, 0, 1):
+            for ox in (-1, 0, 1):
+                i = (ty + oy) * W + (tx + ox)
+                if i < 0 or i >= len(field):
+                    continue
+                d = field[i]
+                if d >= 1e17:
+                    continue
+                cx, cy = (tx + ox + 0.5) * TILE, (ty + oy + 0.5) * TILE
+                v = d + math.hypot(x - cx, y - cy) / TILE
+                if v < best:
+                    best = v
+        return best
+
+    def path_dist(self, snap, x, y):
+        nav = self.nav
+        start = nav.idx(snap.player.x, snap.player.y)
+        if not nav.known(start):
+            start = nav.nearest_known(start)
+        dist = nav.from_tile(start)
+        i = nav.nearest_known(nav.idx(x, y))
+        if 0 <= i < len(dist):
+            d = dist[i]
+            return None if d >= 1e17 else d
+        return None
+
+    # ── Hugsunin ──────────────────────────────────
+    def _think(self, snap):
+        p = snap.player
+        self.nav.sync(snap)
+        self.no_path = False if snap.time_s >= self.goal_until else self.no_path
+        threats = self._noticed(snap.threats)
+        targets = self._targets(snap)
+        tgt = self._pick_target(snap, targets)
+        self.target_key = tgt.key if tgt is not None else None
+        in_range = tgt is not None and self._in_reach(snap, tgt)
+        taps = []
+        # ── 1. lifa ──
+        dodge = self._dodge(snap, threats, attacking=in_range)
+        flare = self._want_flare(snap, targets)
+        if flare:
+            taps.append("flare")
+        # ── 2–4. markmið ──
+        desired, goal_prop = self._goal_vector(snap, tgt, targets, threats)
+        move_dir = None
+        if dodge is not None:
+            move_dir, dash = dodge
+            if dash:
+                taps.append("dash")
+        else:
+            if self.jiggle_until > snap.time_s and self.jiggle_dir is not None:
+                move_dir = self.jiggle_dir
+            else:
+                move_dir = self._choose_dir(snap, desired, threats)
+            if (tgt is not None and self.profile["dash_gap"] and p.can_dash
+                    and self.cfg["dash"] != "panic"):
+                d = math.hypot(tgt.x - p.x, tgt.y - p.y)
+                if 50.0 < d < 90.0 and tgt.state not in ATTACK_STATES:
+                    if self._clear(snap.floor, p.x, p.y, tgt.x, tgt.y):
+                        mx, my = tgt.x - p.x, tgt.y - p.y
+                        move_dir = (mx / d, my / d)
+                        taps.append("dash")
+        self._track_stall(snap, move_dir)
+        # ── árásir ──
+        aim = None
+        lmb = False
+        rmb = False
+        if tgt is not None:
+            aim, lmb = self._attack(snap, tgt)
+            special = self._want_special(snap, tgt, targets)
+            if special is not None:
+                aim, rmb = special, True
+        if goal_prop is not None and goal_prop.kind == "barrel" and self.profile["kind"] == "melee":
+            # tunna innan seilingar: sveifla á hana (E nær kannski öðrum hlut)
+            if math.hypot(goal_prop.x - p.x, goal_prop.y - p.y) <= self.reach - 4 \
+                    and p.primary_cd_ms <= 0 and tgt is None:
+                aim, lmb = (goal_prop.x, goal_prop.y), True
+        if aim is None and tgt is not None:
+            aim = (tgt.x, tgt.y)
+        # ── E ── (nær E ekki til hlutarins, t.d. stigi á sama stað: hætt við hann)
+        if goal_prop is not None and snap.prompt != goal_prop.key and \
+                math.hypot(goal_prop.x - p.x, goal_prop.y - p.y) <= INTERACT_PX + 2.0:
+            if self.blocked_prop != goal_prop.key:
+                self.blocked_prop, self.blocked_t = goal_prop.key, snap.time_s
+            elif goal_prop.kind == "stairs":
+                # Stiginn er aldrei gefinn upp: E notar hlutinn sem er ofan á honum fyrst
+                if snap.prompt >= 0 and snap.step - self.interact_step >= INTERACT_COOLDOWN_STEPS:
+                    taps.append("interact")
+                    self.interact_step = snap.step
+            elif snap.time_s - self.blocked_t > PROP_GIVE_UP_S:
+                self.ignored.add(goal_prop.key)
+                self.goal_until = -1.0
+                self.blocked_prop = None
+        else:
+            self.blocked_prop = None
+        if goal_prop is not None and snap.prompt == goal_prop.key \
+                and snap.step - self.interact_step >= INTERACT_COOLDOWN_STEPS:
+            if goal_prop.kind != "brazier" or p.oil >= BRAZIER_COST + 1:
+                taps.append("interact")
+                self.interact_step = snap.step
+                if goal_prop.kind == "merchant":
+                    self.visited_merchant.add((snap.floor_key, goal_prop.key))
+        return Action(self.keys, move=self._moves(move_dir), aim=aim, lmb=lmb, rmb=rmb,
+                      taps=taps)
+
+    def _track_stall(self, snap, move_dir):
+        """Hreyfist Sunna ekki þótt hún reyni (fast við horn): hnikað í 0,6 s."""
+        p = snap.player
+        if move_dir is None:
+            self.stall_t = snap.time_s
+            self.stall_pos = (p.x, p.y)
+            return
+        if self.stall_pos is None or math.hypot(p.x - self.stall_pos[0],
+                                                p.y - self.stall_pos[1]) > 6.0:
+            self.stall_pos = (p.x, p.y)
+            self.stall_t = snap.time_s
+            return
+        if snap.time_s - self.stall_t > 1.5:
+            self.jiggle_dir = DIRS8[self.rng.randrange(8)]
+            self.jiggle_until = snap.time_s + STUCK_JIGGLE_S
+            self.stall_t = snap.time_s
+            self.nav.sync(snap, force=True)
+
+    # ── Skotmörk ──────────────────────────────────
+    def _targets(self, snap):
+        p = snap.player
+        out = []
+        fight = snap.fight_room
+        boss = snap.boss
+        for c in snap.creatures:
+            if c.kind == SHADOW:
+                continue
+            if c.eyes_only and self.cfg["eyes"] == "none":
+                continue
+            if fight >= 0:
+                if c.fight or c.room == fight or snap.boss_fight:
+                    out.append(c)
+                    continue
+            d = math.hypot(c.x - p.x, c.y - p.y)
+            if snap.boss_fight:
+                out.append(c)
+            elif (c.room == snap.room or c.room < 0) and d <= ENGAGE_PX:
+                out.append(c)
+            elif d <= 60.0:
+                out.append(c)
+        if boss is not None and snap.boss_fight and not boss.hidden and not boss.dead \
+                and not (boss.eyes_only and self.cfg["eyes"] == "none"):
+            out.append(boss)
+        if fight >= 0:
+            now = snap.time_s
+            for c in out:
+                self.last_seen[c.key] = (c.x, c.y, now)
+        return out
+
+    def _pick_target(self, snap, targets):
+        p = snap.player
+        best, bs = None, 1e18
+        for e in targets:
+            d = math.hypot(e.x - p.x, e.y - p.y)
+            score = d
+            kind = getattr(e, "kind", None)
+            if isinstance(e, tuple) and hasattr(e, "boss_id"):
+                kind = e.boss_id
+                score += 30.0               # synir og verur fyrst ef þær eru nærri
+                if e.invulnerable or e.shielded:
+                    score += 400.0
+            else:
+                if getattr(e, "loot", False) or kind in PRIORITY_KILL:
+                    score -= 45.0
+                elif getattr(e, "shooter", False):
+                    score -= 25.0
+                if getattr(e, "invulnerable", False):
+                    score += 60.0
+            if e.key == self.target_key:
+                score -= 15.0
+            if score < bs:
+                best, bs = e, score
+        return best
+
+    def _enemy_reach(self, kind):
+        cfg = ENEMIES.get(kind, {})
+        r = cfg.get("hit_range")
+        if r is None:
+            return DEFAULT_ENEMY_REACH
+        return float(r)
+
+    def _band(self, snap, tgt):
+        """(lo, hi): fjarlægð frá miðju skotmarks sem vopnið vill halda."""
+        prof = self.profile
+        rad = tgt.radius
+        if prof["kind"] == "ranged":
+            return prof["lo"], prof["hi"]
+        reach = self.reach + rad - 2.0
+        if hasattr(tgt, "boss_id"):
+            lo, hi = reach - 10.0, reach - 2.0
+            near = (max(rad + PR + 2.0, lo), hi)
+            if tgt.boss_id == "jolakottur":
+                # Kötturinn: haldið frá meðan hann gengur í hring og miðar (Stökkið lendir
+                # þá rétt hjá), sótt að honum þegar hann jafnar sig.
+                if tgt.state == "recover" or (tgt.state == "active" and tgt.pattern == "claw"):
+                    return near
+                return JOLA_WAIT_BAND
+            return near
+        danger = self._enemy_reach(tgt.kind) + PR + 1.5
+        lo = max(prof["lo"] + (rad - 6.0), danger)
+        hi = max(prof["hi"] + (rad - 6.0), lo + 3.0)
+        hi = min(hi, reach - 1.0)
+        if lo > hi - 2.0:
+            lo = hi - 3.0
+        return lo, hi
+
+    def _in_reach(self, snap, tgt):
+        p = snap.player
+        d = math.hypot(tgt.x - p.x, tgt.y - p.y)
+        if self.profile["kind"] == "ranged":
+            return d <= WEAPONS.get(self.weapon, {}).get("lmb", {}).get("range", 190) - 10
+        return d <= self.reach + tgt.radius - 1.0
+
+    def _attack(self, snap, tgt):
+        """(mið, LMB haldið) gegn skotmarki."""
+        p = snap.player
+        floor = snap.floor
+        d = math.hypot(tgt.x - p.x, tgt.y - p.y)
+        tx, ty = tgt.x, tgt.y
+        if self.profile["kind"] == "ranged" and self.proj_speed > 0:
+            t = d / self.proj_speed
+            tx, ty = tgt.x + tgt.vx * t, tgt.y + tgt.vy * t
+        if getattr(tgt, "invulnerable", False) or getattr(tgt, "shielded", False):
+            return (tx, ty), False
+        ang = math.atan2(ty - p.y, tx - p.x)
+        sigma = self.cfg["aim_sigma_deg"]
+        if sigma > 0:
+            ang += math.radians(self.rng.gauss(0.0, sigma))
+        dist = max(20.0, d)
+        aim = (p.x + math.cos(ang) * dist, p.y + math.sin(ang) * dist)
+        if not self._in_reach(snap, tgt):
+            return aim, False
+        if not has_los(floor.is_wall, (p.x, p.y), (tgt.x, tgt.y)):
+            return aim, False
+        return aim, True
+
+    def _want_special(self, snap, tgt, targets):
+        """Mið sérárásar (RMB) eða None."""
+        p = snap.player
+        kind = self.profile["rmb"]
+        if kind == "none" or p.secondary_cd_ms > 0:
+            return None
+        if p.oil < p.special_cost + OIL_RESERVE:
+            return None
+        floor = snap.floor
+        d = math.hypot(tgt.x - p.x, tgt.y - p.y)
+        if not has_los(floor.is_wall, (p.x, p.y), (tgt.x, tgt.y)):
+            return None
+        is_boss = hasattr(tgt, "boss_id")
+        rng_px = float(WEAPONS.get(self.weapon, {}).get("rmb", {}).get("range", 200))
+        if d > rng_px - 10:
+            return None
+        if is_boss:
+            if tgt.invulnerable or tgt.shielded:
+                return None
+            reserve = 70.0 if snap.boss is not None and snap.boss.boss_id == "gryla" else 55.0
+            if p.oil < reserve:
+                return None
+            if kind in ("throw", "arrow", "ember", "knives") and (tgt.dazed or tgt.daybreak
+                                                                   or tgt.state == "recover"):
+                return self._lead(snap, tgt, kind)
+            return None
+        if kind == "throw":
+            if tgt.loot or (tgt.shooter and d >= 60.0):
+                return self._lead(snap, tgt, kind)
+            return None
+        if kind == "knives":
+            if tgt.loot or (tgt.shooter and 40.0 <= d <= 140.0):
+                return self._lead(snap, tgt, kind)
+            return None
+        if kind == "ember":
+            near = sum(1 for o in targets if math.hypot(o.x - tgt.x, o.y - tgt.y) <= 30.0)
+            if near >= 2 or tgt.loot or getattr(tgt, "elite", False):
+                return self._lead(snap, tgt, kind)
+            return None
+        if kind == "arrow":
+            line = 0
+            dx, dy = (tgt.x - p.x) / max(d, 1e-6), (tgt.y - p.y) / max(d, 1e-6)
+            for o in targets:
+                ox, oy = o.x - p.x, o.y - p.y
+                along = ox * dx + oy * dy
+                if 0 < along < rng_px and abs(ox * dy - oy * dx) <= 10.0:
+                    line += 1
+            if line >= 2 or tgt.loot or (tgt.shooter and d >= 60.0):
+                return self._lead(snap, tgt, kind)
+        return None
+
+    def _lead(self, snap, tgt, kind):
+        p = snap.player
+        speed = float(WEAPONS.get(self.weapon, {}).get("rmb", {}).get("speed", 250) or 250)
+        d = math.hypot(tgt.x - p.x, tgt.y - p.y)
+        t = d / speed
+        return (tgt.x + tgt.vx * t, tgt.y + tgt.vy * t)
+
+    def _want_flare(self, snap, targets):
+        p = snap.player
+        mode = self.cfg["flare"]
+        if mode == "never" or not p.can_flare or p.oil < p.flare_cost + 10.0:
+            return False
+        near = [t for t in targets if not hasattr(t, "boss_id")
+                and math.hypot(t.x - p.x, t.y - p.y) <= FLARE_SURROUND_PX]
+        if len(near) >= FLARE_SURROUND_N:
+            return True
+        if mode != "tactical":
+            return False
+        boss = snap.boss
+        if boss is not None and snap.boss_fight and not boss.dead:
+            d = math.hypot(boss.x - p.x, boss.y - p.y)
+            if boss.boss_id == "natttroll" and boss.dazed and not boss.daybreak \
+                    and d <= FLARE["radius"] - 12 and p.oil >= p.flare_cost + 20.0:
+                return True
+            if boss.boss_id == "jolakottur" and boss.eyes_only and boss.state == "recover" \
+                    and d <= FLARE["radius"] - 10 and p.oil >= p.flare_cost + 40.0 \
+                    and snap.time_s - self.boss_flare_t > 6.0:
+                self.boss_flare_t = snap.time_s
+                return True
+        return False
+
+    # ── Markmið (lög 2–4) ─────────────────────────
+    def _goal_vector(self, snap, tgt, targets, threats):
+        """(ósk um stefnu, hlutur sem E á að nota eða None)."""
+        p = snap.player
+        if snap.boss_fight:
+            return self._boss_goal(snap, tgt, targets)
+        if snap.fight_room >= 0:
+            if self.fight_room != snap.fight_room:
+                self.fight_room = snap.fight_room
+                self.fight_t0 = snap.time_s
+            brz = self._fight_brazier(snap)
+            if brz is not None and (tgt is None or math.hypot(tgt.x - p.x, tgt.y - p.y) > 50):
+                return self._go_prop(snap, brz)
+            if tgt is not None:
+                return self._fight_vector(snap, tgt, targets), None
+            return self._sweep(snap), None
+        self.fight_room = -1
+        if tgt is not None:
+            return self._fight_vector(snap, tgt, targets), None
+        return self._explore(snap)
+
+    def _go_prop(self, snap, prop):
+        p = snap.player
+        if math.hypot(prop.x - p.x, prop.y - p.y) <= INTERACT_PX:
+            return None, prop
+        return self._steer(snap, prop.x, prop.y), prop
+
+    def _fight_vector(self, snap, e, targets):
+        p = snap.player
+        floor = snap.floor
+        dx, dy = e.x - p.x, e.y - p.y
+        d = math.hypot(dx, dy)
+        if d < 1e-6:
+            return (1.0, 0.0)
+        if not has_los(floor.is_wall, (p.x, p.y), (e.x, e.y)) or d > 6 * TILE:
+            return self._steer(snap, e.x, e.y)
+        ux, uy = dx / d, dy / d
+        lo, hi = self._band(snap, e)
+        state = e.state
+        if self.profile["kind"] == "melee" and state in ("windup", "telegraph") \
+                and not hasattr(e, "boss_id"):
+            if self._enemy_reach(e.kind) + PR + 2.0 > self.reach + e.radius - 2.0:
+                lo, hi = WINDUP_BACKOFF_PX, WINDUP_BACKOFF_PX + 10.0
+        vx = vy = 0.0
+        if d > hi:
+            k = min(1.0, (d - hi) / 8.0 + 0.4)
+            vx += ux * k
+            vy += uy * k
+        elif d < lo:
+            k = min(1.0, (lo - d) / 6.0 + 0.4)
+            vx -= ux * k
+            vy -= uy * k
+        ranged = self.profile["kind"] == "ranged"
+        for o in targets:
+            if o is e or hasattr(o, "boss_id"):
+                continue
+            ox, oy = o.x - p.x, o.y - p.y
+            L = math.hypot(ox, oy)
+            lim = 60.0 if ranged else 22.0
+            if 0 < L < lim:
+                vx -= ox / L * (lim - L) / lim
+                vy -= oy / L * (lim - L) / lim
+        if math.hypot(vx, vy) < 0.15:
+            return None
+        return (vx, vy)
+
+    def _sweep(self, snap):
+        """Bardagi en engin vera sést: síðast séði staður, svo horn herbergisins."""
+        p = snap.player
+        now = snap.time_s
+        best = None
+        for key, (x, y, t) in list(self.last_seen.items()):
+            if now - t > 6.0:
+                del self.last_seen[key]
+                continue
+            d = math.hypot(x - p.x, y - p.y)
+            if d < 10.0:
+                del self.last_seen[key]
+                continue
+            if best is None or t > best[2]:
+                best = (x, y, t)
+        if best is not None:
+            return self._steer(snap, best[0], best[1])
+        room = next((r for r in snap.rooms if r.index == snap.fight_room), None)
+        if room is None:
+            return None
+        pts = ((room.x + 2, room.y + 2), (room.x + room.w - 3, room.y + 2),
+               (room.x + room.w - 3, room.y + room.h - 3), (room.x + 2, room.y + room.h - 3),
+               (room.x + room.w // 2, room.y + room.h // 2))
+        tx, ty = pts[self.sweep_i % len(pts)]
+        gx, gy = (tx + 0.5) * TILE, (ty + 0.5) * TILE
+        if math.hypot(gx - p.x, gy - p.y) < 24.0:
+            self.sweep_i += 1
+        return self._steer(snap, gx, gy)
+
+    def _fight_brazier(self, snap):
+        """Lag 3: eldstæði í bardagaherbergi (godur: lýsi ≥ 50 og bardaginn > 10 s)."""
+        if self.cfg["brazier"] != "worth":
+            return None
+        p = snap.player
+        if p.oil < FIGHT_BRAZIER_OIL or snap.time_s - self.fight_t0 < FIGHT_BRAZIER_S:
+            return None
+        best = None
+        for b in snap.props:
+            if b.kind != "brazier" or b.lit or b.room != snap.fight_room:
+                continue
+            d = math.hypot(b.x - p.x, b.y - p.y)
+            if d < 120.0 and (best is None or d < best[0]):
+                best = (d, b)
+        return best[1] if best is not None else None
+
+    # ── Boss ──────────────────────────────────────
+    def _boss_goal(self, snap, tgt, targets):
+        p = snap.player
+        boss = snap.boss
+        hall_brz = [b for b in snap.props if b.kind == "brazier" and b.in_hall]
+        unlit = [b for b in hall_brz if not b.lit]
+        if boss is None or boss.dead:
+            pk = self._near_pickup(snap)
+            if pk is not None:
+                return self._steer(snap, pk.x, pk.y), None
+            return None, None
+        unseen = boss.hidden or (boss.eyes_only and self.cfg["eyes"] == "none")
+        if unseen:
+            # Bossinn sést ekki (Skuggastökk, eða augu sem byrjandi sér ekki): bíður
+            if tgt is not None and not hasattr(tgt, "boss_id"):
+                return self._fight_vector(snap, tgt, targets), None
+            return None, None
+        bd = math.hypot(boss.x - p.x, boss.y - p.y)
+        mode = self.cfg["brazier"]
+        want_light = False
+        if mode != "never" and unlit:
+            if boss.boss_id == "gryla" and boss.shielded:
+                want_light = True
+            elif boss.boss_id == "jolakottur" and mode in ("boss", "worth"):
+                want_light = p.oil >= BRAZIER_COST + 30.0
+            elif boss.boss_id == "natttroll" and boss.phase >= 3 and mode in ("boss", "worth"):
+                want_light = p.oil >= BRAZIER_COST + 30.0
+            elif mode == "worth" and boss.boss_id == "natttroll":
+                want_light = p.oil >= BRAZIER_COST + 60.0
+        # Lýsi: tunna í salnum
+        barrel = None
+        if p.oil < OIL_BARREL_AT or (want_light and p.oil < BRAZIER_COST + 2):
+            barrel = self._nearest_prop(snap, "barrel", hall_only=True)
+        # Synir Grýlu og aðrar verur fyrst ef nærri
+        if tgt is not None and not hasattr(tgt, "boss_id"):
+            dt = math.hypot(tgt.x - p.x, tgt.y - p.y)
+            if dt < 120.0 or boss.shielded or boss.invulnerable:
+                return self._fight_vector(snap, tgt, targets), None
+        if barrel is not None:
+            if boss.state != "telegraph" or bd > 90.0:
+                return self._go_prop(snap, barrel)
+        if want_light and p.oil >= BRAZIER_COST + 1:
+            best = min(unlit, key=lambda b: math.hypot(b.x - p.x, b.y - p.y))
+            safe = boss.boss_id == "gryla" or bd > 50.0 or boss.state in ("recover", "dazed")
+            if safe:
+                return self._go_prop(snap, best)
+        if boss.shielded:
+            # bíður: heldur fjarlægð frá Grýlu
+            if bd < 90.0:
+                return (p.x - boss.x, p.y - boss.y), None
+            return None, None
+        return self._fight_vector(snap, boss, targets), None
+
+    def _nearest_prop(self, snap, kind, hall_only=False):
+        p = snap.player
+        best = None
+        for pr in snap.props:
+            if pr.kind != kind or (hall_only and not pr.in_hall) or pr.key in self.ignored:
+                continue
+            d = math.hypot(pr.x - p.x, pr.y - p.y)
+            if best is None or d < best[0]:
+                best = (d, pr)
+        return best[1] if best is not None else None
+
+    def _near_pickup(self, snap):
+        p = snap.player
+        best = None
+        for pk in snap.pickups:
+            if pk.kind == "oil" and p.oil >= p.max_oil - 2:
+                continue
+            if pk.kind == "heart" and p.hp >= p.max_hp:
+                continue
+            d = math.hypot(pk.x - p.x, pk.y - p.y)
+            if d > PICKUP_NEAR_TILES * TILE:
+                continue
+            if best is None or d < best[0]:
+                best = (d, pk)
+        return best[1] if best is not None else None
+
+    # ── Könnun (lag 3 og 4) ───────────────────────
+    def _explore(self, snap):
+        p = snap.player
+        # pickups nærri
+        pk = self._near_pickup(snap)
+        if pk is not None:
+            return self._steer(snap, pk.x, pk.y), None
+        if snap.time_s < self.goal_until and self.goal is not None and self._goal_valid(snap):
+            return self._follow_goal(snap)
+        self.goal_until = snap.time_s + EXPLORE_REPLAN_S
+        self.goal, self.goal_kind, self.goal_key = None, None, None
+        props = {pr.key: pr for pr in snap.props}
+        # lag 3: tunnur
+        cands = []
+        for pr in snap.props:
+            if pr.kind != "barrel" or pr.key in self.ignored:
+                continue
+            d = self.path_dist(snap, pr.x, pr.y)
+            if d is None:
+                continue
+            if p.oil < OIL_BARREL_AT or (p.oil < OIL_NEAR_BARREL and d <= NEAR_BARREL_TILES):
+                cands.append((d, pr.key))
+        if cands:
+            cands.sort()
+            pr = props[cands[0][1]]
+            self._set_goal(snap, (pr.x, pr.y), "barrel", pr.key)
+            return self._follow_goal(snap)
+        # stiginn
+        if snap.stairs is not None:
+            st = snap.stairs
+            self._set_goal(snap, (st.x, st.y), "stairs", st.key)
+            return self._follow_goal(snap)
+        # síða úr Rauðskinnu
+        if self.cfg["elite"]:
+            for pr in snap.props:
+                if pr.kind == "page" and not pr.used and pr.key not in self.ignored:
+                    if self.path_dist(snap, pr.x, pr.y) is not None:
+                        self._set_goal(snap, (pr.x, pr.y), "page", pr.key)
+                        return self._follow_goal(snap)
+        # lag 4: herbergi sem eftir eru
+        todo = []
+        for room in snap.rooms:
+            goal = self._room_goal(snap, room, props)
+            if goal is None:
+                continue
+            gx, gy, kind, key = goal
+            d = self.path_dist(snap, gx, gy)
+            if d is None:
+                continue
+            todo.append((d, room.index, gx, gy, kind, key))
+        if todo:
+            todo.sort()
+            d, _, gx, gy, kind, key = todo[0]
+            self._set_goal(snap, (gx, gy), kind, key)
+            return self._follow_goal(snap)
+        # salurinn
+        hall = snap.hall
+        if hall is not None and snap.seals >= snap.seals_needed:
+            gx, gy = (hall.x + hall.w / 2) * TILE, (hall.y + hall.h / 2) * TILE
+            if self.path_dist(snap, gx, gy) is not None:
+                self._set_goal(snap, (gx, gy), "hall", None)
+                return self._follow_goal(snap)
+        # jaðarinn
+        nav = self.nav
+        start = nav.idx(p.x, p.y)
+        if not nav.known(start):
+            start = nav.nearest_known(start)
+        dist = nav.from_tile(start)
+        front = nav.frontier(dist)
+        for d, i in front:
+            if d < 2.0:
+                continue
+            gx, gy = nav.center(i)
+            self._set_goal(snap, (gx, gy), "frontier", None)
+            self.goal_until = snap.time_s + 1.5
+            return self._follow_goal(snap)
+        self.no_path = True
+        return None, None
+
+    def _room_goal(self, snap, room, props):
+        t = room.type
+        cx, cy = (room.x + room.w / 2) * TILE, (room.y + room.h / 2) * TILE
+        if t in ("start", "boss"):
+            return None
+        if t in ("combat", "elite"):
+            if room.state == "cleared":
+                return None
+            if t == "elite" and not self.cfg["elite"]:
+                return None
+            return self._room_entry(snap, room) + ("room", None)
+        if t == "chest":
+            for pr in snap.props:
+                if pr.kind == "chest" and pr.room == room.index:
+                    return (pr.x, pr.y, "chest", pr.key)
+            return None
+        if t == "rune":
+            for pr in snap.props:
+                if pr.kind == "rune_stone" and pr.room == room.index and not pr.used:
+                    return (pr.x, pr.y, "rune_stone", pr.key)
+            return None
+        if t == "merchant":
+            for pr in snap.props:
+                if pr.kind == "merchant" and pr.room == room.index:
+                    if (snap.floor_key, pr.key) in self.visited_merchant:
+                        return None
+                    if snap.silver < 20:
+                        return None
+                    return (pr.x, pr.y, "merchant", pr.key)
+            return None
+        return None
+
+    def _room_entry(self, snap, room):
+        """Gólfreitur í herberginu næst miðju sem botinn þekkir."""
+        nav = self.nav
+        cx, cy = room.x + room.w // 2, room.y + room.h // 2
+        best = None
+        for ty in range(room.y + 1, room.y + room.h - 1):
+            for tx in range(room.x + 1, room.x + room.w - 1):
+                i = ty * nav.W + tx
+                if not nav.known(i):
+                    continue
+                d = (tx - cx) ** 2 + (ty - cy) ** 2
+                if best is None or d < best[0]:
+                    best = (d, tx, ty)
+        if best is None:
+            return ((cx + 0.5) * TILE, (cy + 0.5) * TILE)
+        return ((best[1] + 0.5) * TILE, (best[2] + 0.5) * TILE)
+
+    def _set_goal(self, snap, pos, kind, key):
+        self.goal = pos
+        self.goal_kind = kind
+        self.goal_key = key
+        self.mode = kind
+
+    def _goal_valid(self, snap):
+        if self.goal_key is None:
+            if self.goal_kind == "frontier":
+                p = snap.player
+                return math.hypot(self.goal[0] - p.x, self.goal[1] - p.y) > 12.0
+            return True
+        return any(pr.key == self.goal_key and not pr.used for pr in snap.props)
+
+    def _follow_goal(self, snap):
+        p = snap.player
+        gx, gy = self.goal
+        prop = None
+        if self.goal_key is not None:
+            prop = next((pr for pr in snap.props if pr.key == self.goal_key), None)
+        if prop is not None and math.hypot(gx - p.x, gy - p.y) <= INTERACT_PX:
+            return None, prop
+        return self._steer(snap, gx, gy), prop
+
+
+__all__ = ["Action", "Bot", "KeyState", "Nav", "PROFILES", "SKILLS", "SKILL_ORDER"]

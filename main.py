@@ -5,6 +5,7 @@ python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark] [--screen
                [--audio-dump DIR]
                [--no-addons | --addons A,B]
                [--invariants] [--smoke-seed S] [--smoke-siege] [--smoke-nodraw]   (með --smoke)
+               [--play [N] ...]   (V17: heiðarlegi botinn; rofarnir í solhvorf/sim/play.py)
 """
 
 import argparse
@@ -54,6 +55,8 @@ def main(argv=None):
     # svo hann er settur áður en pygame er flutt inn (Game.__init__ gerir það líka).
     os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
     argv = sys.argv[1:] if argv is None else list(argv)
+    if "--play" in argv:    # ── V17 ── heiðarlegi botinn: allir --play-rofar í solhvorf/sim/play.py
+        import solhvorf.sim.play; return solhvorf.sim.play.main(argv)  # noqa: E702
     # ── V07 ── --audio-dump DIR: á undan argparse (hvorki gluggi né pygame)
     if any(a == "--audio-dump" or a.startswith("--audio-dump=") for a in argv):
         from solhvorf.audio.dump import main as audio_dump_main
