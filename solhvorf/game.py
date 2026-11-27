@@ -9,6 +9,10 @@ import weakref
 
 import pygame
 
+# ── V03 ──
+from . import content
+content.ensure_loaded()         # V03: efnispakkar skrá sig áður en leikurinn les töflurnar
+
 from . import strings
 from .audio.audio import AudioManager
 from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SAVE_PATH,
