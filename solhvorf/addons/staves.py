@@ -301,12 +301,22 @@ class StavesAddon(Addon):
         self._prune_pages()
         return True
 
+    # ── V21: hlið á galdrastöfum ──────────────────
+    def _gate(self):
+        from ..meta.unlocks import gate_of
+        return gate_of(self.run)
+
+    def allowed_staves(self):
+        """Opnir stafir (None: allir; hlið af)."""
+        gate = self._gate()
+        return None if gate.open_all else gate.allowed("stave", st.STAVE_IDS)
+
     def drop_page(self, pos):
         """Rauðskinnublað á næsta lausa gólfreit við pos. None ef Sunna á alla stafina
-        eða enginn reitur er laus."""
+        eða enginn reitur er laus. V21: ekkert opið (sem hún á ekki): ekkert blað."""
         run = self.run
         floor = run.floor
-        if floor is None or not st.remaining(self._owned):
+        if floor is None or not st.remaining(self._owned, self.allowed_staves()):
             return None
         tile = floor.tile_at(Vector2(pos))
         gap = int(st.STAVES["page_gap_tiles"])
@@ -334,9 +344,15 @@ class StavesAddon(Addon):
         return page
 
     def page_offer(self, page):
-        """Tilboð blaðsins (sama á meðan eignin breytist ekki)."""
+        """Tilboð blaðsins (sama á meðan eignin breytist ekki). V21: aðeins opnir stafir;
+        fyrsta blað runsins býður nýopnuðu stafina fyrst."""
         run = self.run
-        return st.offer(self._owned, run.ctx.seed, run.ctx.biome_index, page.serial)
+        gate = self._gate()
+        if gate.open_all:
+            return st.offer(self._owned, run.ctx.seed, run.ctx.biome_index, page.serial)
+        fresh = gate.fresh("stave") if page.serial == 0 else ()
+        return st.offer(self._owned, run.ctx.seed, run.ctx.biome_index, page.serial,
+                        allowed=gate.allowed("stave", st.STAVE_IDS), fresh=fresh)
 
     def open_page(self, page):
         run = self.run
@@ -385,7 +401,7 @@ class StavesAddon(Addon):
             run.entities.remove(page)
 
     def _prune_pages(self):
-        if st.remaining(self._owned):
+        if st.remaining(self._owned, self.allowed_staves()):
             return
         for page in list(self.pages):
             self._remove_page(page)

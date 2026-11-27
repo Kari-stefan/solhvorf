@@ -16,6 +16,14 @@ ljóminn, táknin og titillinn blittaður. Allt hreyfist eftir uppsöfnuðum dt.
 
 Sameiginleg hjálparföll P25 (`Chrome`, `soft_glow`, `trimmed`, `silhouette`,
 `TextCache`) eru líka notuð í StatsState, SettingsState og HubState.
+
+v3 · V21: `len(ACHIEVEMENTS)` spjöld (31) í 4 dálkum × ceil(n / 4) röðum, 4 raðir
+sýnilegar; W/S (og örvar) fletta um eina röð (`scroll` 0 … ceil(n / 4) − 4, klemmt).
+`card_rect(i)` er óbreytt (hnit við scroll 0); spjöldin eru teiknuð hliðruð um
+−106 × scroll og klippt við listann. Lína undir skilyrðinu (skilyrðið mest 2 línur):
+„Opnar: …“ (læst), „Bíður: …“ (opið, ekki tilkynnt) eða „Opnaði: …“ (tilkynnt); engin
+lína án verðlauna. Ný tákn: rún (`ui.glyphs.glyph_image`) og galdrastafur
+(`addons.staves.stave_glyph_image`).
 """
 
 import math
@@ -23,17 +31,34 @@ from datetime import datetime
 
 import pygame
 
-from .. import strings
+from .. import content, strings
 from ..config import COLORS, PALETTE, UI, WINDOW
+from ..meta import unlocks as unlock_data
 from ..meta.achievements import ACHIEVEMENTS
 from ..ui import layout
-from ..ui.widgets import UI_BACK, glow_text, mix, play_ui
+from ..ui.glyphs import glyph_image, rarity_color
+from ..ui.widgets import UI_BACK, UI_MOVE, glow_text, mix, play_ui
 from .base import GameState
 
 L = layout.ACHIEVEMENTS
 S = strings.ACHIEVEMENTS_SCREEN
 MS_PER_S = 1000.0
 PX = 2
+
+# ── V21: skrun og línan „Opnar“ (sjálfgildi þar til layout.ACHIEVEMENTS fær þau) ──
+ROWS_VISIBLE = int(L.get("rows_visible", 4))
+OPENS_SPEC = L.get("opens", {"dy": 66, "size": 16})
+COND_MAX_LINES = int(L["cond"].get("max_lines", 2))   # skilyrðið mest 2 línur með línunni „Opnar“
+UNLOCK_STATUS_KEYS = ("opens", "waiting", "opened")
+OPENS_COLOR = {"opens": mix(UI["focus"], UI["text_dim"], 0.45),
+               "waiting": UI["focus"],
+               "opened": mix(UI["ok"], UI["text"], 0.25)}
+RUNE_ICON_SIZE = (28, 40)           # rúnatákn (4 × 6 net)
+RUNE_ICON_W = 5
+STAVE_ICON_SIZE = (40, 40)
+STAVE_ICON_W = 14                   # strik í ss-faldri upplausn
+STAVE_ICON_SS = 4
+FALLBACK_ICON = ("sprite", "u_medalia", PALETTE["y"])
 
 # ── P25: sameiginlegur rammi listaskjánna ─────────
 TITLE_GLOW_COLOR = COLORS["lamp"]
@@ -105,6 +130,23 @@ ACH_ICONS = {
     "dancer": ("combo", "dash", PALETTE["c"]),
     "perseverance": ("sprite", "u_lukt", COLORS["lamp"]),
 }
+
+
+def _icon_color(kind, data, color):
+    """V21: litur ljómans; rún án litar: rarity_color(id)."""
+    if color is not None:
+        return color
+    if kind == "rune":
+        c = rarity_color(data)
+        return "#{:02X}{:02X}{:02X}".format(c.r, c.g, c.b)
+    return PALETTE["y"]
+
+
+# V21: tákn afreka efnispakka (reg.achievement(..., icon=…)): (tegund, gögn, litur)
+for _aid in ACHIEVEMENTS:
+    if _aid not in ACH_ICONS:
+        _kind, _data, _color = content.REGISTRY.achievement_icons.get(_aid, FALLBACK_ICON)
+        ACH_ICONS[_aid] = (_kind, _data, _icon_color(_kind, _data, _color))
 DARK_EYES_SPRITE = "skuggabaldur"
 DARK_EYES_BODY = mix(PALETTE["P"], COLORS["bg"], 0.55)
 ROCK_SPRITE = "m_rock"
@@ -347,6 +389,11 @@ def text_column(rect):
 # ── Tákn ──────────────────────────────────────────
 def _sprite_icon(assets, name, box=ICON_MAX):
     img = trimmed(assets.sprite(name))
+    big = max(img.get_width(), img.get_height())
+    if big > box:                       # V21: stór sprite (Nátttröllið) minnkað um heiltölu
+        k = -(-big // box)
+        return pygame.transform.scale(img, (max(1, img.get_width() // k),
+                                            max(1, img.get_height() // k)))
     return scaled(img, fit_scale(img, box))
 
 
@@ -410,11 +457,27 @@ def _combo_icon(assets, kind):
     raise KeyError(kind)
 
 
+def _rune_icon(rune_id, color):
+    """V21: rúnatáknið (þykkt, ljós kjarni) á gegnsærri mynd."""
+    return glyph_image(rune_id, RUNE_ICON_SIZE, color, RUNE_ICON_W, None, 0.5, 2).copy()
+
+
+def _stave_icon(stave_id, color):
+    """V21: galdrastafurinn (teiknaður í STAVE_ICON_SS-faldri upplausn og smækkaður)."""
+    from ..addons.staves import stave_glyph_image
+    return stave_glyph_image(stave_id, STAVE_ICON_SIZE, color, STAVE_ICON_W,
+                             ss=STAVE_ICON_SS).copy()
+
+
 def achievement_icon(assets, aid):
     """Tákn achievement aid í lit (ný mynd; kallandinn geymir hana)."""
-    kind, data, _ = ACH_ICONS[aid]
+    kind, data, color = ACH_ICONS[aid]
     if kind == "sprite":
         return _sprite_icon(assets, data)
+    if kind == "rune":
+        return _rune_icon(data, color)
+    if kind == "stave":
+        return _stave_icon(data, color)
     return _combo_icon(assets, data)
 
 
@@ -430,16 +493,63 @@ class AchievementsState(GameState):
         self._glows = {}
         self._texts = None
         self._spark = None
+        self.scroll = 0              # V21: efsta sýnilega röð spjalda
 
     @property
     def manager(self):
         return self.game.achievements
 
+    # ── V21: skrun ────────────────────────────────
+    @staticmethod
+    def row_count():
+        return -(-len(ACHIEVEMENTS) // L["cols"])
+
+    def max_scroll(self):
+        return max(0, self.row_count() - ROWS_VISIBLE)
+
+    def scroll_by(self, n):
+        before = self.scroll
+        self.scroll = max(0, min(self.max_scroll(), self.scroll + int(n)))
+        return self.scroll != before
+
+    def scroll_dy(self):
+        """Lóðrétt hliðrun spjaldanna á skjánum (−106 × scroll)."""
+        return -L["card_pitch"][1] * self.scroll
+
+    def visible(self, index):
+        row = index // L["cols"]
+        return self.scroll <= row < self.scroll + ROWS_VISIBLE
+
+    @staticmethod
+    def list_rect():
+        return pygame.Rect(L["list"]["rect"])
+
+    # ── V21: opnanir ──────────────────────────────
+    def unlock_status(self, aid):
+        """None (opnar ekkert), "opens", "waiting" eða "opened" (UnlockManager leiksins;
+        án hans: hlið af, opið afrek hefur "opened")."""
+        um = getattr(self.game, "unlocks", None)
+        if um is not None and hasattr(um, "status"):
+            return um.status(aid)
+        if not unlock_data.items_of(aid):
+            return None
+        return "opened" if self.manager.unlocked(aid) else "opens"
+
+    def opens_text(self, aid):
+        """„Opnar: …“, „Bíður: …“ eða „Opnaði: …“ (tómt án verðlauna)."""
+        status = self.unlock_status(aid)
+        texts = getattr(strings, "UNLOCK_TEXT", None)
+        if status not in UNLOCK_STATUS_KEYS or not isinstance(texts, dict):
+            return ""
+        names = unlock_data.unlock_of(aid)
+        if not names or status not in texts:
+            return ""
+        return texts[status].format(items=names)
+
     # ── Innihald spjalda ──────────────────────────
-    def card_lines(self, aid):
-        """[(texti, (x, y) akkeri, stærð, align)] spjaldsins, í hnitum skjásins:
-        nafn, línur skilyrðis (vinstrijafnaðar, efri brún í y) og fótur (hægrijafnaður).
-        Textinn er í dálkinum hægra megin við táknið."""
+    def card_parts(self, aid):
+        """[(hlutverk, texti, (x, y), stærð, align)] spjaldsins í hnitum við scroll 0:
+        "name", "cond" (línur skilyrðis), "opens" (V21) og "foot"."""
         idx = list(ACHIEVEMENTS).index(aid)
         rect = card_rect(idx)
         assets = self.game.assets
@@ -448,9 +558,10 @@ class AchievementsState(GameState):
         info = strings.ACHIEVEMENTS[aid]
         out = []
         ns = L["name"]
-        out.append((fit_text(assets.font(ns["size"]), info["name"], width),
+        out.append(("name", fit_text(assets.font(ns["size"]), info["name"], width),
                     (x0, rect.y + ns["dy"]), ns["size"], "midleft"))
         foot = self.footer(aid)
+        opens = self.opens_text(aid)
         fs, cs = L["foot"], L["cond"]
         cfont = assets.font(cs["size"])
         lh = cfont.get_linesize()
@@ -460,12 +571,24 @@ class AchievementsState(GameState):
         else:
             bottom = rect.bottom - pad // 2
         max_lines = max(0, (bottom - top) // lh)
+        if opens:
+            max_lines = min(max_lines, COND_MAX_LINES)
         for i, line in enumerate(wrap_text(cfont, info["condition"], width, max_lines)):
-            out.append((line, (x0, top + i * lh), cs["size"], "topleft"))
+            out.append(("cond", line, (x0, top + i * lh), cs["size"], "topleft"))
+        if opens:
+            os_ = OPENS_SPEC
+            out.append(("opens", fit_text(assets.font(os_["size"]), opens, width),
+                        (x0, rect.y + os_["dy"]), os_["size"], "midleft"))
         if foot:
-            out.append((fit_text(assets.font(fs["size"]), foot, width),
+            out.append(("foot", fit_text(assets.font(fs["size"]), foot, width),
                         (rect.right - pad, rect.y + fs["dy"]), fs["size"], "midright"))
         return out
+
+    def card_lines(self, aid):
+        """[(texti, (x, y) akkeri, stærð, align)] spjaldsins, í hnitum skjásins við
+        scroll 0: nafn, línur skilyrðis (vinstrijafnaðar, efri brún í y), lína opnana
+        (V21) og fótur (hægrijafnaður). Textinn er í dálkinum hægra megin við táknið."""
+        return [part[1:] for part in self.card_parts(aid)]
 
     def footer(self, aid):
         m = self.manager
@@ -513,6 +636,19 @@ class AchievementsState(GameState):
         if inp.pressed("pause"):
             play_ui(self.game, UI_BACK)
             self.game.stack.pop()
+            return
+        # V21: W/S og örvarnar (move_up/move_down; örvarnar eru aukabindingar V19) og
+        # músarhjólið (InputManager.wheel, V19: + = upp) fletta um eina röð.
+        step = 0
+        if inp.pressed("move_up"):
+            step -= 1
+        if inp.pressed("move_down"):
+            step += 1
+        wheel = getattr(inp, "wheel", 0)
+        if isinstance(wheel, (int, float)) and not isinstance(wheel, bool) and wheel:
+            step -= 1 if wheel > 0 else -1
+        if step and self.scroll_by(step):
+            play_ui(self.game, UI_MOVE)
 
     def update(self, dt):
         self.age_ms += dt * MS_PER_S
@@ -536,7 +672,15 @@ class AchievementsState(GameState):
 
     def _state_key(self):
         m = self.manager
-        return tuple((m.unlocked(aid), m.progress(aid), m.date(aid)) for aid in ACHIEVEMENTS)
+        cards = tuple((m.unlocked(aid), m.progress(aid), m.date(aid), self.unlock_status(aid))
+                      for aid in ACHIEVEMENTS)
+        return cards, self.scroll
+
+    def _hint(self):
+        """V21: „[W/S] skruna · [Esc] loka“ (sama og Tölfræði) þegar skrunað er."""
+        if self.max_scroll() > 0:
+            return strings.STATS_SCREEN.get("hint", S["hint"])
+        return S["hint"]
 
     def _build_layer(self):
         assets = self.game.assets
@@ -544,17 +688,25 @@ class AchievementsState(GameState):
             self._texts = TextCache(assets)
             self._spark = soft_glow(SPARKLE_COLOR, 6, 230, steps=6, falloff=1.0)
         # Ný Chrome í hvert sinn sem vistunin breytist (kyrrstæða lagið endurteiknað).
-        self._chrome = Chrome(assets, S["title"], L["title"], S["hint"], L["hint"],
+        self._chrome = Chrome(assets, S["title"], L["title"], self._hint(), L["hint"],
                               layout.LIST_DIM_ALPHA)
         layer = self._chrome.layer
-        for i, aid in enumerate(ACHIEVEMENTS):
-            self._draw_card(layer, i, aid)
+        old = layer.get_clip()
+        layer.set_clip(self.list_rect())        # V21: klippt við listann
+        try:
+            for i, aid in enumerate(ACHIEVEMENTS):
+                if self.visible(i):
+                    self._draw_card(layer, i, aid)
+        finally:
+            layer.set_clip(old)
 
     def _draw_card(self, surf, i, aid):
-        """Kyrrstæður hluti spjalds: grunnur, rammi, skál, texti, stika (og skuggamynd læsts)."""
+        """Kyrrstæður hluti spjalds: grunnur, rammi, skál, texti, stika (og skuggamynd læsts).
+        V21: teiknað hliðrað um scroll_dy()."""
         assets = self.game.assets
         m = self.manager
-        rect = card_rect(i)
+        dy = self.scroll_dy()
+        rect = card_rect(i).move(0, dy)
         opened = m.unlocked(aid)
         border = L["border"]
         if opened:
@@ -573,7 +725,7 @@ class AchievementsState(GameState):
         else:
             surf.fill(pygame.Color(UI["panel"]), rect)
             pygame.draw.rect(surf, mix(UI["line"], UI["panel"], LOCKED_BORDER_MIX), rect, border)
-        box = icon_rect(i)
+        box = icon_rect(i).move(0, dy)
         notched(surf, SOCKET_FILL, box, SOCKET_CUT)
         notched_ring(surf, SOCKET_RING_OPEN if opened else SOCKET_RING_LOCKED, box, SOCKET_CUT)
         if not opened:
@@ -584,26 +736,20 @@ class AchievementsState(GameState):
             surf.blit(edge, r.move(0, -1))
             surf.blit(dark, r)
 
-        name_c = NAME_OPEN if opened else NAME_LOCKED
-        cond_c = COND_OPEN if opened else COND_LOCKED
-        foot_c = DATE_COLOR if opened else FOOT_LOCKED
-        lines = self.card_lines(aid)
-        last = len(lines) - 1
-        foot = self.footer(aid)
-        for k, (text, pos, size, align) in enumerate(lines):
+        colors = {"name": NAME_OPEN if opened else NAME_LOCKED,
+                  "cond": COND_OPEN if opened else COND_LOCKED,
+                  "foot": DATE_COLOR if opened else FOOT_LOCKED,
+                  "opens": OPENS_COLOR.get(self.unlock_status(aid), COND_LOCKED)}
+        for role, text, pos, size, align in self.card_parts(aid):
             if not text:
                 continue
-            if k == 0:
-                color = name_c
-            elif foot and k == last:
-                color = foot_c
-            else:
-                color = cond_c
-            img = assets.font(size).render(text, True, pygame.Color(color))
+            img = assets.font(size).render(text, True, pygame.Color(colors[role]))
             r = img.get_rect()
-            setattr(r, align, pos)
+            setattr(r, align, (pos[0], pos[1] + dy))
             surf.blit(img, r)
         bar = self.bar_rect(aid)
+        if bar is not None:
+            bar = bar.move(0, dy)
         if bar is not None and bar.w > 0:
             frac = self.progress_fraction(aid)
             notched(surf, BAR_BG, bar.inflate(PX, PX), 1)
@@ -632,19 +778,26 @@ class AchievementsState(GameState):
         surf.blit(img, tr)
         medal = self._medal()
         surf.blit(medal, medal.get_rect(midright=(tr.left - MEDAL_GAP, tr.centery)))
-        # Opin spjöld: ljómi og tákn í lit; glit ef opnað í dag.
-        for i, aid in enumerate(ACHIEVEMENTS):
-            if not m.unlocked(aid):
-                continue
-            box = icon_rect(i)
-            glow = self._glow(aid)
-            k = 0.7 + ICON_PULSE * self._pulse(ICON_PULSE_S, i * 0.137)
-            glow.set_alpha(max(0, min(255, int(255 * k))))
-            surf.blit(glow, glow.get_rect(center=box.center))
-            color, _ = self._icon(aid)
-            surf.blit(color, color.get_rect(center=box.center))
-            if self.is_new(aid):
-                self._draw_sparkles(surf, i)
+        # Opin spjöld: ljómi og tákn í lit; glit ef opnað í dag (V21: sýnilegar raðir,
+        # hliðrað um scroll og klippt við listann).
+        dy = self.scroll_dy()
+        old = surf.get_clip()
+        surf.set_clip(self.list_rect().clip(old))
+        try:
+            for i, aid in enumerate(ACHIEVEMENTS):
+                if not self.visible(i) or not m.unlocked(aid):
+                    continue
+                box = icon_rect(i).move(0, dy)
+                glow = self._glow(aid)
+                k = 0.7 + ICON_PULSE * self._pulse(ICON_PULSE_S, i * 0.137)
+                glow.set_alpha(max(0, min(255, int(255 * k))))
+                surf.blit(glow, glow.get_rect(center=box.center))
+                color, _ = self._icon(aid)
+                surf.blit(color, color.get_rect(center=box.center))
+                if self.is_new(aid):
+                    self._draw_sparkles(surf, i, dy)
+        finally:
+            surf.set_clip(old)
 
     def _medal(self):
         img = self._icons.get("_medal")
@@ -653,9 +806,9 @@ class AchievementsState(GameState):
             self._icons["_medal"] = img
         return img
 
-    def _draw_sparkles(self, surf, i):
+    def _draw_sparkles(self, surf, i, dy=0):
         # Glitið er aðeins kringum skálina (aldrei yfir texta).
-        rect = icon_rect(i).inflate(8, 8)
+        rect = icon_rect(i).move(0, dy).inflate(8, 8)
         t = self.age_ms / MS_PER_S
         spark = self._spark
         for n in range(SPARKLES):

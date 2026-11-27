@@ -294,18 +294,35 @@ class EventsAddon(Addon):
         if run.test_room or floor is None or not floor.rooms:
             return
         seed, n = run.ctx.seed, run.ctx.biome_index
+        gate = self._gate()                         # V21: hlið á atburðum og fundum
         spot = ev.find_spot(floor, seed, n)
         if spot is not None:
             room, (tx, ty) = spot
-            self.event_id = ev.pick_event(seed, n)
-            self.rng = ev.event_rng(seed, n, ev.SALT_CHOICE)
-            self.prop = EventProp(((tx + 0.5) * TILE, (ty + 0.5) * TILE), self, self.event_id,
-                                  room)
-            run.props.append(self.prop)
-            run.entities.append(self.prop)
-        enc = ev.pick_encounter(seed, n)
+            if gate.open_all:
+                self.event_id = ev.pick_event(seed, n)
+            else:
+                self.event_id = ev.pick_event(seed, n,
+                                              allowed=gate.allowed("event", ev.EVENT_IDS),
+                                              fresh=gate.fresh("event"))
+            if self.event_id is not None:
+                self.rng = ev.event_rng(seed, n, ev.SALT_CHOICE)
+                self.prop = EventProp(((tx + 0.5) * TILE, (ty + 0.5) * TILE), self,
+                                      self.event_id, room)
+                run.props.append(self.prop)
+                run.entities.append(self.prop)
+        if gate.open_all:
+            enc = ev.pick_encounter(seed, n)
+        else:
+            enc = ev.pick_encounter(seed, n, allowed=gate.allowed("encounter",
+                                                                  ev.ENCOUNTER_IDS),
+                                    fresh=gate.fresh("encounter"))
         if enc is not None:
             self._place_encounter(enc)
+
+    def _gate(self):
+        """V21: gátt leiksins (OPEN ef hlið eru af)."""
+        from ..meta.unlocks import gate_of
+        return gate_of(self.run)
 
     def _place_encounter(self, enc_id):
         run = self.run

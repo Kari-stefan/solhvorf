@@ -1,16 +1,26 @@
-"""AchievementManager: 16 achievements (kafli 18).
+"""AchievementManager: 16 achievements (kafli 18) og afrek efnispakka (v3 · V21).
 
 Hlustar á EventBus og veit ekkert um leikinn að öðru leyti. Vinnur beint á
 save_data["achievements"] (og les save_data["meta"] og save_data["stats"]).
 Hvert achievement opnast einu sinni: unlocked=True, date=ISO 8601 (sekúndur) og
 atburðurinn `achievement_unlocked(achievement_id=…)` er sendur (Game vistar strax
 og sýnir toast). `progress` teljara-achievements fer aldrei yfir markið.
+
+v3 · V21: afrek sem efnispakkar skrá (`reg.achievement(..., check, target)`) koma aftast
+í ACHIEVEMENTS (í skráningarröð) með markið sitt. `check(save) → int` er hreint fall af
+vistuninni og er metið í `_on_run_ended` og `_on_purchase` (á eftir reglum afrekanna 16)
+þegar `content_checks` er á; afrekið opnast þegar check ≥ mark. Game kveikir á því
+(`AchievementManager(..., content_checks=True)`); sjálfgefið er það af, svo
+AchievementManager einn og sér (próf kafla 18) hagar sér eins og áður. progress
+check-afreka er reiknað lifandi úr vistuninni (skjárinn sýnir „n / N“).
 """
 
 from datetime import datetime
 
+from .. import content
 from ..config import GARMENTS, WEAPONS
-from .save import _ACHIEVEMENT_IDS, default_save
+from .save import _ACHIEVEMENT_IDS, _BASE_ACHIEVEMENT_IDS, default_save
+from . import unlocks as _unlocks   # noqa: F401  (V21: uppfærsla eldri vistunar skráð)
 
 # ── Mörk (kafli 18) ──────────────────────────────────
 DARK_KILLS_IN_RUN = 30          # in_the_dark: óvinir utan ljóss í einu runi
@@ -49,7 +59,12 @@ ACHIEVEMENTS = {
     "dancer": DANCER_DODGES,
     "perseverance": RUNS_FINISHED,
 }
+# V21: afrek efnispakka aftast, í skráningarröð, með markið sitt (á undan fullyrðingunni).
+for _aid in content.REGISTRY.achievements:
+    if _aid not in ACHIEVEMENTS:
+        ACHIEVEMENTS[_aid] = content.REGISTRY.achievement_targets.get(_aid)
 assert tuple(ACHIEVEMENTS) == _ACHIEVEMENT_IDS
+BASE_IDS = _BASE_ACHIEVEMENT_IDS
 
 ISO_TIMESPEC = "seconds"
 
@@ -59,11 +74,33 @@ def iso_now(now):
     return now().replace(microsecond=0).isoformat(timespec=ISO_TIMESPEC)
 
 
+def content_checks():
+    """{id: check} afreka efnispakka sem hafa check (lesið við hvert kall, svo
+    reg.achievement_check síðari pakka sést)."""
+    return {aid: fn for aid, fn in content.REGISTRY.achievements.items()
+            if fn is not None and aid in ACHIEVEMENTS}
+
+
+def check_value(check, data):
+    """Gildi check(save) sem heiltala ≥ 0 (gallað check eða gildi → 0)."""
+    try:
+        value = check(data)
+    except Exception:                   # check efnispakka má aldrei stöðva leikinn
+        return 0
+    if isinstance(value, bool):
+        return int(value)
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 class AchievementManager:
-    def __init__(self, events, save_data, now=None):
+    def __init__(self, events, save_data, now=None, content_checks=False):
         self.events = events
         self.data = save_data
         self.now = now if now is not None else datetime.now
+        self.content_checks = bool(content_checks)      # V21: Game setur True
         defaults = default_save()
         if not isinstance(save_data.get("achievements"), dict):
             save_data["achievements"] = defaults["achievements"]
@@ -101,7 +138,16 @@ class AchievementManager:
         return bool(self._entry(aid).get("unlocked"))
 
     def progress(self, aid):
-        return int(self._entry(aid).get("progress") or 0)
+        """Vistað progress; V21: læst check-afrek með marki sýnir lifandi gildi check
+        (mest markið), svo skjárinn fylgi tölfræðinni."""
+        stored = int(self._entry(aid).get("progress") or 0)
+        if aid in BASE_IDS or self.unlocked(aid):
+            return stored
+        check = content.REGISTRY.achievements.get(aid)
+        target = ACHIEVEMENTS.get(aid)
+        if check is None or target is None:
+            return stored
+        return max(0, min(target, check_value(check, self.data)))
 
     def target(self, aid):
         return ACHIEVEMENTS[aid]
@@ -136,6 +182,27 @@ class AchievementManager:
         self._entry(aid)["progress"] = value
         if value >= target:
             self.unlock(aid)
+
+    def evaluate_checks(self):
+        """V21: hvert læst afrek efnispakka með check: progress = check(save) (mest
+        markið) og opnast þegar check ≥ mark (án marks: check ≥ 1). Skilar afrekunum sem
+        opnuðust. Gerir ekkert nema content_checks sé á."""
+        if not self.content_checks:
+            return []
+        opened = []
+        for aid, check in content_checks().items():
+            if self.unlocked(aid):
+                continue
+            value = check_value(check, self.data)
+            target = ACHIEVEMENTS.get(aid)
+            if target is None:
+                if value >= 1 and self.unlock(aid):
+                    opened.append(aid)
+                continue
+            self._set_progress(aid, value)
+            if self.unlocked(aid):
+                opened.append(aid)
+        return opened
 
     def _add_progress(self, aid, n=1):
         if not self.unlocked(aid):
@@ -224,6 +291,7 @@ class AchievementManager:
             self._set_progress("collector", len(self._weapons_unlocked()))
         elif kind == "garment":
             self._set_progress("knitting", self._garment_levels())
+        self.evaluate_checks()                          # V21
 
     def _on_run_ended(self, result=None, time_s=None, **_):
         if result in FINISHED_RESULTS:
@@ -238,3 +306,4 @@ class AchievementManager:
                 won.add(self.run_weapon)
             self._set_progress("master", len(won))
         self.run_weapon = None
+        self.evaluate_checks()                          # V21

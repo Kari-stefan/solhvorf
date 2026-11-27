@@ -12,6 +12,14 @@ ekki inn úr states/, ui/, render/ né entities/.
    Sunnu og birtist eftir WAVES["telegraph_ms"] viðvörun (`pending`).
 4. Aldrei fleiri en WAVES["max_alive"] á lífi; næsta wave þegar
    ≤ WAVES["next_wave_alive"] lifa eða WAVES["next_wave_timeout_ms"] eru liðnar.
+
+v3 · V21: krókar fyrir síðari pakka í `start` (gildi óbreytt án viðbótar):
+`pool = addons.modify_stat("fight_pool", dict(pool))`, `budget =
+addons.modify_stat("fight_budget", budget)` (aðeins án Elite) og `self.next_alive =
+addons.modify_stat("next_wave_alive", WAVES["next_wave_alive"])` (lesið í `update`).
+Læstar verur (meta/unlocks.py) detta úr pool eftir krókana og á undan `self.pool`
+(invariant I10 ber saman við pool eftir króka). Nýopnuð vera (tilkynnt í lok síðasta runs)
+er fyrsta kaup fyrstu bylgju fyrsta bardaga hverrar hæðar.
 """
 
 from pygame.math import Vector2
@@ -93,6 +101,31 @@ def plan_waves(budget, pool, caps, rng):
     return [expand(plan_purchases(b, pool, caps, rng, counts)) for b in split_budget(budget)]
 
 
+def _gate(world):
+    from ..meta.unlocks import gate_of     # V21 (letilega)
+    return gate_of(world)
+
+
+def fresh_first(waves, enemy_id):
+    """V21: `enemy_id` er fyrsta kaup fyrstu bylgju. Sé veran þegar í fyrstu bylgju er
+    hópurinn hennar færður fremst; sé hún í síðari bylgju er einn hópur færður fremst í
+    þá fyrstu; annars kemur hún í stað fyrsta kaups fyrstu bylgju (hámark tegundar
+    helst). Nýr listi."""
+    waves = [list(w) for w in waves]
+    group = [enemy_id] * group_of(enemy_id)
+    if not waves:
+        return [group]
+    first = waves[0]
+    holder = next((w for w in waves if enemy_id in w), None)
+    if holder is not None:
+        i = holder.index(enemy_id)
+        del holder[i:i + len(group)]
+    elif first:
+        del first[:group_of(first[0])]
+    first[:0] = group
+    return [w for i, w in enumerate(waves) if w or i == 0]
+
+
 class WaveDirector:
     def __init__(self, world):
         self.world = world
@@ -107,6 +140,8 @@ class WaveDirector:
         self.rng = None
         self.elite_id = None
         self.pool = {}               # v3 · V06: pool bardagans (eftir krókum; invariant I10)
+        self.next_alive = WAVES["next_wave_alive"]   # V21: eftir krókinn next_wave_alive
+        self._fresh_floor = None     # V21: hæðin þar sem fyrsti bardaginn er hafinn
         self._tiles = []             # gólf-tiles herbergisins (tx, ty)
         self._since_wave_ms = 0.0    # tími síðan síðasta wave var öll komin
 
@@ -132,6 +167,21 @@ class WaveDirector:
             biome = getattr(floor, "biome", 0) or 1
             pool = WAVES["pools"][biome]
         caps = WAVES["caps"] if caps is None else caps
+        # ── V21: krókar síðari pakka og hlið á verum ──
+        addons = getattr(self.world, "addons", None)
+        self.next_alive = WAVES["next_wave_alive"]
+        if addons is not None and hasattr(addons, "modify_stat"):
+            pool = addons.modify_stat("fight_pool", dict(pool))
+            if elite_id is None:
+                budget = addons.modify_stat("fight_budget", budget)
+            self.next_alive = addons.modify_stat("next_wave_alive", self.next_alive)
+        gate = _gate(self.world)
+        fresh = ()
+        if not gate.open_all:
+            pool = {e: w for e, w in pool.items() if gate.is_open("enemy", e)}
+            if floor is not self._fresh_floor:
+                self._fresh_floor = floor            # fyrsti bardagi hæðarinnar
+                fresh = tuple(e for e in gate.fresh("enemy") if pool.get(e, 0) > 0)
         self.room = room
         self.budget = int(budget)
         self.rng = rng
@@ -139,6 +189,8 @@ class WaveDirector:
         self.wave_budgets = split_budget(budget)
         self.pool = dict(pool)       # v3 · V06: raunverulegt pool bardagans (I10 les það)
         self.waves = plan_waves(budget, pool, caps, rng)
+        if fresh:
+            self.waves = fresh_first(self.waves, fresh[0])
         self._tiles = [(tx, ty) for tx, ty in room.interior_tiles()
                        if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
         self.active = True
@@ -208,7 +260,7 @@ class WaveDirector:
         if self.waves:
             self._since_wave_ms += ms
             timeout = WAVES["next_wave_timeout_ms"] - _TIMER_EPS_MS
-            if alive <= WAVES["next_wave_alive"] or self._since_wave_ms >= timeout:
+            if alive <= self.next_alive or self._since_wave_ms >= timeout:
                 self._launch(self.waves.pop(0))
             return
         if alive == 0:

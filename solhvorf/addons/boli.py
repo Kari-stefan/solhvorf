@@ -41,6 +41,7 @@ BOLI_ID = "thorgeirsboli"
 HIDE_SPRITE = "b_hud"
 PROMPT_KEY = "boli_hide"
 _MASK = 0xFFFFFFFFFFFF
+FRESH_BIOME = 2                 # V21: nýopnaður Þorgeirsboli kemur örugglega á 2. hæð
 
 # ── Útlit (ekki spilun) ──
 RING_PX = 11                    # spawn-viðvörunin (stærri en venjulegar: stór vera)
@@ -247,6 +248,15 @@ class BoliAddon(Addon):
                 run.entities.remove(self.hide)
         self.hide = None
         self.state = None
+        # V21: engin húð meðan Þorgeirsboli er læstur; nýopnaður kemur á 2. hæð (force).
+        from ..meta.unlocks import gate_of
+        gate = gate_of(run)
+        if not gate.open_all:
+            if not gate.is_open("enemy", BOLI_ID):
+                self.plan = None
+                return None
+            if run.ctx.biome_index == FRESH_BIOME and BOLI_ID in gate.fresh("enemy"):
+                force = True
         plan = plan_hide(floor, run.ctx.seed, run.ctx.biome_index,
                          extra=self._prop_tiles(), force=force)
         self.plan = plan

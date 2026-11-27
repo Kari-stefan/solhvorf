@@ -46,21 +46,32 @@ def stave_rng(seed, biome_index, counter):
                          ^ ((int(counter) + 1) * 0x9E3779B1 & 0xFFFFFFFF))
 
 
-def remaining(owned):
-    """Stafir sem Sunna á ekki, í fastri röð."""
+def remaining(owned, allowed=None):
+    """Stafir sem Sunna á ekki, í fastri röð. V21: `allowed` (opnir stafir) eða None
+    (allir)."""
     have = set(owned)
-    return [s for s in STAVE_IDS if s not in have]
+    if allowed is not None:
+        allowed = set(allowed)
+    return [s for s in STAVE_IDS if s not in have and (allowed is None or s in allowed)]
 
 
-def offer(owned, seed, biome_index, counter, count=None):
+def offer(owned, seed, biome_index, counter, count=None, allowed=None, fresh=()):
     """Tilboð blaðs númer `counter` á hæð `biome_index`: mest `count` (STAVES["offer"])
     ólíkir stafir sem Sunna á ekki, dregnir með eigin slembiröð. Sama seed, hæð,
-    teljari og eign gefa sama tilboð. Tómt ef hún á alla."""
-    pool = remaining(owned)
+    teljari og eign gefa sama tilboð. Tómt ef hún á alla.
+
+    V21: `allowed` takmarkar við opna stafi; `fresh` (nýopnaðir stafir) eru fremst í
+    tilboðinu (sama fjöldi; dregið eins og áður og nýju stafirnir færðir fram)."""
+    pool = remaining(owned, allowed)
     n = min(int(STAVES["offer"] if count is None else count), len(pool))
     if n <= 0:
         return []
-    return stave_rng(seed, biome_index, counter).sample(pool, n)
+    picks = stave_rng(seed, biome_index, counter).sample(pool, n)
+    first = [s for s in fresh if s in pool]
+    if not first:
+        return picks
+    first = list(dict.fromkeys(first))[:n]
+    return first + [s for s in picks if s not in first][:n - len(first)]
 
 
 def cfg(stave_id):

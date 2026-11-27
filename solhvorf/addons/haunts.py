@@ -44,6 +44,8 @@ SHAKE_MS = 60
 _MASK = 0xFFFFFFFFFFFF
 _GOOD_TILES = (T_FLOOR, T_BONES)
 GLUGG_OBJECT_GAP = 2                 # P28: Gluggagægir minnst 2 tiles frá öllum hlutum
+HAUG_KIND = "haunt"                  # V21: tegund Haugbúa í opnunartöflunni
+FRESH_BIOME = 1                      # V21: nýopnaður Haugbúi kemur örugglega á 1. hæð
 
 
 # ══ Ákvarðanir (hrein föll; prófuð án RunState) ═════
@@ -68,15 +70,15 @@ def _blocked_tiles(floor):
     return out
 
 
-def plan_haug(floor, seed, biome_index):
+def plan_haug(floor, seed, biome_index, force=False):
     """Haugur við kistuna: dict(home=Vector2, chest=Vector2) eða None.
 
-    Fyrst líkurnar HAUNTS["haug_chance"], svo hlið (vinstri/hægri, slembið hvor
-    fyrst): allir tiles undir haugnum verða að vera venjulegt gólf (ekki dyr, eldstæði,
-    tunnur, sprungur eða svell)."""
+    Fyrst líkurnar HAUNTS["haug_chance"] (V21: `force` hunsar þær; nýopnaður Haugbúi),
+    svo hlið (vinstri/hægri, slembið hvor fyrst): allir tiles undir haugnum verða að vera
+    venjulegt gólf (ekki dyr, eldstæði, tunnur, sprungur eða svell)."""
     h = HAUNTS
     rng = haunt_rng(seed, biome_index, h["salt_haug"])
-    if rng.random() >= h["haug_chance"]:
+    if rng.random() >= h["haug_chance"] and not force:
         return None
     room = next((r for r in floor.rooms if r.type == "chest"), None)
     if room is None:
@@ -215,7 +217,14 @@ class Haunts(Addon):
         if run.test_room or floor is None or not floor.rooms:
             return
         seed, biome = run.ctx.seed, run.ctx.biome_index
-        self.haug = plan_haug(floor, seed, biome)
+        # V21: enginn haugur meðan Haugbúi er læstur; nýopnaður kemur á 1. hæð.
+        from ..meta.unlocks import gate_of
+        gate = gate_of(run)
+        if gate.open_all:
+            self.haug = plan_haug(floor, seed, biome)
+        elif gate.is_open(HAUG_KIND, HAUG_ID):
+            force = biome == FRESH_BIOME and HAUG_ID in gate.fresh(HAUG_KIND)
+            self.haug = plan_haug(floor, seed, biome, force=force)
         if self.haug is not None:
             self.haug_state = "sleeping"
         # P28: viðbótin keyrir á eftir events og boli (order), svo atburður, fundur og

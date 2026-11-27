@@ -144,7 +144,15 @@ class MoodsAddon(Addon):
         if getattr(run, "test_room", False) or run.floor is None:
             return
         floor_no = run.ctx.biome_index
-        self.room, self.mood_id = pick_mood(run.ctx.seed, floor_no, run.floor)
+        from ..meta.unlocks import gate_of          # V21: hlið á brag
+        gate = gate_of(run)
+        if gate.open_all:
+            self.room, self.mood_id = pick_mood(run.ctx.seed, floor_no, run.floor)
+        else:
+            self.room, self.mood_id = pick_mood(
+                run.ctx.seed, floor_no, run.floor,
+                allowed=gate.allowed("mood", tuple(MOODS["biome_mood"].values())),
+                fresh=gate.fresh("mood"))
         self.vrng = random.Random(mood_seed(run.ctx.seed, floor_no) ^ VFX_SALT)
         self._fields()
 

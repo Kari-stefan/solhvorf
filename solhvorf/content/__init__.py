@@ -34,6 +34,17 @@ fn)` í `reg.save_upgrades` ([(uid, fn)]). `meta/save.py` les þetta letilega vi
 kall (sjálfgildi, klemmun og uppfærslur eldri vistana), svo enginn pakki eftir bylgju 2
 breytir `meta/save.py`.
 
+Opnanir (V21; PLAN-V3.md, V21): `reg.achievement(id, name, text, check=None,
+target=None, icon=None)`: `check(save) → int` í `reg.achievements[id]`, markið í
+`reg.achievement_targets[id]` og táknið í `reg.achievement_icons[id]` (sjálfgildi vistunar
+`("achievements", id)` kemur úr `reg.achievements` í `meta/save.py`, V08).
+`reg.achievement_check(aid, fn)` setur `check` á afrek sem er þegar skráð án þess.
+`reg.unlock(kind, id, aid, name)` skráir opnun efnis af tegund sem hefur ekki eigið
+skráningarfall (`variant`, `kvod`, `system`, `look`, `decor`, …); nafnið fer í
+`reg.unlock_names`. `reg.listener(event, fn)` og `attach(game)`: hlustendur
+`fn(game, **data)` tengdir við `game.events` (í `Game.__init__`, á eftir UnlockManager og
+á undan vistunarhlustandanum). `meta/unlocks.py` framfylgir `reg.unlocks`.
+
 Þessi eining flytur aðeins inn staðalsafnið. Raunverulegu töflueiningarnar eru fluttar
 inn letilega, við fyrstu skráningu sem skrifar í þær (`_RealTargets`).
 """
@@ -67,6 +78,10 @@ SAVE_UPGRADE = "save_upgrade"                # V08
 RUNE_TEXT_KEYS = frozenset(("meaning", "effect"))
 CARD_PARTS = 2                               # card = (titill, lína)
 EVENT_PARTS = 2                              # hljóðatburður = (atburður, sía)
+# V21: tegundir með eigið skráningarfall fara ekki um reg.unlock()
+OWN_KINDS = frozenset((ENEMY, WEAPON, RUNE, BOSS, ACHIEVEMENT, SOUND, SPRITE, STRING, CONFIG,
+                       SAVE_DEFAULT, SAVE_UPGRADE))
+ICON_KINDS = frozenset(("sprite", "combo", "rune", "stave"))   # V21: tákn afreks (tegund, …)
 
 
 class _RealTargets:
@@ -148,6 +163,10 @@ class Registry:
         self.save_defaults = []         # [(tuple slóðar, gildi)] (V08)
         self.save_clamps = {}           # tuple slóðar -> fall(gildi) -> gildi (V08)
         self.save_upgrades = []         # [(uid, fn(data))] í skráningarröð (V08)
+        self.achievement_targets = {}   # id -> mark (int) eða None (V21)
+        self.achievement_icons = {}     # id -> (tegund, gögn, litur eða None) (V21)
+        self.unlock_names = {}          # (tegund, id) -> nafn sem sést (reg.unlock, V21)
+        self.listeners = []             # [(atburður, fn(game, **gögn))] (V21)
         self._pack = None               # pakkinn sem er að skrá sig (load_all)
 
     # ── Kjarninn: athuga allt, skrifa svo ─────────
@@ -301,16 +320,74 @@ class Registry:
         ]
         self._commit([(BOSS, id)], writes, unlock, cards=[((BOSS, id), card)])
 
-    def achievement(self, id, name, text, check, unlock=None):
+    def achievement(self, id, name, text, check=None, target=None, icon=None, unlock=None):
         """strings.ACHIEVEMENTS[id] = {"name": name, "condition": text}; check í
-        reg.achievements[id] (röðin er skráningarröðin; V21 tengir)."""
+        reg.achievements[id] (röðin er skráningarröðin), target í
+        reg.achievement_targets[id] og icon í reg.achievement_icons[id] (V21).
+
+        check(save) → int er hreint fall af vistuninni; afrekið opnast þegar
+        check ≥ target (meta/achievements.py). target: heiltala ≥ 1 eða None (opnast
+        þegar check ≥ 1, ekkert progress). icon: (tegund, gögn, litur eða None) með
+        tegund "sprite", "combo", "rune" eða "stave". Sjálfgildi vistunar
+        ("achievements", id) kemur úr reg.achievements (meta/save.py, V08)."""
         _check_id(ACHIEVEMENT, id)
+        if check is not None and not callable(check):
+            raise ValueError(f"achievement {id!r}: check verður að vera fall, fékk {check!r}")
+        if target is not None and (isinstance(target, bool) or not isinstance(target, int)
+                                   or target < 1):
+            raise ValueError(f"achievement {id!r}: target verður að vera heiltala ≥ 1, "
+                             f"fékk {target!r}")
+        if icon is not None:
+            if (not isinstance(icon, tuple) or len(icon) not in (2, 3)
+                    or icon[0] not in ICON_KINDS or not isinstance(icon[1], str)):
+                raise ValueError(f"achievement {id!r}: icon verður að vera (tegund, gögn, "
+                                 f"litur), fékk {icon!r}")
+            icon = icon if len(icon) == 3 else (icon[0], icon[1], None)
         writes = [
             (self.targets.strings.ACHIEVEMENTS, id, {"name": name, "condition": text},
              "strings.ACHIEVEMENTS"),
             (self.achievements, id, check, "reg.achievements"),
+            (self.achievement_targets, id, target, "reg.achievement_targets"),
         ]
+        if icon is not None:
+            writes.append((self.achievement_icons, id, icon, "reg.achievement_icons"))
         self._commit([(ACHIEVEMENT, id)], writes, unlock)
+
+    def achievement_check(self, aid, fn):
+        """V21: síðari pakki setur check á afrek sem er þegar skráð án check. Óþekkt afrek,
+        check sem er þegar til eða fn sem er ekki fall → ValueError."""
+        if aid not in self.achievements:
+            raise ValueError(f"achievement_check: {aid!r} er ekki skráð afrek")
+        if self.achievements[aid] is not None:
+            raise ValueError(f"achievement_check: {aid!r} hefur þegar check")
+        if not callable(fn):
+            raise ValueError(f"achievement_check {aid!r}: fn verður að vera fall, fékk {fn!r}")
+        self.achievements[aid] = fn
+
+    def unlock(self, kind, id, aid, name=None):
+        """V21: opnun efnis af tegund án eigin skráningarfalls (variant, kvod, system, look,
+        decor, …): reg.unlocks[(kind, id)] = aid og nafnið (ef gefið) í
+        reg.unlock_names. Tegund með eigið skráningarfall (enemy, rune, …) → ValueError."""
+        if not isinstance(kind, str) or not kind or kind in OWN_KINDS:
+            raise ValueError(f"unlock: tegundin {kind!r} hefur eigið skráningarfall eða er "
+                             f"ógild (notaðu unlock= þar)")
+        _check_id(kind, id)
+        if not isinstance(aid, str) or not aid:
+            raise ValueError(f"unlock {kind}:{id}: auðkenni afreks vantar, fékk {aid!r}")
+        writes = []
+        if name is not None:
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"unlock {kind}:{id}: nafn verður að vera strengur")
+            writes.append((self.unlock_names, (kind, id), name, "reg.unlock_names"))
+        self._commit([(kind, id)], writes, aid)
+
+    def listener(self, event, fn):
+        """V21: fn(game, **gögn) tengt við game.events (atburðinn event) í attach(game)."""
+        if not isinstance(event, str) or not event:
+            raise ValueError(f"listener: atburður verður að vera strengur, fékk {event!r}")
+        if not callable(fn):
+            raise ValueError(f"listener {event!r}: fn verður að vera fall, fékk {fn!r}")
+        self.listeners.append((event, fn))
 
     def sound(self, id, recipe, events=(), unlock=None):
         """audio.sounds.RECIPES[id]; id aftast í reg.sound_ids og events
@@ -442,3 +519,20 @@ def ensure_loaded(modules=None):
     """Hleður REGISTRY einu sinni (load_all(modules, REGISTRY)); síðari köll, og köll
     innan úr pakka sem er að skrá sig, skila [] strax."""
     return load_all(modules, REGISTRY)
+
+
+def attach(game, reg=None):
+    """V21: hlustendur efnispakka (reg.listener) tengdir við game.events sem
+    fn(game, **gögn), með game sem eiganda. Skilar fjölda tenginga. Game.__init__ kallar á
+    þetta á eftir UnlockManager og á undan vistunarhlustandanum."""
+    reg = REGISTRY if reg is None else reg
+    events = getattr(game, "events", None)
+    if events is None:
+        return 0
+    n = 0
+    for event, fn in reg.listeners:
+        def bound(_fn=fn, **data):
+            return _fn(game, **data)
+        events.subscribe(event, bound, owner=game)
+        n += 1
+    return n

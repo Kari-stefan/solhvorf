@@ -96,11 +96,19 @@ def event_rng(seed, biome_index, salt):
     return random.Random(mix_seed(seed, biome_index) ^ EVENTS["seed_salt"] ^ (salt * 0x9E37))
 
 
-def pick_event(seed, biome_index):
+def pick_event(seed, biome_index, allowed=None, fresh=()):
     """Atburður hæðar `biome_index` (1–3): runið fær röð atburðanna fimm stokkaða úr
-    seed og hæð n fær n-ta atburðinn, svo sami atburður kemur ekki tvisvar í runi."""
-    order = list(EVENT_IDS)
+    seed og hæð n fær n-ta atburðinn, svo sami atburður kemur ekki tvisvar í runi.
+
+    V21: `allowed` (opnir atburðir): röðin er stokkuð úr opnum atburðum (None ef enginn
+    er opinn); `fresh` (nýopnaðir) fara fremst, svo nýr atburður er atburður 1. hæðar."""
+    order = list(EVENT_IDS) if allowed is None else [e for e in EVENT_IDS if e in allowed]
+    if not order:
+        return None
     event_rng(seed, 0, SALT_PICK).shuffle(order)
+    first = [e for e in dict.fromkeys(fresh) if e in order]
+    if first:
+        order = first + [e for e in order if e not in first]
     return order[(int(biome_index) - 1) % len(order)]
 
 
@@ -110,22 +118,35 @@ def encounter_rng(seed, biome_index, salt):
                          ^ (salt * 0x9E37))
 
 
-def encounter_plan(seed, floors=3):
+def encounter_plan(seed, floors=3, allowed=None, fresh=()):
     """{hæð: fundur} fyrir allt runið: hver hæð fær fund með líkunum
-    encounter_chance; fundirnir koma í stokkaðri röð, hver mest einu sinni."""
+    encounter_chance; fundirnir koma í stokkaðri röð, hver mest einu sinni.
+
+    V21: `allowed` (opnir fundir) síar stokkuðu röðina (sömu slembiköll); nýopnaður
+    fundur (`fresh`) er á 1. hæð og líkurnar hunsaðar þar."""
     rng = encounter_rng(seed, 0, SALT_ENC_PICK)
     order = list(ENCOUNTER_IDS)
     rng.shuffle(order)
+    if allowed is not None:
+        order = [e for e in order if e in allowed]
     plan = {}
+    first = [e for e in dict.fromkeys(fresh) if e in order]
+    if first:
+        plan[1] = first[0]
+        order.remove(first[0])
     for n in range(1, int(floors) + 1):
-        if rng.random() < EVENTS_P21["encounter_chance"] and order:
+        roll = rng.random()
+        if n in plan:
+            continue
+        if roll < EVENTS_P21["encounter_chance"] and order:
             plan[n] = order.pop(0)
     return plan
 
 
-def pick_encounter(seed, biome_index):
-    """Fundur hæðar `biome_index` eða None."""
-    return encounter_plan(seed).get(int(biome_index))
+def pick_encounter(seed, biome_index, allowed=None, fresh=()):
+    """Fundur hæðar `biome_index` eða None (V21: allowed og fresh eins og í
+    encounter_plan)."""
+    return encounter_plan(seed, allowed=allowed, fresh=fresh).get(int(biome_index))
 
 
 def find_encounter_spot(floor, seed, biome_index, exclude_room=None, avoid=()):

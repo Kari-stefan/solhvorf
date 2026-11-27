@@ -44,14 +44,20 @@ def mood_seed(run_seed, floor_no):
     return ((int(run_seed) * 1000003 + int(floor_no) * 7919) & 0xFFFFFFFF) ^ MOODS["seed_salt"]
 
 
-def pick_mood(run_seed, floor_no, floor):
+def pick_mood(run_seed, floor_no, floor, allowed=None, fresh=()):
     """(herbergi, mood_id) eða (None, None). Með líkum MOODS["chance"] fær eitt
-    bardagaherbergi hæðarinnar brag biome-sins."""
+    bardagaherbergi hæðarinnar brag biome-sins.
+
+    V21: læstur bragur (ekki í `allowed`) gefur (None, None); nýopnaður (í `fresh`)
+    hunsar líkurnar á hæð bragsins."""
     rng = random.Random(mood_seed(run_seed, floor_no))
-    if rng.random() >= MOODS["chance"]:
-        return None, None
     mood_id = MOODS["biome_mood"].get(int(floor_no))
+    forced = mood_id is not None and mood_id in fresh
+    if rng.random() >= MOODS["chance"] and not forced:
+        return None, None
     if mood_id is None or floor is None:
+        return None, None
+    if allowed is not None and mood_id not in allowed:
         return None, None
     rooms = sorted((r for r in floor.rooms if r.type in MOODS["room_types"]),
                    key=lambda r: r.index)

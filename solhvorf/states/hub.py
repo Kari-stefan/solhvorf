@@ -15,6 +15,11 @@ vopnin á rekkanum bætast ofan á þá mynd þegar vistunin breytist. Per ramma
 aðeins teiknað það sem hreyfist (eldur, Amma, köttur, hnykill, norðurljós,
 snjókorn og glit). Allt hreyfist eftir uppsöfnuðum tíma (dt), ekki veggklukku.
 Húsbúnaðurinn er aðeins útlit: enginn árekstur, svo gönguleiðir eru óbreyttar.
+
+v3 · V21: `HubState(game, features=None)` hýsir einingar `solhvorf/hub_features/`
+(HubFeature): hlutir þeirra bætast í props, `room_key()` í HubRoom.progress_key(),
+`bake_room` á kyrrstæðu myndina, ljós, uppfærsla, teiknilögin, `draw_screen` og eigin
+spjald (`hub.open_panel(panel_id)`, Esc lokar). Án eininga er allt óbreytt.
 """
 
 import math
@@ -23,7 +28,7 @@ import random
 import pygame
 from pygame.math import Vector2
 
-from .. import strings
+from .. import hub_features, strings
 from ..config import COLORS, GARMENTS, HUB, LAMP, PALETTE, TILE, UI, WEAPONS, WINDOW
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
@@ -452,6 +457,7 @@ class HubRoom:
         self._base = None           # kyrrstætt
         self._image = None          # kyrrstætt + flíkur og vopn (eftir vistun)
         self._progress_key = None
+        self._base_progress = ()    # V21: (flíkur, vopn, valið vopn) án lykla eininga
         self._aurora = []
         self._glows = {}
         self._weapon_glow = {}
@@ -476,7 +482,15 @@ class HubRoom:
     def _xy(self, x, y):
         return x - self.origin[0], y - self.origin[1]
 
-    def progress_key(self):
+    def xy(self, x, y):
+        """V21: heimshnit → hnit á kyrrstæðu mynd herbergisins (HubFeature.bake_room)."""
+        return self._xy(x, y)
+
+    def _features(self):
+        active = getattr(self.hub, "active_features", None)
+        return active() if callable(active) else []
+
+    def base_progress_key(self):
         game = self.hub.game
         meta = getattr(game, "meta", None)
         if meta is None:
@@ -485,18 +499,30 @@ class HubRoom:
         weapons = tuple(meta.weapon_unlocked(w) for w in WEAPON_ORDER)
         return garments, weapons, meta.selected_weapon
 
+    def progress_key(self):
+        """(flíkur, vopn, valið vopn); V21: með einingum bætist room_key() þeirra við."""
+        base = self.base_progress_key()
+        if not getattr(self.hub, "features", None):
+            return base
+        return base, tuple(f.room_key() for f in self._features())
+
     def refresh(self):
-        """Flíkur og vopn: myndin er teiknuð upp á nýtt aðeins þegar vistunin breytist."""
+        """Flíkur og vopn: myndin er teiknuð upp á nýtt aðeins þegar vistunin breytist
+        (V21: eða room_key() eininga)."""
         if self._base is None:
             self.build()
         key = self.progress_key()
         if key == self._progress_key:
             return
         self._progress_key = key
+        base = self.base_progress_key()
+        self._base_progress = base
         img = self._image
         img.blit(self._base, (0, 0))
-        if key:
-            self._draw_progress(img, Entity.assets, *key)
+        if base:
+            self._draw_progress(img, Entity.assets, *base)
+        for feature in self._features():
+            feature.bake_room(img, Entity.assets)
 
     # ── Kyrrstætt: gólf, veggir, húsbúnaður ───────
     def _bake(self, surf, assets):
@@ -857,6 +883,8 @@ class HubRoom:
         lm.add_light(CHEST_LIGHT[0], CHEST_LIGHT[1], CHEST_LIGHT[2], kind="chest")
         cx, cy = CANDLE_POS
         lm.add_light((cx + 1, cy - 3), CANDLE_LIGHT[0], CANDLE_LIGHT[1], kind="candle")
+        for feature in self._features():          # V21
+            feature.add_lights(lm)
 
     def draw_floor(self, surf, cam, alpha):
         if self._image is None:
@@ -889,11 +917,17 @@ class HubRoom:
         surf.blit(yarn, (bx - 1 - ox, by - 1 - oy))
 
     def draw_over(self, surf, cam, alpha):
-        pass
+        for feature in self._features():          # V21
+            feature.draw_over(surf, cam, alpha)
 
     def draw_emissive(self, surf, cam, alpha):
         if self._image is None:
             return
+        self._draw_emissive_room(surf, cam, alpha)
+        for feature in self._features():          # V21
+            feature.draw_emissive(surf, cam, alpha)
+
+    def _draw_emissive_room(self, surf, cam, alpha):
         ox, oy = cam
         t = self.t_ms
         hub = self.hub
@@ -935,7 +969,7 @@ class HubRoom:
             for ax, ay in ((-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0)):
                 surf.fill(arm, (cx + ax - ox, cy + ay - oy, 1, 1))
         # Valda vopnið á rekkanum.
-        key = self._progress_key
+        key = self._base_progress
         if key:
             _, weapons, selected = key
             if selected in WEAPON_ORDER and weapons[WEAPON_ORDER.index(selected)]:
@@ -952,9 +986,12 @@ class HubRoom:
 
 class HubState(GameState):
     is_overlay = False
+    BASE_PANELS = ("amma", "weapons")
 
-    def __init__(self, game=None):
+    def __init__(self, game=None, features=None):
         super().__init__(game)
+        # V21: einingar baðstofunnar (HubFeature); features=None → hub_features.discover()
+        self.features = hub_features.build(self, features)
         self.floor = None
         self.player = None
         self.camera = None
@@ -991,6 +1028,8 @@ class HubState(GameState):
         self.door = HubProp(tile_center(HUB["door"]), "door", on_use=self._go_out)
         self.hearth = HubHearth(tile_center(HUB["hearth"]), floor)
         self.props = [self.amma, self.chest, self.door, self.hearth]
+        for feature in self.active_features():  # V21: hlutir eininga
+            self.props.extend(feature.props())
         self.entities = [self.player] + self.props
         self.camera = Camera()
         settings = getattr(self.game, "settings", None)
@@ -1062,8 +1101,40 @@ class HubState(GameState):
         self._clear_buffer()
 
     def close_panel(self):
+        feature = self.panel_feature()
         self.panel = NO_PANEL
         self._clear_buffer()
+        if feature is not None:                 # V21
+            feature.on_panel_close()
+
+    # ── V21: einingar (HubFeature) ────────────────
+    def active_features(self):
+        return [f for f in self.features if f.active()]
+
+    def panel_feature(self, panel_id=None):
+        """Einingin sem á spjaldið panel_id (sjálfgefið opna spjaldið), eða None."""
+        panel_id = self.panel if panel_id is None else panel_id
+        if panel_id is None or panel_id in self.BASE_PANELS:
+            return None
+        for feature in self.active_features():
+            if feature.panel_id is not None and feature.panel_id == panel_id:
+                return feature
+        return None
+
+    def open_panel(self, panel_id):
+        """Opnar spjaldið panel_id ("amma", "weapons" eða spjald einingar). False ef
+        ekkert spjald heitir svo."""
+        if panel_id in self.BASE_PANELS:
+            self._open_panel(panel_id)
+            return True
+        feature = self.panel_feature(panel_id)
+        if feature is None:
+            return False
+        if self.panel is not NO_PANEL:
+            self.close_panel()
+        self._open_panel(panel_id)
+        feature.on_panel_open()
+        return True
 
     def _go_out(self, _prop=None):
         self.game.start_run()            # hæð 1, nýtt seed, vopnið sem er valið
@@ -1172,6 +1243,14 @@ class HubState(GameState):
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
+        feature = self.panel_feature()
+        if feature is not None:                 # V21: spjald einingar; Esc lokar
+            if inp.pressed("pause"):
+                play_ui(self.game, UI_BACK)
+                self.close_panel()
+                return
+            feature.handle_panel_input(inp)
+            return
         if self.panel is not NO_PANEL:
             self._panel_input(inp)
             return
@@ -1211,6 +1290,8 @@ class HubState(GameState):
             prop.update(dt)
         if self.room is not None:
             self.room.update(dt)
+        for feature in self.active_features():  # V21
+            feature.update(dt)
         self._update_particles(dt)
         game.events.flush()
 
@@ -1257,10 +1338,20 @@ class HubState(GameState):
         if prompt:
             spec = HUD_L["prompt"]
             draw_text_spec(surf, game.assets, prompt, spec, UI["text"])
+        features = self.active_features()       # V21
+        for feature in features:
+            feature.draw_screen(surf)
         if self.panel == "amma":
             self._draw_amma(surf)
         elif self.panel == "weapons":
             self._draw_weapons(surf)
+        if self.panel in self.BASE_PANELS:
+            for feature in features:
+                feature.draw_panel_overlay(self.panel, surf)
+        else:
+            feature = self.panel_feature()
+            if feature is not None:
+                feature.draw_panel(surf)
 
     def _sprite(self, name, scale):
         key = (name, scale)
