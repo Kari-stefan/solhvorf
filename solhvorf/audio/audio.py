@@ -23,11 +23,29 @@ Talning (v3 · V07): `requests[id]` (beðið), `counts[id]` (spilað) og
 beðið = spilað + fellt. Beiðni innan retrigger_ms er felld en hækkar styrk
 eintaksins sem er í gangi (samlagning í sama ramma). `report_lines()` skilar einni
 línu per id sem var beðið um.
+
+v3 · V22 (hljóð fyrir það sem þegir, tilbrigði):
+- Hljóð efnisskrárinnar (`content.REGISTRY.sound_events`: (atburður, sía) per id) bætast
+  við `EVENT_SOUNDS` í `_subscribe`. `resolve(sound_id, **gögn)` velur afbrigði eftir
+  gögnum atburðar (`SOUND_RESOLVERS`: vopn og combo, innsigli og hlið, Boss); án gagna
+  kemur grunn-id. Atburður spilar áfram nákvæmlega eitt hljóð. `attack_used` ber ekki
+  vopnið (gögn þess eru fest í prófum), svo vopn runsins (`run_started(weapon=)`) fer í
+  `resolve` þegar atburðurinn nefnir ekkert vopn (`WEAPON_DEFAULT_SOUNDS`).
+- Tilbrigði (`sounds.VARIANTS`) eru smíðuð í `load` og geymd í `variants[id]`, ekki sem
+  ný id í `sounds`; `play` velur tilbrigði með eigin `random.Random(VARIANT_RNG_SEED)` og
+  aldrei sama tvisvar í röð, og `sounds[id]` vísar þá á tilbrigðið sem spilaði síðast
+  (fjöldi lykla breytist ekki). `counts`, `_plays` og `max_same` telja á grunn-id.
+  Fótatak (`step`) hefur eitt sett per biome (síðasta `floor_entered`; baðstofan 1).
+- `set_loop(rás, lykkja, fade_ms)`: lykkja á frátekinni rás, styrkur sfx × master × fade
+  (V22: `heartbeat` á rás 7 meðan Sunna á eitt líf). `descend` við `floor_entered` frá
+  annarri hæð runs (`_floors_in_run`, núllstillt við `run_started`).
 """
+
+import random
 
 import pygame
 
-from .. import strings
+from .. import content, strings
 from ..config import AUDIO, BOSSES, LAMP
 from . import policy, sounds
 from .music import BIOME_TRACKS, BOSS_TRACKS, PAUSE_GAIN, MusicPlayer      # v3 · V15
@@ -53,33 +71,81 @@ SOUND_LINE = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"
 # Færsla í _plays: (id, rás, endar_ms, Sound, gain)
 _ID, _CH, _END, _SND, _GAIN = range(5)
 
+# ── V22 ── hlustendur, lykkjur á fráteknum rásum og tilbrigði
+HEART_CHANNEL = policy.HEART_CHANNEL
+HEARTBEAT_ID = "heartbeat"
+HEARTBEAT_HP = 1                     # hjartsláttur meðan Sunna á eitt líf
+HEARTBEAT_FADE_MS = 200.0
+DESCEND_ID = "descend"
+DESCEND_FROM_FLOOR = 2               # descend á annarri hæð runs og síðar
+VARIANT_RNG_SEED = 1234              # val tilbrigða: eigin slembiröð (ekki run.rng)
+
 # Atburður á EventBus → hljóð. Sía: (lykill, gildi) sem gögn atburðarins verða að hafa.
 EVENT_SOUNDS = (
     ("weapon_swing", None, "swing"),
     ("attack_used", ("slot", "rmb"), "throw"),
     ("brazier_changed", ("lit", False), "snuff"),
     ("pickup_taken", ("kind", "oil"), "oil"),
-    ("barrel_opened", None, "oil"),
+    ("barrel_opened", None, "barrel"),        # v3 · V22 (var oil)
     ("pickup_taken", ("kind", "silver"), "silver"),
-    ("chest_opened", None, "silver"),
+    ("chest_opened", None, "chest"),          # v3 · V22 (var silver)
     ("oil_low", None, "low_oil"),
     ("oil_stolen", None, "steal"),
     ("rune_taken", None, "rune"),
     ("doors_locked", None, "door_lock"),
-    ("gates_closed", None, "door_lock"),     # v3 · V07: hlið Boss-salar (V22: gate_slam)
+    ("gates_closed", None, "gate_slam"),     # v3 · V07: hlið Boss-salar; V22: gate_slam
     ("room_cleared", None, "room_clear"),
     ("projectile_exploded", None, "explosion"),
     ("boss_started", None, "boss_intro"),
     ("telegraph", None, "telegraph"),
     ("shadow_appeared", None, "shadow"),
     ("achievement_unlocked", None, "rune"),
-    # ── V10 ── svörun þegar eitthvað virkar ekki (V22 getur beint í eigin hljóð)
-    ("damage_blocked", None, "ui_back"),
-    ("flare_denied", None, "ui_back"),
-    ("special_denied", None, "ui_back"),
-    ("brazier_denied", None, "ui_back"),
+    # ── V10 ── svörun þegar eitthvað virkar ekki (V22: eigin hljóð)
+    ("damage_blocked", None, "immune"),
+    ("flare_denied", None, "ui_deny"),
+    ("special_denied", None, "ui_deny"),
+    ("brazier_denied", None, "ui_deny"),
 )
 RUN_END_SOUNDS = {"victory": "victory", "death": "game_over"}
+
+
+# ── V22 ── val eftir gögnum atburðar: fall(gögn) → id eða None (grunn-id heldur)
+SWING_BY_WEAPON = {"atgeir": "swing_atgeir", "stafur": "swing_stafur"}
+SAX_THIRD = ("sax", 2, "swing_sax3")         # þriðja högg Sax (combo 0, 1, 2)
+THROW_BY_WEAPON = {"sax": "knives", "slongva": "ember", "stafur": "lightbolt"}
+# Hljóð sem fá vopn runsins (run_started) ef atburðurinn nefnir ekkert vopn.
+WEAPON_DEFAULT_SOUNDS = frozenset(("swing", "throw"))
+
+
+def _resolve_swing(data):
+    weapon = data.get("weapon")
+    if weapon == SAX_THIRD[0]:
+        return SAX_THIRD[2] if data.get("combo") == SAX_THIRD[1] else None
+    return SWING_BY_WEAPON.get(weapon)
+
+
+def _resolve_throw(data):
+    return THROW_BY_WEAPON.get(data.get("weapon"))
+
+
+def _resolve_room_clear(data):
+    if data.get("gate"):
+        return "gate_open"
+    if data.get("seal"):
+        return "seal"
+    return None
+
+
+def _resolve_hit(data):
+    return "hit_boss" if getattr(data.get("target"), "boss_id", None) else None
+
+
+SOUND_RESOLVERS = {
+    "swing": _resolve_swing,
+    "throw": _resolve_throw,
+    "room_clear": _resolve_room_clear,
+    "hit": _resolve_hit,
+}
 
 
 def _biome_index(biome):
@@ -119,6 +185,15 @@ class AudioManager:
         # v3 · V15: tónlist
         self.track = None                # lagið sem var valið (set_track), eða None
         self._duck = 1.0                 # duck_pause: × PAUSE_GAIN á alla tónlist
+        # v3 · V22: tilbrigði, lykkjur á fráteknum rásum, hæðir runs og fótatak
+        self.variants = {}               # id → [Sound, …] (ekki í sounds)
+        self._variant_rng = random.Random(VARIANT_RNG_SEED)
+        self._last_variant = {}          # id → síðasta tilbrigði (index)
+        self._step_sets = {}             # biome → [Sound, …] fótataks
+        self._step_biome = sounds.STEP_HUB_BIOME
+        self._loops = {}                 # rás → {"id", "gain", "target", "rate", "on"}
+        self._floors_in_run = 0
+        self._run_weapon = None          # vopn runsins (run_started), fyrir resolve
         self.player = MusicPlayer(self) if self.enabled else None
         if self.enabled and events is not None:
             self._subscribe(events)
@@ -127,6 +202,9 @@ class AudioManager:
     def _disable(self):
         self.enabled = False
         self.sounds = {}
+        self.variants = {}               # v3 · V22
+        self._step_sets = {}
+        self._loops = {}
         self._plays = []
         self._music_on = None
         self._boss_on = False
@@ -160,14 +238,42 @@ class AudioManager:
         return True
 
     def load(self, sound_id, samples):
+        """Hljóðið (og tilbrigði þess, V22) í mixerinn; villa → null-hamur."""
         if not self.enabled:
             return False
         try:
             self.sounds[sound_id] = pygame.mixer.Sound(buffer=samples)
+            self._load_variants(sound_id)
         except Exception:
             self._disable()
             return False
         return True
+
+    def _load_variants(self, sound_id):
+        """v3 · V22: tilbrigðin (sounds.build_variants) í variants[sound_id]; fótatak fær
+        eitt sett per biome (STEP_LP_HZ) og variants["step"] er sett biome sem gildir."""
+        if not sounds.variant_count(sound_id):
+            return
+        make = pygame.mixer.Sound
+        if sound_id == sounds.STEP_ID:
+            self._step_sets = {b: [make(buffer=s) for s in sounds.build_variants(sound_id, b)]
+                               for b in sounds.STEP_LP_HZ}
+            self._apply_step_biome()
+            return
+        self.variants[sound_id] = [make(buffer=s) for s in sounds.build_variants(sound_id)]
+
+    def _apply_step_biome(self):
+        sets = self._step_sets
+        chosen = sets.get(self._step_biome) or sets.get(sounds.STEP_HUB_BIOME)
+        if chosen:
+            self.variants[sounds.STEP_ID] = chosen
+
+    def _set_step_biome(self, index):
+        """Fótatak hæðarinnar (index biome 1–3; annað: baðstofan, STEP_HUB_BIOME)."""
+        if index not in sounds.STEP_LP_HZ:
+            index = sounds.STEP_HUB_BIOME
+        self._step_biome = index
+        self._apply_step_biome()
 
     def load_all(self):
         if not self.enabled:
@@ -207,6 +313,9 @@ class AudioManager:
                 if ch.id < RESERVED_CHANNELS:
                     continue
                 ch.set_volume(min(top, sv * entry[_GAIN]))
+            for ch_id, loop in self._loops.items():          # v3 · V22: sfx × master × fade
+                if loop["on"]:
+                    pygame.mixer.Channel(ch_id).set_volume(min(top, sv * loop["gain"]))
         except Exception:
             self._disable()
 
@@ -284,11 +393,12 @@ class AudioManager:
         """True ef hljóðið fór af stað (null-hamur, óþekkt id, þaggað, takmörk: False).
 
         Hver beiðni um þekkta brellu er talin í requests; sú sem fer ekki af stað er
-        talin í dropped eftir ástæðu."""
+        talin í dropped eftir ástæðu. V22: hljóð með tilbrigði spilar eitt þeirra
+        (_pick_variant) og sounds[sound_id] vísar á það."""
         if not self.enabled:
             return False
         snd = self.sounds.get(sound_id)
-        if snd is None or sound_id in sounds.LOOP_IDS:
+        if snd is None or sounds.is_loop(sound_id):
             return False
         self.requests[sound_id] = self.requests.get(sound_id, 0) + 1
         # Samsetning bylgju 2 (ákvörðun aðallotu, V09): meðan pause() gildir fer ekkert
@@ -313,6 +423,7 @@ class AudioManager:
                 return False
             cid = ch.id
             self._plays = [e for e in self._plays if e[_CH].id != cid]
+            snd = self._pick_variant(sound_id, snd)          # v3 · V22
             ch.set_volume(min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume()))
             ch.play(snd)
             length_ms = snd.get_length() * MS_PER_S
@@ -324,6 +435,25 @@ class AudioManager:
         self.last_channel = ch
         self.counts[sound_id] = self.counts.get(sound_id, 0) + 1
         return True
+
+    def _pick_variant(self, sound_id, snd):
+        """v3 · V22: tilbrigði úr variants[sound_id] (eigin slembiröð, aldrei sama og
+        síðast); sounds[sound_id] vísar á það. Án tilbrigða: snd óbreytt."""
+        options = self.variants.get(sound_id)
+        if not options:
+            return snd
+        n = len(options)
+        last = self._last_variant.get(sound_id)
+        if last is None or not 0 <= last < n or n == 1:
+            k = self._variant_rng.randrange(n)
+        else:
+            k = self._variant_rng.randrange(n - 1)
+            if k >= last:
+                k += 1
+        self._last_variant[sound_id] = k
+        chosen = options[k]
+        self.sounds[sound_id] = chosen
+        return chosen
 
     # ── Tónlist ───────────────────────────────────
     def set_music(self, loop_id):
@@ -425,6 +555,12 @@ class AudioManager:
             ch = pygame.mixer.Channel(BOSS_CHANNEL)
             if snd is not None and (not ch.get_busy() or ch.get_sound() is not snd):
                 ch.play(snd, loops=-1)
+        for ch_id, loop in self._loops.items():              # v3 · V22
+            snd = self.sounds.get(loop["id"])
+            ch = pygame.mixer.Channel(ch_id)
+            if (loop["on"] and snd is not None and not self._paused
+                    and (not ch.get_busy() or ch.get_sound() is not snd)):
+                ch.play(snd, loops=-1)
 
     def update(self, dt):
         if not self.enabled:
@@ -435,6 +571,8 @@ class AudioManager:
             self._clean_plays()
             self._update_music(ms)
             self._update_boss(ms)
+            if self._loops:                              # v3 · V22
+                self._update_loops(ms)
             self._keep_loops()
             if self.player is not None:                # v3 · V15: smíði og stofnar
                 self.player.update(ms / MS_PER_S, paused=self._paused)
@@ -452,6 +590,7 @@ class AudioManager:
         self._boss_on = False
         self._boss_gain = self._boss_target = 0.0
         self._plays = []
+        self._loops = {}                               # v3 · V22
         self.track = None                              # v3 · V15
         self._duck = 1.0
         try:
@@ -460,6 +599,86 @@ class AudioManager:
             pygame.mixer.stop()
         except Exception:
             self._disable()
+
+    # ── Lykkjur á fráteknum rásum (v3 · V22) ──────
+    def set_loop(self, channel, loop_id, fade_ms=0.0):
+        """Lykkja `loop_id` (úr LOOP_IDS) á frátekinni rás `channel` dofnar inn á fade_ms;
+        loop_id None: rásin dofnar út á fade_ms og þagnar (fade_ms 0: strax). Styrkur:
+        sfx × master × fade (eins og brellur; tónlistarsleðinn og pásan hafa ekki áhrif).
+        Önnur lykkja á sömu rás: sú gamla þagnar strax. Meðan pause() gildir fer lykkjan
+        ekki af stað fyrr en eftir resume()."""
+        if not self.enabled:
+            return
+        try:
+            channel = int(channel)
+            fade_ms = max(0.0, float(fade_ms))
+            rate = (1.0 / fade_ms) if fade_ms > 0 else float("inf")
+            loop = self._loops.get(channel)
+            if loop_id is None:
+                if loop is None:
+                    return
+                loop["target"], loop["rate"] = 0.0, rate
+            else:
+                if loop_id not in self.sounds or not sounds.is_loop(loop_id):
+                    return
+                if loop is not None and loop["id"] != loop_id:
+                    if loop["on"]:
+                        pygame.mixer.Channel(channel).stop()
+                    loop = None
+                if loop is None:
+                    loop = {"id": loop_id, "gain": 0.0, "target": 1.0, "rate": rate,
+                            "on": False}
+                    self._loops[channel] = loop
+                else:
+                    loop["target"], loop["rate"] = 1.0, rate
+            self._update_loops(0.0)
+            self._refresh_volumes()
+        except Exception:
+            self._disable()
+
+    def loop_on(self, channel):
+        """id lykkjunnar á rásinni (líka meðan hún dofnar út), eða None."""
+        loop = self._loops.get(channel)
+        return loop["id"] if loop is not None else None
+
+    def _update_loops(self, ms):
+        for ch_id in list(self._loops):
+            loop = self._loops[ch_id]
+            ch = pygame.mixer.Channel(ch_id)
+            if not loop["on"]:
+                if loop["target"] <= 0.0:
+                    del self._loops[ch_id]
+                    continue
+                if self._paused:
+                    continue
+                ch.set_volume(0.0)
+                ch.play(self.sounds[loop["id"]], loops=-1)
+                loop["on"] = True
+            rate, target = loop["rate"], loop["target"]
+            if rate == float("inf"):
+                loop["gain"] = target
+            elif loop["gain"] < target:
+                loop["gain"] = min(target, loop["gain"] + rate * ms)
+            elif loop["gain"] > target:
+                loop["gain"] = max(target, loop["gain"] - rate * ms)
+            if abs(loop["gain"] - target) < GAIN_EPS:
+                loop["gain"] = target
+            if target == 0.0 and loop["gain"] <= 0.0:
+                ch.stop()
+                del self._loops[ch_id]
+
+    # ── Val eftir gögnum atburðar (v3 · V22) ──────
+    @staticmethod
+    def resolve(sound_id, **data):
+        """id sem atburðurinn spilar: SOUND_RESOLVERS[sound_id](data) ef það skilar
+        skráðu hljóði (sounds.RECIPES), annars sound_id (líka án gagna)."""
+        fn = SOUND_RESOLVERS.get(sound_id)
+        if fn is None or not data:
+            return sound_id
+        chosen = fn(data)
+        if chosen is None or chosen not in sounds.RECIPES:
+            return sound_id
+        return chosen
 
     # ── Lög (v3 · V15) ────────────────────────────
     def set_track(self, track_id):
@@ -541,6 +760,13 @@ class AudioManager:
     def _subscribe(self, bus):
         for event, cond, sound_id in EVENT_SOUNDS:
             bus.subscribe(event, self._event_handler(cond, sound_id), owner=self)
+        # v3 · V22: hljóð efnisskrárinnar ((atburður, sía) per id, í skráningarröð)
+        for sound_id, events in content.REGISTRY.sound_events.items():
+            for event, cond in events:
+                bus.subscribe(event, self._event_handler(cond, sound_id), owner=self)
+        bus.subscribe("run_started", self._on_run_started, owner=self)
+        bus.subscribe("hp_changed", self._on_hp_changed, owner=self)
+        bus.subscribe("player_died", self._on_player_died, owner=self)
         bus.subscribe("boss_started", self._on_boss_started, owner=self)
         bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
         bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
@@ -555,7 +781,10 @@ class AudioManager:
         def handler(**data):
             if cond is not None and data.get(cond[0]) != cond[1]:
                 return
-            self.play(sound_id)
+            if (sound_id in WEAPON_DEFAULT_SOUNDS and "weapon" not in data
+                    and self._run_weapon is not None):
+                data["weapon"] = self._run_weapon
+            self.play(self.resolve(sound_id, **data))          # v3 · V22: resolve
         return handler
 
     def _on_boss_started(self, boss_id=None, **_):
@@ -575,6 +804,10 @@ class AudioManager:
 
     def _on_floor_entered(self, biome=None, **_):
         index = _biome_index(biome)
+        self._set_step_biome(index)                    # v3 · V22: fótatak hæðarinnar
+        self._floors_in_run += 1
+        if self._floors_in_run >= DESCEND_FROM_FLOOR:
+            self.play(DESCEND_ID)
         loop_id = sounds.DRONES.get(index)
         if loop_id is not None:
             self.set_music(loop_id)
@@ -587,10 +820,31 @@ class AudioManager:
         sound_id = RUN_END_SOUNDS.get(result)
         if sound_id is not None:
             self.play(sound_id)
+        self.set_loop(HEART_CHANNEL, None, 0.0)       # v3 · V22: hjartslátturinn strax
+        self._set_step_biome(sounds.STEP_HUB_BIOME)
+        self._run_weapon = None
         self.set_music(None)
         self.set_boss_layer(False, RUN_END_FADE_MS)
         if self.player is not None:                    # v3 · V15
             self._music_event(self.player.set_state, "lok")
+
+    # ── v3 · V22: hæðir runs og hjartsláttur ──
+    def _on_run_started(self, weapon=None, **_):
+        self._floors_in_run = 0
+        self._run_weapon = weapon
+
+    def _on_hp_changed(self, hp=None, **_):
+        """Eitt líf eftir (og Sunna lifir): heartbeat dofnar inn á rás 7; annars út."""
+        if hp is None:
+            return
+        if hp == HEARTBEAT_HP:
+            self.set_loop(HEART_CHANNEL, HEARTBEAT_ID, HEARTBEAT_FADE_MS)
+        elif self.loop_on(HEART_CHANNEL) == HEARTBEAT_ID:
+            self.set_loop(HEART_CHANNEL, None, HEARTBEAT_FADE_MS)
+
+    def _on_player_died(self, **_):
+        if self.loop_on(HEART_CHANNEL) == HEARTBEAT_ID:
+            self.set_loop(HEART_CHANNEL, None, 0.0)
 
     # ── v3 · V15: ástand tónlistarinnar ──
     def _on_doors_locked(self, **_):

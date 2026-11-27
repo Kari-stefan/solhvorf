@@ -4,6 +4,11 @@ Vopn talar við eiganda sinn (Player) og `world` (heimsviðmótið, RunState í
 leiknum): floor, collision, bus, props og spawn_projectile(**kwargs).
 Allar spilunartölur koma úr WEAPONS í config.py. Passive-áhrif vopns fara í
 gegnum `modify_stat(name, value)`, sem Player.stat kallar á ofan á flíkur og rúnir.
+
+v3 · V22 (hljóð): `weapon_swing` ber `weapon=` (og Sax `combo=`), Slöngvan sendir
+`weapon_shot` við hvert skot (`attack_used` er óbreytt), og `cooldown_ready(slot="rmb")`
+er sent þegar sérárás verður tilbúin eftir bið ≥ COOLDOWN_READY_MIN_MS. Atburðirnir
+nota ekki world.rng.
 """
 
 import math
@@ -29,6 +34,9 @@ LIGHT_ARROW_STREAK_PX = 8           # Ljósör teiknuð sem strik aftur úr skot
 
 _TIMER_EPS = 1e-6
 
+# ── v3 · V22: hljóðið `ready` aðeins eftir langa bið (viðbót ritara), ekki í config.py ──
+COOLDOWN_READY_MIN_MS = 1000
+
 
 def _tick(value, ms):
     value -= ms
@@ -46,6 +54,7 @@ class Weapon:
         self.secondary_cd_ms = 0.0
         self.swing_ms = None        # aldur sveiflunnar sem sést (ms), None = engin
         self.swing_angle = 0.0
+        self._rmb_wait_ms = 0.0     # V22: biðin sem sérárásin fékk síðast (cooldown_ready)
 
     # ── Hjálparföll ───────────────────────────────
     @property
@@ -133,16 +142,20 @@ class Weapon:
 
     def _end_special(self):
         self.secondary_cd_ms = float(self.cfg["rmb"]["cooldown_ms"])
+        self._rmb_wait_ms = self.secondary_cd_ms
         self._begin_attack()
+        # V22: gögnin haldast {slot, cooldown_ms} (tests/test_weapons.py ber þau saman
+        # nákvæmlega); AudioManager les vopnið úr run_started (sérárás → eigið hljóð).
         self._emit("attack_used", slot="rmb", cooldown_ms=self.secondary_cd_ms)
 
     # ── Melee-sveifla (Atgeir, Sax, Galdrastafur) ─
     def _primary_ready(self, pressed, held):
         return (pressed or held) and self.primary_cd_ms <= 0 and self._can_attack()
 
-    def _swing(self, damage, arc, range_px, knockback_px, oil, interval_ms):
+    def _swing(self, damage, arc, range_px, knockback_px, oil, interval_ms, combo=None):
         """Ein sveifla: bogi, sjónlína, melee=True, +oil einu sinni ef eitthvað er hitt,
-        brýtur tunnur; cooldown, atburðir og teikning. Skilar fjölda hittra."""
+        brýtur tunnur; cooldown, atburðir og teikning. Skilar fjölda hittra. V22:
+        weapon_swing ber weapon= og combo= (höggið í combo Sax) ef það er gefið."""
         owner = self.owner
         origin = Vector2(owner.pos)
         angle = self.aim_angle()
@@ -177,14 +190,17 @@ class Weapon:
         self.swing_angle = angle
         self._begin_attack()
         self._emit("attack_used", slot="lmb", cooldown_ms=self.primary_cd_ms)
-        self._emit("weapon_swing", pos=origin, angle=angle, hit=hit > 0)
+        swing = {"pos": origin, "angle": angle, "hit": hit > 0, "weapon": self.weapon_id}
+        if combo is not None:
+            swing["combo"] = combo
+        self._emit("weapon_swing", **swing)
         return hit
 
-    def _swing_lmb(self, damage):
-        """Sveifla með tölum cfg["lmb"] og gefnu damage."""
+    def _swing_lmb(self, damage, combo=None):
+        """Sveifla með tölum cfg["lmb"] og gefnu damage (combo: höggið í combo Sax)."""
         lmb = self.cfg["lmb"]
         return self._swing(damage, lmb["arc"], lmb["range"], lmb["knockback_px"],
-                           lmb["oil"], lmb["interval_ms"])
+                           lmb["oil"], lmb["interval_ms"], combo=combo)
 
     def swing_fraction(self):
         """Birta sveiflunnar sem eftir er (1 → 0 á SWING_FADE_MS); 0 ef engin."""
@@ -228,7 +244,12 @@ class Weapon:
     def update(self, dt):
         ms = dt * 1000.0
         self.primary_cd_ms = _tick(self.primary_cd_ms, ms)
+        waiting = self.secondary_cd_ms > 0
         self.secondary_cd_ms = _tick(self.secondary_cd_ms, ms)
+        if (waiting and self.secondary_cd_ms <= 0
+                and self._rmb_wait_ms >= COOLDOWN_READY_MIN_MS):
+            # V22: sérárásin tilbúin aftur eftir langa bið (hljóðið `ready`)
+            self._emit("cooldown_ready", slot="rmb", weapon=self.weapon_id)
         if self.swing_ms is not None:
             self.swing_ms += ms
             if self.swing_ms >= SWING_FADE_MS:
@@ -289,7 +310,7 @@ class Sax(Weapon):
             return False
         damages = self.cfg["lmb"]["damage"]
         idx = self.combo_index()
-        self._swing_lmb(damages[idx])
+        self._swing_lmb(damages[idx], combo=idx)
         self.combo_next = (idx + 1) % len(damages)
         self.since_strike_ms = 0.0
         return True
@@ -342,6 +363,8 @@ class Slongva(Weapon):
         self.primary_cd_ms = float(lmb["interval_ms"])
         self._begin_attack()
         self._emit("attack_used", slot="lmb", cooldown_ms=self.primary_cd_ms)
+        # V22: hvert skot Steins heyrist (hljóðið `sling`); attack_used lmb er hljóðlaust
+        self._emit("weapon_shot", weapon=self.weapon_id, pos=Vector2(self.owner.pos))
         return True
 
     # ── Sérárás: Glóðarsteinn ─────────────────────

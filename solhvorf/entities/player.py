@@ -2,8 +2,13 @@
 (damage, i-frames eftir högg, knockback og dauði).
 
 Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
+
+v3 · V22 (hljóð): `healed(amount)` þegar heal hækkar hp, `player_step(pos)` á hverjum
+STEP_PX px göngu (ekki í Dash, kyrr né dauð) og `cooldown_ready(slot="flare")` þegar
+Blossi verður tilbúinn eftir bið ≥ COOLDOWN_READY_MIN_MS. Ekkert þeirra notar slembitölur.
 """
 
+import math
 import weakref
 
 import pygame
@@ -49,6 +54,10 @@ ATK_FOLLOW_MS = 60          # árás: atk_0 fyrstu 60 ms, svo atk_1 til ATTACK_S
 FLARE_ANIM_MS = 240         # Blossi: lampinn á lofti fyrstu 240 ms ...
 FLARE_HIGH_MS = 120         # ... flare_0 til 120 ms, svo flare_1 (hærra)
 LAMP_PIXEL = PALETTE["Y"]   # logi lampans: nákvæmlega einn Y-pixill í ramma
+
+# ── v3 · V22: hljóð Sunnu (viðbót ritara), ekki í config.py ──
+STEP_PX = 22                # fótatak á 22 px fresti í göngu (hljóðið `step`)
+COOLDOWN_READY_MIN_MS = 1000    # `ready` aðeins eftir langa bið (Blossi: 3000 ms)
 
 _lamp_pixels = weakref.WeakKeyDictionary()      # rammamynd → (x, y) Y-pixilsins eða None
 
@@ -120,6 +129,8 @@ class Player(Actor):
         self.hooked_by = None       # vera sem heldur Sunnu í stöðunni "hooked" (Ketkrókur)
         self.hook_root_ms = None    # None meðan dregið er; svo festutíminn sem eftir er
         self.dead_anim_ms = 0.0     # tími frá dauða (aðeins hreyfimynd)
+        self.step_px = 0.0          # V22: ganga frá síðasta fótataki (px)
+        self._flare_wait_ms = 0.0   # V22: biðin sem Blossi fékk síðast (cooldown_ready)
 
     # ── Eiginleikar ───────────────────────────────
     @property
@@ -227,6 +238,7 @@ class Player(Actor):
             if not self.lantern.spend(self.flare_cost, "flare"):
                 return False
         self.flare_cooldown_ms = float(self.stat("flare_cooldown_ms", FLARE["cooldown_ms"]))
+        self._flare_wait_ms = self.flare_cooldown_ms
         self.flare_anim_ms = 0.0
         self._emit("flare_used", pos=Vector2(self.pos), cooldown_ms=self.flare_cooldown_ms)
         return True
@@ -269,11 +281,14 @@ class Player(Actor):
         self.slows.append([float(fraction), float(ms)])
 
     def heal(self, amount):
-        """Læknar, klemmt við max_hp; skilar því sem bættist við."""
+        """Læknar, klemmt við max_hp; skilar því sem bættist við. V22: healed(amount)
+        þegar hp hækkar (hljóðið `heart`)."""
         before = self.hp
         self.hp = min(self.max_hp, self.hp + max(0, amount))
         if self.hp != before:
             self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
+            if self.hp > before:
+                self._emit("healed", amount=self.hp - before)
         return self.hp - before
 
     def revive(self, hp):
@@ -343,6 +358,7 @@ class Player(Actor):
         self.aim = Vector2(self.pos)
         self.hooked_by = None
         self.hook_root_ms = None
+        self.step_px = 0.0              # V22: fótatakið byrjar upp á nýtt á nýrri hæð
         if not self.dead:
             self.state = "move"
 
@@ -459,7 +475,11 @@ class Player(Actor):
         self.hurt_ms = _tick(self.hurt_ms, step_ms)
         self.iframes_ms = _tick(self.iframes_ms, step_ms)
         self.dash_cooldown_ms = _tick(self.dash_cooldown_ms, step_ms)
+        flare_waiting = self.flare_cooldown_ms > 0
         self.flare_cooldown_ms = _tick(self.flare_cooldown_ms, step_ms)
+        if (flare_waiting and self.flare_cooldown_ms <= 0
+                and self._flare_wait_ms >= COOLDOWN_READY_MIN_MS):
+            self._emit("cooldown_ready", slot="flare")      # V22: hljóðið `ready`
         self.lantern.update(dt)         # kafli 22, skref 2: Lantern brennur
         if self.weapon is not None:
             self.weapon.update(dt)
@@ -499,7 +519,10 @@ class Player(Actor):
                 walk_ms = 0.0
 
         if self.state in ("move", "attack") and walk_ms > 0:
+            wx, wy = self.pos.x, self.pos.y
             self._walk(walk_ms)
+            if self.move_input.length_squared() > 0:
+                self._count_steps(math.hypot(self.pos.x - wx, self.pos.y - wy))
         if self.slows:
             for s in self.slows:
                 s[1] -= step_ms
@@ -508,6 +531,14 @@ class Player(Actor):
         moved = self.pos - start
         self.velocity = moved / dt if dt > 0 else Vector2(0, 0)
         self.moving = moved.length_squared() > 1e-12
+
+    def _count_steps(self, walked):
+        """V22: player_step á hverjum STEP_PX px göngu (aðeins ganga með inntaki; Dash,
+        bakslag og renna á svelli án inntaks telja ekki)."""
+        self.step_px += walked
+        while self.step_px >= STEP_PX:
+            self.step_px -= STEP_PX
+            self._emit("player_step", pos=Vector2(self.pos))
 
     # ── Hreyfimyndir (P02, V11) ───────────────────
     def _frame_key(self):

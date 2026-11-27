@@ -116,7 +116,7 @@ def test_m9_feel_melee_hit_plays_hit_once(m9_run_game):
     m9_run_game.step_frame(FIXED_DT, [_mouse(pygame.MOUSEBUTTONDOWN, 1, _screen_of(run, d.pos))])
     assert d.hp == 12
     assert calls.count("hit") == 1
-    assert "swing" in calls
+    assert "swing_atgeir" in calls          # v3 · V22: sjálfgefna vopnið fær eigin sveiflu
     assert m9_run_game.audio.counts.get("hit") == 1
 
 
@@ -275,7 +275,8 @@ def test_m9_pause_esc_plays_ui_back(m9_run_game):
     tap(m9_run_game, "s")
     assert m9_run_game.audio.counts.get("ui_move") == 1
     tap(m9_run_game, "escape")
-    assert m9_run_game.audio.counts.get("ui_back") == 1
+    # v3 · V22: pásan lokast með pause_out (PauseState.exit) í stað ui_back á Esc
+    assert m9_run_game.audio.counts.get("pause_out") == 1
 
 
 def test_m9_settings_master_slider_changes_volume_now():

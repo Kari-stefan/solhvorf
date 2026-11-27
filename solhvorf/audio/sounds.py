@@ -22,6 +22,19 @@ v3 · V16 (endurblöndun): `SFX_GAIN` margfaldar vol allra id í SOUND_IDS við 
 styrk rásar); lykkjurnar fá það ekki. vol hvers hljóðs er stillt svo A-vegið RMS
 háværasta 50 ms glugga (analysis.dba50, eftir SFX_GAIN) lendi í styrkflokki þess
 (analysis.CLASSES, ± 2 dB), og hvert hljóð nema drónin hefur ≥ 30% orku yfir 300 Hz.
+
+v3 · V22 (efnisskráin og tilbrigði):
+- `SOUND_IDS`, `LOOP_IDS` og `ALL_IDS` eru grunnlistarnir (`BASE_SOUND_IDS`,
+  `BASE_LOOP_IDS`) + hljóðin sem efnispakkar skrá (`content.REGISTRY.sound_ids`, í
+  skráningarröð; lykkja ef uppskriftin hefur `"loop": True`), reiknað þegar lesið er
+  (`__getattr__` á einingastigi), því þessi eining er flutt inn í miðri skráningu.
+  Innan einingarinnar eru föllin `sound_ids()`, `loop_ids()` og `all_ids()` notuð.
+- `VARIANTS` (og lykillinn `"variants"` í uppskrift): tilbrigði k af n eru
+  `render(uppskrift, pitch=2^(d/12), seed=VARIANT_SEED + k)` með d = −1,5 + 3k / (n − 1)
+  hálftónar (`build_variants`), með vol jafnað svo dBA50 verði það sama og grunnhljóðsins;
+  `step` fær auk þess síutíðni hvers biome (`STEP_LP_HZ`). Tilbrigðin fara aldrei í
+  `build_all()` (AudioManager.load smíðar þau).
+- `content.ensure_loaded()` er kallað NEÐST í einingunni (sjá þar).
 """
 
 import time
@@ -29,17 +42,31 @@ import time
 from ..config import AUDIO, MUSIC_LOOP_S
 from .synth import Synth
 
-SOUND_IDS = (
+BASE_SOUND_IDS = (
     "ui_move", "ui_select", "ui_back", "swing", "hit", "crit", "throw", "enemy_die",
     "player_hurt", "dash", "flare", "ignite", "snuff", "oil", "silver",
     "low_oil", "steal", "shadow", "telegraph", "rune", "door_lock", "room_clear",
     "explosion", "petrify", "boss_intro", "boss_phase", "boss_die", "victory", "game_over",
 )
-LOOP_IDS = ("drone_hraun", "drone_is", "drone_hellir", "boss_layer")
-ALL_IDS = SOUND_IDS + LOOP_IDS
+BASE_LOOP_IDS = ("drone_hraun", "drone_is", "drone_hellir", "boss_layer")
 DRONES = {1: "drone_hraun", 2: "drone_is", 3: "drone_hellir"}
 
 SFX_GAIN = 0.7                       # V16: × vol allra id í SOUND_IDS við smíði
+
+# ── V22 · tilbrigði (B5) ───────────────────────────
+# Fjöldi tilbrigða per id; lykillinn "variants" í uppskrift gengur framar (efnisskráin).
+# Atgeir er sjálfgefið vopn og fær swing_atgeir, svo það fær líka tilbrigði (viðbót ritara).
+VARIANTS = {"swing": 4, "hit": 4, "dash": 3, "enemy_die": 3, "throw": 3, "telegraph": 2,
+            "step": 4, "sling": 4, "clink": 3,
+            "swing_atgeir": 4, "swing_stafur": 3, "hit_boss": 3}
+VARIANT_SEED = 1234                  # tilbrigði k: seed = VARIANT_SEED + k
+VARIANT_SPREAD_ST = 1.5              # d jafndreift á −1,5 … +1,5 hálftónum
+SEMITONES_PER_OCTAVE = 12.0
+LEVEL_MATCH_DB = 0.05                # tilbrigði jöfnuð að dBA50 grunnhljóðsins (± þetta)
+# Fótatak: low-pass síutíðni eftir biome (síðasta floor_entered); baðstofan notar 1.
+STEP_ID = "step"
+STEP_LP_HZ = {1: 900, 2: 2500, 3: 500}
+STEP_HUB_BIOME = 1
 
 # Síutíðnir sem kafli 17 nefnir ekki (aðeins „low-pass“ / „noise-hat“).
 IGNITE_LP_HZ = 900
@@ -257,6 +284,54 @@ RECIPES = {
 }
 
 _cache = {}
+_variant_cache = {}                  # (id, biome) → tuple af array('h') (V22)
+# (fjöldi skráðra id, brellur, lykkjur, SOUND_IDS, LOOP_IDS, ALL_IDS, mengi lykkna)
+_ids_memo = [None, (), (), (), (), (), frozenset()]
+
+
+# ── V22 · listarnir: grunnurinn + efnisskráin ─────
+def _memo():
+    """Listarnir reiknaðir upp á nýtt aðeins ef fleiri hljóð hafa verið skráð."""
+    from .. import content
+    ids = content.REGISTRY.sound_ids
+    if _ids_memo[0] != len(ids):
+        loops = tuple(i for i in ids if (RECIPES.get(i) or {}).get("loop"))
+        sfx = tuple(i for i in ids if i not in loops)
+        sound_all = BASE_SOUND_IDS + sfx
+        loop_all = BASE_LOOP_IDS + loops
+        _ids_memo[:] = [len(ids), sfx, loops, sound_all, loop_all, sound_all + loop_all,
+                        frozenset(loop_all)]
+    return _ids_memo
+
+
+def sound_ids():
+    """Brellurnar: BASE_SOUND_IDS + brellur efnisskrárinnar í skráningarröð."""
+    return _memo()[3]
+
+
+def loop_ids():
+    """Lykkjurnar: BASE_LOOP_IDS + lykkjur efnisskrárinnar (uppskrift með "loop")."""
+    return _memo()[4]
+
+
+def all_ids():
+    """sound_ids() + loop_ids()."""
+    return _memo()[5]
+
+
+def is_loop(sound_id):
+    return sound_id in _memo()[6]
+
+
+def __getattr__(name):
+    """SOUND_IDS, LOOP_IDS og ALL_IDS reiknuð þegar þau eru lesin (V22)."""
+    if name == "SOUND_IDS":
+        return sound_ids()
+    if name == "LOOP_IDS":
+        return loop_ids()
+    if name == "ALL_IDS":
+        return all_ids()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def duration_s(sound_id):
@@ -271,7 +346,7 @@ def recipe_for_build(sound_id):
     """Uppskriftin sem build() reiknar: vol × SFX_GAIN fyrir id í SOUND_IDS (V16);
     lykkjur og önnur id óbreytt."""
     recipe = RECIPES[sound_id]
-    if sound_id in SOUND_IDS:
+    if sound_id in sound_ids():
         return dict(recipe, vol=recipe["vol"] * SFX_GAIN)
     return recipe
 
@@ -287,10 +362,12 @@ def build(sound_id):
 
 
 def build_all(progress=None):
-    """Öll 33 hljóðin: {id: array('h')}. progress(i, n, sound_id) eftir hvert hljóð."""
+    """Öll hljóðin í ALL_IDS (grunnurinn og efnisskráin): {id: array('h')}.
+    progress(i, n, sound_id) eftir hvert hljóð. Tilbrigði (V22) eru ekki smíðuð hér."""
     out = {}
-    n = len(ALL_IDS)
-    for i, sid in enumerate(ALL_IDS):
+    ids = all_ids()
+    n = len(ids)
+    for i, sid in enumerate(ids):
         out[sid] = build(sid)
         if progress is not None:
             progress(i + 1, n, sid)
@@ -299,14 +376,99 @@ def build_all(progress=None):
 
 def clear_cache():
     _cache.clear()
+    _variant_cache.clear()
 
 
 def timings():
     """(id, sekúndur) fyrir hvert hljóð með tómt skyndiminni (mælingar)."""
     clear_cache()
     out = []
-    for sid in ALL_IDS:
+    for sid in all_ids():
         t = time.perf_counter()
         build(sid)
         out.append((sid, time.perf_counter() - t))
     return out
+
+
+# ── V22 · tilbrigði (B5) ──────────────────────────
+def variant_count(sound_id):
+    """Fjöldi tilbrigða: lykillinn "variants" í uppskrift, svo VARIANTS; 0 ef hljóðið er
+    ekki til eða hefur engin (1 tilbrigði = ekkert val, telst 0)."""
+    recipe = RECIPES.get(sound_id)
+    if recipe is None:
+        return 0
+    n = int(recipe.get("variants", VARIANTS.get(sound_id, 0)))
+    return n if n > 1 else 0
+
+
+def variant_pitch(k, n):
+    """Tónhæð tilbrigðis k af n: 2^(d/12), d = −1,5 + 3k / (n − 1) hálftónar."""
+    d = -VARIANT_SPREAD_ST + 2.0 * VARIANT_SPREAD_ST * k / (n - 1)
+    return 2.0 ** (d / SEMITONES_PER_OCTAVE)
+
+
+def biome_recipe(sound_id, biome):
+    """Uppskrift `step` með low-pass síu biome (STEP_LP_HZ); önnur id (og óþekkt biome)
+    eins og recipe_for_build. Styrkurinn er jafnaður í build_variants."""
+    recipe = recipe_for_build(sound_id)
+    if sound_id != STEP_ID or biome not in STEP_LP_HZ:
+        return recipe
+    hz = STEP_LP_HZ[biome]
+    layers = []
+    for layer in recipe["layers"]:
+        filt = layer.get("filter")
+        if filt is not None and filt[0] == "lowpass":
+            layer = dict(layer, filter=("lowpass", hz))
+        layers.append(layer)
+    return dict(recipe, layers=layers)
+
+
+def variant_level(samples):
+    """Styrkur sem tilbrigði eru jöfnuð að: dBA50 (analysis.measure; A-vegið RMS
+    háværasta 50 ms glugga), sami mælikvarði og styrkflokkarnir."""
+    from . import analysis           # hér, ekki efst: analysis flytur inn sounds
+    return analysis.measure(samples)["dba50"]
+
+
+def _render_variant(recipe, k, n, ref_db):
+    """Tilbrigði k af n; styrkurinn jafnaður (vol × hlutfall) svo dBA50 verði ref_db:
+    noise með öðru fræi hefur annað hlutfall topps og RMS (síað lag er stillt á topp 1) og
+    tónhæðin færir rófið undir A-vegunina, svo tilbrigði yrðu annars allt að 2 dB
+    misjöfn. Ákvarðað, ekki slembið."""
+    pitch, seed = variant_pitch(k, n), VARIANT_SEED + k
+    samples = Synth().render(recipe, pitch=pitch, seed=seed)
+    diff_db = ref_db - variant_level(samples)
+    if abs(diff_db) <= LEVEL_MATCH_DB:
+        return samples
+    gain = 10.0 ** (diff_db / 20.0)
+    return Synth().render(dict(recipe, vol=recipe["vol"] * gain), pitch=pitch, seed=seed)
+
+
+def build_variants(sound_id, biome=None):
+    """Tilbrigðin (tuple af array('h'), öll jafnlöng grunnhljóðinu og jafnhá því í dBA50,
+    líka fótatak við aðra síu); () ef engin. `biome` gildir aðeins um `step` (None =
+    STEP_HUB_BIOME). Reiknað einu sinni (skyndiminni)."""
+    if sound_id == STEP_ID and biome is None:
+        biome = STEP_HUB_BIOME
+    elif sound_id != STEP_ID:
+        biome = None
+    key = (sound_id, biome)
+    out = _variant_cache.get(key)
+    if out is None:
+        n = variant_count(sound_id)
+        if n:
+            recipe = biome_recipe(sound_id, biome)
+            ref_db = variant_level(build(sound_id))
+            out = tuple(_render_variant(recipe, k, n, ref_db) for k in range(n))
+        else:
+            out = ()
+        _variant_cache[key] = out
+    return out
+
+
+# Efnisskráin (G2.1): kallað NEÐST, þegar RECIPES og föllin eru til, svo pakki sem skráir
+# hljóð (reg.sound skrifar í RECIPES) geti flutt þessa einingu inn. Skilar strax ef
+# hleðslan er þegar í gangi (þessi eining flutt inn úr pakka).
+from .. import content as _content  # noqa: E402
+
+_content.ensure_loaded()
