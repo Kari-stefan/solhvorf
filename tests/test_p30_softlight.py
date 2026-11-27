@@ -53,7 +53,7 @@ def test_tile_centers_exact(offset):
     f = small_floor()
     visible = Fov.compute(f, 8, 10, FOV_R)
     seen = set(visible) | {(x, y) for x in range(18, 24) for y in range(3, 8)} | {(20, 12)}
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     lm.set_visibility(f, visible, seen)
     lm.begin(AMBIENT)
     s = applied(lm, offset)
@@ -82,7 +82,7 @@ def _edge_row(s, x0, x1, y):
 
 def test_visible_unseen_edge_is_soft_and_monotone():
     f = small_floor()
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     visible = {(x, y) for x in range(0, 10) for y in range(0, 20)}
     lm.set_visibility(f, visible, set(visible))
     lm.begin(AMBIENT)
@@ -98,7 +98,7 @@ def test_visible_unseen_edge_is_soft_and_monotone():
 
 def test_visible_seen_edge_no_streak():
     f = small_floor()
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     visible = {(x, y) for x in range(0, 10) for y in range(0, 20)}
     seen = {(x, y) for x in range(0, 30) for y in range(0, 20)}
     lm.set_visibility(f, visible, seen)
@@ -121,7 +121,7 @@ def test_corner_is_rounded():
     visible = {(x, y) for x in range(0, 10) for y in range(0, 10)}
     allt = {(x, y) for x in range(30) for y in range(20)}
     for seen, low, steps in ((allt, lum(HALF), 6), (set(visible), 0, 3)):
-        lm = LightMap()
+        lm = LightMap(shadows="tile")
         lm.set_visibility(f, visible, seen)
         lm.begin(AMBIENT)
         s = applied(lm)
@@ -139,7 +139,7 @@ def test_sight_falloff_with_distance():
     r = FOV_R * TILE
 
     def shot(sight):
-        lm = LightMap()
+        lm = LightMap(shadows="tile")
         lm.set_visibility(f, visible, set(visible))
         if sight:
             lm.set_sight(player, r)
@@ -158,7 +158,7 @@ def test_sight_falloff_with_distance():
     plain = shot(False)
     for tx in (3, 10, 14, 20):
         assert px(plain, tx * TILE + 8, 10 * TILE + 8) == AMBIENT    # án stillingar: eins og áður
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     lm.set_visibility(f, visible, set(visible))
     lm.set_sight(player, r)
     lm.set_sight(None, None)                                         # Boss-salur: engin dofnun
@@ -169,7 +169,7 @@ def test_sight_falloff_with_distance():
 # ── Tími ─────────────────────────────────────────────────────
 def test_visibility_without_update_is_immediate():
     f = small_floor()
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     a = {(x, 10) for x in range(2, 6)}
     lm.set_visibility(f, a, set(a))
     b = a | {(6, 10)}
@@ -181,7 +181,7 @@ def test_visibility_without_update_is_immediate():
 
 def test_visibility_fades_over_time():
     f = small_floor()
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     lm.update(0.0)                          # leikurinn færir tímann fram
     a = {(x, y) for x in range(2, 6) for y in range(8, 13)}
     lm.set_visibility(f, a, set(a))         # fyrsta sjónlína: smellur strax
@@ -211,7 +211,7 @@ def test_visibility_fades_over_time():
 
 def test_snap_and_clear_skip_fade():
     f = small_floor()
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     lm.update(0.0)
     a = {(3, 10)}
     lm.set_visibility(f, a, a)

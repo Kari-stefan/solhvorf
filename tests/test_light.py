@@ -126,6 +126,7 @@ def _setup(f, src, radius=64):
     visible = Fov.compute(f, *src, FOV_R)
     seen = set(visible)
     lm.set_visibility(f, visible, seen)
+    lm.set_eye(center(*src))
     lm.begin(AMBIENT)
     lm.add_light(center(*src), radius, LAMP["color"], kind="lamp", tiles=visible)
     return lm, visible, seen
@@ -151,6 +152,7 @@ def test_apply_seen_half_ambient_unseen_black():
     seen = set(visible) | {(20, 5)}
     assert (20, 5) not in visible
     lm.set_visibility(f, visible, seen)
+    lm.set_eye(center(*src))
     lm.begin(AMBIENT)
     lm.add_light(center(*src), 64, LAMP["color"], tiles=visible)
     s = white_surface()
@@ -170,6 +172,7 @@ def test_light_outside_player_sight_not_seen():
     visible = Fov.compute(f, *src, FOV_R)
     seen = set(visible) | {(22, 10)}
     lm.set_visibility(f, visible, seen)
+    lm.set_eye(center(*src))
     lm.begin(AMBIENT)
     lm.add_light(center(22, 10), 40, (255, 150, 90), kind="brazier", tiles=None)
     s = white_surface()

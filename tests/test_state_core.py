@@ -762,7 +762,7 @@ def test_renderer_fog_handles_offsets_outside_floor(game):
     game.assets.floor_surface(f, Biome.get(1))
     from solhvorf.render.lighting import LightMap
     r = game.renderer
-    lm = LightMap()
+    lm = LightMap(shadows="tile")
     lm.begin((255, 255, 255))                   # hvítt ambient: aðeins maskinn dekkir
     screen = pygame.Surface(WINDOW)
     cam = Camera()

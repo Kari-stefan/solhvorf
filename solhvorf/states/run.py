@@ -1209,6 +1209,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             addons.add_lights(self.lightmap)    # viðbætur á eftir ljósum leiksins
             lightmap = self.lightmap
             lightmap.set_sight(self.player.render_pos(alpha), self._sight_px)    # P30
+            lightmap.set_eye(self.player.render_pos(alpha))     # v3 · V14: auga skugganna
         floor_image = self.floor_image if self._floor_image_of is self.floor else None
         self.game.renderer.draw_world(surf, self.floor, self.entities,
                                       self.camera, alpha, lightmap=lightmap,

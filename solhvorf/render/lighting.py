@@ -20,6 +20,14 @@ frá því. Það virkar án þess að neitt sé teiknað.
 - Með fjarlægð (valfrjálst, `set_sight`): ambient sýnilegra tiles fer úr fullu
   (innan sight_full × radíus) niður í hálft við sjónradíusinn, svo sýnilegt og séð
   renni saman þar og enginn hringur fylgi Sunnu.
+
+v3 · V14 (sléttir skuggar; aðeins teikning, rökfræðin er óbreytt):
+- Tvær leiðir: `LightMap(shadows=None)` → DEFAULT_SHADOWS = "geo". `shadow_mode` er valda
+  leiðin og `last_mode` sú sem síðasta `render` teiknaði. "tile" er varaleiðin: teikning
+  P30 óbreytt. Í "geo" kemur sýnilegi maskinn úr render/geo_light.py (skuggar frá
+  veggjalínum frá auganu, `set_eye`) og minnið úr könnunarminni í pixlum; tile-maskarnir
+  eru áfram reiknaðir (varaleiðin, harða klippingin og `fading` nota þá). Með sjónlínu en
+  án auga kastar `render` RuntimeError: engin þögul varaleið.
 """
 
 import math
@@ -27,9 +35,17 @@ import math
 import pygame
 
 from ..config import SOFTLIGHT, TILE, VIEW
+from .geo_light import GeoShadows
 
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
+
+# ── V14: leiðir skugganna ──
+SHADOW_MODES = ("geo", "tile")
+DEFAULT_SHADOWS = "geo"             # leikurinn, headless, --smoke, --scenes og --benchmark
+NO_EYE_ERROR = "geo-skuggar þurfa set_eye(); varaleiðin er LightMap(shadows='tile')"
+SIGHT_DISC_PAD = TILE // 2          # skífan nær hálft tile út fyrir sjónradíusinn: Fov
+                                    # telur tile sýnilegt ef MIÐJA þess er innan radíussins
 
 # ── Fastar úr kafla 15, ekki í config.py ──
 FALLOFF_EXP = 1.6                   # styrkur = (1 − (d / r)²)^1.6
@@ -125,8 +141,18 @@ class Light:
 
 
 class LightMap:
-    def __init__(self, view=VIEW):
+    def __init__(self, view=VIEW, shadows=None):
         self.view = tuple(view)
+        mode = DEFAULT_SHADOWS if shadows is None else shadows
+        if mode not in SHADOW_MODES:
+            raise ValueError(f"óþekkt skuggaleið: {mode!r}")
+        self.shadow_mode = mode         # V14: "geo" (sjálfgefið) eða "tile" (varaleiðin)
+        self.last_mode = None           # leiðin sem síðasta render teiknaði
+        self._eye = None                # set_eye: heimshnit augans (geo)
+        self._geo = GeoShadows(self.view) if mode == "geo" else None
+        self._vis_ver = 0               # hækkar við hvert set_visibility
+        self._clipped_geo = {}          # (radíus, litur, x, y) -> (tiles, veggir, Surface)
+        self._geo_inner = pygame.Surface(self.view) if mode == "geo" else None
         self.surface = pygame.Surface(self.view)
         self.ambient = BLACK
         self.lights = []
@@ -222,8 +248,21 @@ class LightMap:
         else:
             self._fade_t = 0.0
         self._blend()
+        self._vis_ver += 1
+        geo = self._geo
+        if geo is not None:
+            # V14: geo-maskinn breytist strax (engin dofnun); ný hæð tæmir minnið.
+            if fresh or geo.floor is not floor:
+                geo.set_floor(floor)
+            geo.set_visibility(visible, seen)
+
+    def set_eye(self, pos):
+        """V14: auga sjónlínunnar (heimshnit, staða Sunnu sem er teiknuð). None: ekkert."""
+        self._eye = None if pos is None else (float(pos[0]), float(pos[1]))
 
     def clear_visibility(self):
+        if self._geo is not None:
+            self._geo.clear()           # V14: könnunarminnið tæmt (ný hæð)
         self._vis_mask = None
         self._seen_mask = None
         self._vis_ref = None
@@ -440,7 +479,12 @@ class LightMap:
     def soft_visibility_inner(self, offset):
         """Mjúkur maski sem er núll utan sýnilegra tiles: hallinn liggur allur INNAN
         sjónlínunnar (frá brún tile inn að miðju þess). Fyrir glóandi áhrif sem mega
-        ekki ná út fyrir sjónlínuna (viðbætur). Sama skyndiminni og soft_visibility."""
+        ekki ná út fyrir sjónlínuna (viðbætur). Sama skyndiminni og soft_visibility.
+
+        V14, "geo": sýnilegi geo-maskinn × harði tile-maskinn sýnilegra tiles (í stærð
+        sýnarinnar, blittaður í (0, 0)): ekkert utan sýnilegra tiles."""
+        if self.shadow_mode == "geo":
+            return self._geo_visibility_inner(offset)
         got = self.soft_visibility(offset)
         if got is None:
             return None
@@ -489,14 +533,77 @@ class LightMap:
             self._seen_key = key
         return self._soft_seen, pos
 
+    # ── V14: geo-leiðin ───────────────────────────
+    def _clipped_image_geo(self, light, r):
+        """Geislamynd klippt með skuggum frá ljósinu sjálfu (sama aðferð og sjónlínan frá
+        auganu, gerð einu sinni og geymd eins og _clipped_image). Byggð upp á nýtt ef
+        light.tiles er nýr hlutur eða veggirnir breytast (hlið opnast eða lokast)."""
+        geo = self._geo
+        walls = geo.ensure_walls()
+        rx, ry = int(round(light.x)), int(round(light.y))
+        key = (r, light.color, rx, ry)
+        entry = self._clipped_geo.get(key)
+        if entry is not None and entry[0] is light.tiles and entry[1] is walls:
+            return entry[2]
+        img = self.radial(r, light.color).copy()
+        mask = geo.light_mask((rx, ry), r, light.tiles)
+        img.blit(mask, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        if len(self._clipped_geo) >= CLIPPED_CACHE_MAX:
+            self._clipped_geo.clear()
+        self._clipped_geo[key] = (light.tiles, walls, img)
+        return img
+
+    def _sight_disc(self):
+        """Radíus skífunnar (px) sem sýnilegi geo-maskinn er klipptur við; 0 = engin
+        (Boss-salur, eða set_sight ekki kallað)."""
+        if self._sight_target > 0.0 and self._sight_r > 0:
+            return self._sight_r + SIGHT_DISC_PAD
+        return 0
+
+    def _geo_mask(self, ox, oy):
+        if self._eye is None:
+            raise RuntimeError(NO_EYE_ERROR)
+        return self._geo.mask(self._eye, (ox, oy), self._vis_ref, self._sight_disc(),
+                              vis_ver=self._vis_ver)
+
+    def _geo_visibility_inner(self, offset):
+        if self._vis_mask is None:
+            return None
+        ox, oy = int(offset[0]), int(offset[1])
+        vis, pos = self._geo_mask(ox, oy)
+        tx0, ty0, _ = self._soft_pos(ox, oy)
+        key = ("geo", self._geo.mask_ver, ox, oy, self._vis_ver)
+        inner = self._geo_inner
+        if inner is None:
+            inner = self._geo_inner = pygame.Surface(self.view)
+        if self._inner_key != key:
+            hard = self._soft_hard
+            inner.fill(BLACK)
+            inner.blit(vis, pos)
+            # Harði maskinn sýnilegra tiles (markmiðið, eins og geo-maskinn: strax).
+            self._fill_window(self._vis_mask, tx0, ty0)
+            pygame.transform.scale(self._soft.window, hard.get_size(), hard)
+            inner.blit(hard, ((tx0 - 1) * TILE - ox, (ty0 - 1) * TILE - oy),
+                       special_flags=pygame.BLEND_RGB_MULT)
+            self._inner_key = key
+        return inner, (0, 0)
+
     # ── Teikning ──────────────────────────────────
     def render(self, offset):
-        """Teiknar lightmap (ambient + ljós + sjónlínumaski) í self.surface."""
+        """Teiknar lightmap (ambient + ljós + sjónlínumaski) í self.surface.
+        V14: leiðin er self.shadow_mode ("geo" eða "tile"); last_mode skráir hana."""
         ox, oy = int(offset[0]), int(offset[1])
+        self.last_mode = self.shadow_mode
+        if self.shadow_mode == "geo":
+            return self._render_geo(ox, oy)
+        return self._render_tile(ox, oy)
+
+    def _base_and_lights(self, ox, oy, half, geo):
+        """Ambient (með dofnun set_sight) og ljósin í self.surface (sama í báðum leiðum;
+        klippt ljós með eigin tile-mengi fá geo-klippingu í geo-leiðinni)."""
         lm = self.surface
         vw, vh = self.view
         add = pygame.BLEND_RGB_ADD
-        half = tuple(int(c * SEEN_AMBIENT_FRACTION) for c in self.ambient)
         w = self._sight_w
         if w > 0.0 and self._sight_pos is not None and self._sight_r > 0 \
                 and self._vis_mask is not None:
@@ -510,6 +617,7 @@ class LightMap:
                     special_flags=add)
         else:
             lm.fill(self.ambient)
+        geo_clip = geo and self.floor is not None
         for light in self.lights:
             r = int(round(light.radius))
             if r < 1:
@@ -520,10 +628,18 @@ class LightMap:
             if light.tiles is None or light.tiles is self._vis_ref:
                 # Sjónlínumaskinn klippir ljós sem nær sömu tiles og Sunna sér.
                 img = self.radial(r, light.color)
+            elif geo_clip:
+                img = self._clipped_image_geo(light, r)
             else:
                 img = self._clipped_image(light, r)
             lm.blit(img, (cx - r, cy - r), special_flags=add)
+        return lm
 
+    def _render_tile(self, ox, oy):
+        """Varaleiðin (P30 óbreytt): mjúkir tile-maskar."""
+        half = tuple(int(c * SEEN_AMBIENT_FRACTION) for c in self.ambient)
+        lm = self._base_and_lights(ox, oy, half, geo=False)
+        add = pygame.BLEND_RGB_ADD
         if self._vis_mask is not None:
             vis, pos = self.soft_visibility((ox, oy))
             lm.blit(vis, pos, special_flags=pygame.BLEND_RGB_MULT)
@@ -531,6 +647,21 @@ class LightMap:
             lm.blit(seen, pos, special_flags=add)
             known, pos = self._soft_known_inner(ox, oy)
             lm.blit(known, pos, special_flags=pygame.BLEND_RGB_MULT)
+        return lm
+
+    def _render_geo(self, ox, oy):
+        """(ambient, dofnun, ljós) × sýnilegt-geo + hálft ambient × (minni − sýnilegt-geo),
+        margfaldað með þekkta svæðinu (óséð tile svört nema mest 2 px við brún)."""
+        if self._vis_mask is not None and self._eye is None:
+            raise RuntimeError(NO_EYE_ERROR)
+        half = tuple(int(c * SEEN_AMBIENT_FRACTION) for c in self.ambient)
+        lm = self._base_and_lights(ox, oy, half, geo=True)
+        if self._vis_mask is not None:
+            vis, pos = self._geo_mask(ox, oy)
+            lm.blit(vis, pos, special_flags=pygame.BLEND_RGB_MULT)
+            lm.blit(self._geo.rest(half), pos, special_flags=pygame.BLEND_RGB_ADD)
+            known, kpos = self._soft_known_inner(ox, oy)
+            lm.blit(known, kpos, special_flags=pygame.BLEND_RGB_MULT)
         return lm
 
     def apply(self, surf, offset):
