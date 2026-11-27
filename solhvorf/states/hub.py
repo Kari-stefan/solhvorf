@@ -1015,7 +1015,8 @@ class HubState(GameState):
         self._clear_buffer()
         audio = getattr(self.game, "audio", None)
         if audio is not None:
-            audio.set_music(None)       # baðstofan er án tónlistar
+            audio.set_music(None)       # baðstofan er án dróns
+            audio.set_track("badstofa")  # ── V15 ── valmynd í ástandinu hvild (V30: eigið lag)
 
     def _warm_lights(self):
         """Allir radíusar sem eldurinn flöktir á fara í cache strax (ekkert nýtt per ramma)."""

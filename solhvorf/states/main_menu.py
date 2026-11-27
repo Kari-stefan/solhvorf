@@ -571,7 +571,8 @@ class MainMenuState(GameState):
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
         audio = getattr(self.game, "audio", None)
         if audio is not None:
-            audio.set_music(None)       # aðalvalmyndin er án tónlistar
+            audio.set_music(None)       # aðalvalmyndin er án dróns
+            audio.set_track("valmynd")  # ── V15 ── leiðarstefið
 
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):

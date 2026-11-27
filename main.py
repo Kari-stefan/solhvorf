@@ -1,6 +1,6 @@
 """SÓLHVÖRF: ræsir leikinn.
 
-python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark] [--screenshot PATH]
+python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark [--audio]] [--screenshot PATH]
                [--scenes DIR [--scene NAFN ...]] [--scenes-compare A B UT]
                [--audio-dump DIR]
                [--no-addons | --addons A,B]
@@ -29,6 +29,9 @@ def parse_args(argv=None):
                         default=None, help=CLI["scenes_compare"])
     parser.add_argument("--audio-dump", metavar="DIR", default=None,      # ── V07 ──
                         help=CLI["audio_dump"])
+    from solhvorf.audio.music_bench import CLI_HELP as AUDIO_HELP      # ── V15 ── án pygame
+    parser.add_argument("--audio", action="store_true",                  # ── V15 ──
+                        help=CLI.get("audio", AUDIO_HELP))
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--no-addons", action="store_true", help=CLI["no_addons"])
     group.add_argument("--addons", metavar="A,B", default=None, help=CLI["addons"])
@@ -75,6 +78,9 @@ def main(argv=None):
     try:
         from solhvorf.game import Game
         if args.benchmark and args.smoke is None:
+            if args.audio:          # ── V15 ── --benchmark --audio: tónlist virk (G1.6)
+                from solhvorf.audio.music_bench import run_audio_benchmark
+                return run_audio_benchmark(Game, headless, args.screenshot)
             return run_benchmark(Game, headless, args.screenshot)
         # --smoke og --headless: hljóðið keyrt á dummy-reklinum (audio=True).
         game = Game(headless=headless, audio=True if headless else None)

@@ -108,9 +108,10 @@ FILE_SECONDS = {
     "test_v03_content.py": 0.5,
     "test_v04_split.py": 0.0,
     "test_v05_infra.py": 1.8,
-    "test_v07_analysis.py": 5.9,
+    "test_v07_analysis.py": 29.0,      # samsetning bylgju 3 (V15/V16)
     "test_v07_audio.py": 8.7,
     "test_v12_fixes.py": 2.2,
+    "test_v15_music.py": 55.0,         # samsetning bylgju 3 (V15)
     "test_weapons.py": 0.1,
 }
 

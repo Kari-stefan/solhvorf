@@ -103,11 +103,17 @@ class PauseState(GameState):
         focus_first(self.buttons)
         self.age_ms = 0.0
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
+        audio = getattr(self.game, "audio", None)       # ── V15 ── tónlist × 0,4
+        if audio is not None:
+            audio.duck_pause(True)
 
     def exit(self):
         if self.game is not None:
             for action in BUFFERED_ACTIONS:
                 self.game.input.consume(action)
+        audio = getattr(self.game, "audio", None)       # ── V15 ──
+        if audio is not None:
+            audio.duck_pause(False)
 
     # ── Aðgerðir ──────────────────────────────────
     def _resume(self):

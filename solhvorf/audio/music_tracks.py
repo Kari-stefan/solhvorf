@@ -77,26 +77,28 @@ HRAUN_SLAGVERK = [
     [(0, STERK), (4, VEIK), (8, STERK), (10, VEIK), (12, STERK)],
 ]
 
+# Samsetning bylgju 3: `vol` allra stofna × 0,9 (var 0,30 / 0,42 / 0,34 / 0,45), svo
+# tónlistin í bardaga með drónu hæðarinnar sé ≤ −26 dBA50 (test_music_sits_under_sfx).
 TRACKS = {
     "valmynd": {
         "bpm": 60, "beats": 4, "steps": 16, "bars": 8, "mode": "lydian",
         "stems": {
-            "bordun": {"inst": "bordun", "midis": (38, 45), "bars": [[]], "vol": 0.30},
+            "bordun": {"inst": "bordun", "midis": (38, 45), "bars": [[]], "vol": 0.27},
             "lag": {"inst": "kvaedarodd", "root_midi": 62, "bars": VALMYND_LAG,
-                    "vol": 0.42, "echo": (0.5, 0.25, 0.20)},
+                    "vol": 0.378, "echo": (0.5, 0.25, 0.20)},
             "tvisongur": {"inst": "kvaedarodd", "root_midi": 62, "bars": VALMYND_TVISONGUR,
-                          "vol": 0.34, "echo": (0.5, 0.25, 0.20)},
+                          "vol": 0.306, "echo": (0.5, 0.25, 0.20)},
         },
     },
     "hraun": {
         "bpm": 72, "beats": 4, "steps": 16, "bars": 8, "mode": "dorian",
         "stems": {
-            "bordun": {"inst": "bordun", "midis": (45, 52), "bars": [[]], "vol": 0.30},
-            "lag": {"inst": "langspil", "root_midi": 57, "bars": HRAUN_LAG, "vol": 0.42,
+            "bordun": {"inst": "bordun", "midis": (45, 52), "bars": [[]], "vol": 0.27},
+            "lag": {"inst": "langspil", "root_midi": 57, "bars": HRAUN_LAG, "vol": 0.378,
                     "echo": (0.4167, 0.33, 0.28)},
             "tvisongur": {"inst": "kvaedarodd", "root_midi": 57, "bars": HRAUN_TVISONGUR,
-                          "vol": 0.34, "echo": (0.4167, 0.33, 0.22)},
-            "slagverk": {"inst": "tromma", "bars": HRAUN_SLAGVERK, "vol": 0.45},
+                          "vol": 0.306, "echo": (0.4167, 0.33, 0.22)},
+            "slagverk": {"inst": "tromma", "bars": HRAUN_SLAGVERK, "vol": 0.405},
         },
     },
 }
