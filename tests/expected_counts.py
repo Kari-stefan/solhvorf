@@ -26,8 +26,8 @@ EXPECTED = {
     "settings": 9,
     "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
-    "sounds": 29,
-    "loops": 4,
+    "sounds": 56,                 # V22: 27 ný hljóð
+    "loops": 5,                   # V22: heartbeat
     "mixer_channels": 24,
     "mixer_format": (22050, -16, 1),
     # ── Agnir og sprites ─────────────────────────────
@@ -51,8 +51,13 @@ EXPECTED = {
                   "enemy_die", "player_hurt", "dash", "flare", "ignite", "snuff", "oil",
                   "silver", "low_oil", "steal", "shadow", "telegraph", "rune", "door_lock",
                   "room_clear", "explosion", "petrify", "boss_intro", "boss_phase",
-                  "boss_die", "victory", "game_over"],
-    "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer"],
+                  "boss_die", "victory", "game_over",
+                  # V22
+                  "lamp_out", "immune", "sling", "swing_atgeir", "swing_sax3", "swing_stafur",
+                  "knives", "ember", "lightbolt", "clink", "hit_boss", "dodge", "heart",
+                  "revive", "step", "ready", "barrel", "chest", "seal", "gate_open",
+                  "gate_slam", "descend", "spawn", "buy", "ui_deny", "pause_in", "pause_out"],
+    "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer", "heartbeat"],
     # tests/test_save.py (ACHIEVEMENTS_16, STAT_KEYS): mengi.
     "achievement_ids": {
         "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
