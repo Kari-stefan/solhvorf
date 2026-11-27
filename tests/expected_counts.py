@@ -20,7 +20,7 @@ EXPECTED = {
     "runes_half": 9,
     "staves": 6,
     # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
-    "achievements": 16,
+    "achievements": 31,           # V21: 15 ný afrek opna efni
     "stat_keys": 20,
     "history_keys": 11,
     "settings": 9,
@@ -58,6 +58,10 @@ EXPECTED = {
         "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
         "last_drop", "thief_caught", "stone_garden", "collector", "master", "before_dawn",
         "rune_master", "knitting", "dancer", "perseverance",
+        # V21
+        "first_night", "draugar10", "flares10", "weather", "treasure", "dodge25", "fylgja5",
+        "near_death", "rooms40", "sling", "floor3", "flikur8", "boli_slain", "braziers50",
+        "natttroll2",
     },
     "stat_key_names": {
         "runs_started", "runs_won", "total_kills", "kills_by_enemy", "bosses_defeated",
