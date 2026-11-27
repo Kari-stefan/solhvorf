@@ -19,6 +19,8 @@ from solhvorf.world import moods as wm
 from solhvorf.world.floor import T_WALL
 from solhvorf.world.generator import FloorGenerator
 
+from expected_counts import EXPECTED
+
 NEW_ENEMIES = ("utburdur", "sending", "haugbui", "gluggagaegir", "thorgeirsboli")
 MIN_WARN_MS = 400
 SAMPLE_SEEDS = range(1, 41)
@@ -263,7 +265,7 @@ def test_new_creatures_outside_waves_have_no_threat():
 # ══ Galdrastafir ═════════════════════════════════════
 def test_six_staves_have_text_and_glyph():
     order = C.STAVES["order"]
-    assert len(order) == 6 and len(set(order)) == 6
+    assert len(order) == EXPECTED["staves"] and len(set(order)) == EXPECTED["staves"]
     for sid in order:
         assert sid in C.STAVES
         txt = STAVE_TEXT[sid]

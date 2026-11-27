@@ -1,0 +1,89 @@
+"""Talnaskráin (V05): fjöldi og snið sem prófin festa, á einum stað.
+
+Prófin bera áfram saman NÁKVÆMLEGA; aðeins uppruni gildisins er hér (PLAN-V3.md, 7. kafli).
+Aðeins aðallotan breytir þessari skrá, í eigin commiti per pakka („V<nn>: talnaskrá“,
+beint á eftir commiti pakkans), og commit-skilaboðin nefna pakkann og ástæðuna.
+
+Tala og listi sem lýsa því sama breytast saman (`sounds` og `sound_ids`, `loops` og
+`loop_ids`, `achievements` og `achievement_ids`, `stat_keys` og `stat_key_names`,
+`settings` og `settings_rows`); tests/test_v05_infra.py athugar að þau passi saman.
+"""
+
+EXPECTED = {
+    # ── Vopn og flíkur (kafli 6) ─────────────────────
+    "weapons": 4,
+    "total_cost": 2460,
+    "garment_levels": 17,
+    "garment_cost": 1710,
+    # ── Rúnir og galdrastafir ────────────────────────
+    "runes": 18,
+    "runes_half": 9,
+    "staves": 6,
+    # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
+    "achievements": 16,
+    "stat_keys": 20,
+    "history_keys": 11,
+    "settings": 9,
+    "save_version": 1,
+    # ── Hljóð (kafli 17) ─────────────────────────────
+    "sounds": 29,
+    "loops": 4,
+    "mixer_channels": 16,
+    "mixer_format": (22050, -16, 1),
+    # ── Agnir og sprites ─────────────────────────────
+    "particles": 14,
+    "sprites": 31,
+    # ── Heimurinn ────────────────────────────────────
+    "biomes": 3,
+    "room_types": 7,
+    "rooms": 10,
+    "combat_rooms": 4,
+    "minimap_icon_rooms": 5,
+    # ── Valmyndir ────────────────────────────────────
+    "menu_buttons": 5,
+    "pause_buttons": 4,
+    # ── Atburðir ─────────────────────────────────────
+    "events": 5,
+
+    # ── Listar og mengi ──────────────────────────────
+    # tests/test_audio.py (SOUNDS_17, LOOPS_17): röðin skiptir máli.
+    "sound_ids": ["ui_move", "ui_select", "ui_back", "swing", "hit", "crit", "throw",
+                  "enemy_die", "player_hurt", "dash", "flare", "ignite", "snuff", "oil",
+                  "silver", "low_oil", "steal", "shadow", "telegraph", "rune", "door_lock",
+                  "room_clear", "explosion", "petrify", "boss_intro", "boss_phase",
+                  "boss_die", "victory", "game_over"],
+    "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer"],
+    # tests/test_save.py (ACHIEVEMENTS_16, STAT_KEYS): mengi.
+    "achievement_ids": {
+        "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
+        "last_drop", "thief_caught", "stone_garden", "collector", "master", "before_dawn",
+        "rune_master", "knitting", "dancer", "perseverance",
+    },
+    "stat_key_names": {
+        "runs_started", "runs_won", "total_kills", "kills_by_enemy", "bosses_defeated",
+        "deaths_by_source", "total_silver", "playtime_s", "best_time_s", "highest_biome",
+        "damage_dealt", "hearts_lost", "dashes", "iframe_dodges", "dark_kills",
+        "braziers_lit", "flares", "oil_stolen_back", "runs_by_weapon", "wins_by_weapon",
+    },
+    # tests/test_save.py::test_default_save_matches_section_25: sjálfgildi stillinga.
+    "settings_defaults": {
+        "master_volume": 0.8, "sfx_volume": 1.0, "music_volume": 0.6, "muted": False,
+        "fullscreen": False, "vsync": True, "screen_shake": 1.0, "damage_numbers": True,
+        "show_fps": False,
+    },
+    # tests/_state_helpers.py (M84_KEYS): raðirnar níu í stillingum, í röð.
+    "settings_rows": ["master_volume", "sfx_volume", "music_volume", "muted", "fullscreen",
+                      "vsync", "damage_numbers", "show_fps", "screen_shake"],
+    # tests/test_save.py: lyklar `bosses_defeated` í sjálfgildi vistunar.
+    "boss_ids": ("natttroll", "jolakottur", "gryla"),
+    # Pool 2. og 3. hæðar (vera: vægi); ICE_IDS og CAVE_IDS leiðast af þeim.
+    "pools": {
+        2: {"nykur": 3, "skoffin": 3, "skotta": 2, "draugur": 2, "tilberi": 1},
+        3: {"stufur": 3, "hurdaskellir": 2, "ketkrokur": 3, "skoffin": 1, "skotta": 1,
+            "utilegumadur": 1},
+    },
+    # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
+    "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
+                    "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
+                    "show_jolakottur", "show_natttroll", "staves", "vfx"),
+}

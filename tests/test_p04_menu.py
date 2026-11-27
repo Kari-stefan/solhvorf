@@ -7,6 +7,8 @@ import pytest
 from solhvorf.config import COLORS, FIXED_DT, KEYS, UI, WINDOW
 from solhvorf.ui import layout
 
+from expected_counts import EXPECTED
+
 
 def _rgb(c):
     return tuple(pygame.Color(c))[:3]
@@ -103,7 +105,7 @@ def test_buttons_slide_in_and_end_on_layout():
     for i, key in enumerate(_BTN_KEYS):
         assert menu.buttons[i].rect == pygame.Rect(layout.MAIN_MENU[key]["rect"])
         assert intro_offset(i, 10_000) == (0, 0)
-    assert intro_offset(4, 0) is None
+    assert intro_offset(EXPECTED["menu_buttons"] - 1, 0) is None
     game.close()
 
 

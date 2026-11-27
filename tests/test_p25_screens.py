@@ -9,6 +9,8 @@ import pytest
 from solhvorf import scenes, strings
 from solhvorf.config import COLORS, FIXED_DT, UI
 
+from expected_counts import EXPECTED
+
 STEADY_WARMUP = 40
 
 
@@ -95,7 +97,7 @@ def test_sixteen_distinct_icons():
         img = achievement_icon(game.assets, aid)
         assert max(img.get_size()) <= 44
         seen.add((img.get_size(), pygame.image.tobytes(img, "RGBA")))
-    assert len(seen) == 16
+    assert len(seen) == EXPECTED["achievements"]
     game.close()
 
 
@@ -155,7 +157,7 @@ def test_stats_all_twenty_texts_drawn_and_scroll_clamps(monkeypatch):
     state._strip = None
     state.draw(game.screen, 1.0)
     lines = state.stat_lines()
-    assert len(lines) == 20
+    assert len(lines) == EXPECTED["stat_keys"]
     for label, value in lines:
         assert label in drawn and value in drawn
     assert len(state.history) == 20

@@ -25,6 +25,8 @@ from solhvorf.addons.boli import (BOLI, BoliAddon, BoliHide, darkest_corner,
 from solhvorf.entities.enemies.thorgeirsboli import Thorgeirsboli, TrailZone
 from solhvorf.states.run import apply_zones
 
+from expected_counts import EXPECTED
+
 W, H = 40, 30
 CENTER = Vector2(20 * TILE, 15 * TILE)
 STEPS_PER_S = 60
@@ -144,7 +146,7 @@ def test_grids_in_extra_sprites_with_palette_letters():
     assert (len(g[0]), len(g)) == (32, 24)
     assert "".join(g).count("*") >= 1
     assert "*" not in "".join(EXTRA_SPRITES["b_hud"]["grid"])
-    assert len(SPRITES) == 31
+    assert len(SPRITES) == EXPECTED["sprites"]
 
 
 def test_not_in_any_pool():

@@ -15,6 +15,8 @@ from solhvorf.ui import hud as hudmod  # noqa: E402
 from solhvorf.ui.hud import HUD  # noqa: E402
 from solhvorf.ui.minimap import Minimap  # noqa: E402
 
+from expected_counts import EXPECTED  # noqa: E402
+
 MS = FIXED_DT * 1000.0
 BANNER_BOX = pygame.Rect(440, 76, 400, 40)
 PROMPT_BOX = pygame.Rect(440, 556, 400, 28)
@@ -373,7 +375,8 @@ def test_minimap_icons_only_on_seen_special_rooms(run_game):
     mm = Minimap(run_game.assets)
     specials = [r for r in floor.rooms if r.type in ("chest", "rune", "merchant", "elite",
                                                      "boss")]
-    assert len(specials) == 5 and all(r.state == "unseen" for r in specials)
+    assert (len(specials) == EXPECTED["minimap_icon_rooms"]
+            and all(r.state == "unseen" for r in specials))
 
     def icon_pixels(surf, room):
         r = _large_room_rect(floor, room).inflate(-4, -4)
@@ -417,7 +420,7 @@ def test_minimap_pulse_and_reveal_stay_in_frame(run_game):
         images.append(_bytes(s, frame))
     assert len(set(images)) > 1                                # núverandi herbergi púlsar
     # Nýséð herbergi dofnar inn: útlínan nær fullum lit eftir REVEAL_MS.
-    from tests.test_state_stack import _minimap_room_probe
+    from _state_helpers import _minimap_room_probe
     from solhvorf.ui.layout import ROOM_COLORS
     room = probe = None
     for r in floor.rooms:

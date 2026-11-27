@@ -76,6 +76,7 @@ def test_duplicate_name_is_rejected():
             pass
 
 
+@pytest.mark.slow
 def test_render_all_images(rendered):
     assert rendered["code"] == 0
     d = rendered["dir"]
@@ -101,6 +102,7 @@ def test_render_all_images(rendered):
         assert img.get_size() == (n * round(w * k) + 2 * (n - 1), round(h * k)), sc.name
 
 
+@pytest.mark.slow
 def test_strip_sizes_match_spec():
     scenes.discover()
     for name in ("walk_strip", "swing_strip", "enemy_strip", "death_strip"):
@@ -111,6 +113,7 @@ def test_strip_sizes_match_spec():
     assert scenes.SCENES["menu_strip"].strip["every"] == 30
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name", ["fight_b1", "menu", "boss_natttroll"])
 def test_scenes_are_byte_identical(tmp_path, name):
     a = scenes.render(name, str(tmp_path / "a"))[0]
@@ -137,6 +140,7 @@ def _run_state(game):
     return next(s for s in reversed(game.stack.states) if isinstance(s, RunState))
 
 
+@pytest.mark.slow
 def test_fight_b1_content():
     game = _setup("fight_b1")
     run = _run_state(game)
@@ -151,6 +155,7 @@ def test_fight_b1_content():
     game.close()
 
 
+@pytest.mark.slow
 def test_dark_b1_darker_than_fight_b1(rendered):
     d = rendered["dir"]
     fight = _mean_luma(_load(os.path.join(d, "fight_b1.png")))
@@ -158,6 +163,7 @@ def test_dark_b1_darker_than_fight_b1(rendered):
     assert dark < fight
 
 
+@pytest.mark.slow
 def test_boss_natttroll_content():
     game = _setup("boss_natttroll")
     run = _run_state(game)
@@ -167,6 +173,7 @@ def test_boss_natttroll_content():
     game.close()
 
 
+@pytest.mark.slow
 def test_hub_amma_panel_open():
     from solhvorf.states.hub import HubState
     game = _setup("hub_amma")
@@ -176,6 +183,7 @@ def test_hub_amma_panel_open():
     game.close()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("name,module,cls", [
     ("victory", "victory", "VictoryState"),
     ("game_over", "game_over", "GameOverState"),
@@ -188,6 +196,7 @@ def test_end_screens_on_top(name, module, cls):
     game.close()
 
 
+@pytest.mark.slow
 def test_scene_games_save_in_memory_only(rendered):
     before, after = rendered["save"]
     assert before == after
@@ -197,6 +206,7 @@ def test_scene_games_save_in_memory_only(rendered):
     game.close()
 
 
+@pytest.mark.slow
 def test_scenes_do_not_leak_into_normal_game(rendered):
     from solhvorf.game import Game
     game = Game(headless=True, audio=False)
@@ -214,6 +224,7 @@ def _copy(src, dst):
                 g.write(f.read())
 
 
+@pytest.mark.slow
 def test_compare_identical_and_changed(rendered, tmp_path):
     d = rendered["dir"]
     out = tmp_path / "cmp"
@@ -235,6 +246,7 @@ def test_compare_identical_and_changed(rendered, tmp_path):
     assert "%" in changed
 
 
+@pytest.mark.slow
 def test_main_scenes_single(tmp_path):
     import main as main_module
     out = tmp_path / "one"
@@ -244,6 +256,7 @@ def test_main_scenes_single(tmp_path):
     assert not (out / "hub.png").exists()
 
 
+@pytest.mark.slow
 def test_main_scenes_compare(tmp_path, capsys):
     import main as main_module
     a = tmp_path / "a"

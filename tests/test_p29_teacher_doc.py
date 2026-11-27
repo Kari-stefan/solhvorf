@@ -6,6 +6,8 @@ import pytest
 
 from solhvorf import scenes
 
+from expected_counts import EXPECTED
+
 NEW = ("doc_light_100", "doc_light_45", "doc_light_0", "doc_map_a", "doc_map_b",
        "doc_map_c", "doc_hud", "doc_showcase")
 LIGHTS = ("doc_light_100", "doc_light_45", "doc_light_0")
@@ -121,7 +123,7 @@ def test_maps_differ_and_show_whole_floor():
         assert run.map_reveal and not run.reveal_all     # Vegvísir, ekki F6
         assert game.input.held("map")
         assert run.ctx.biome_index == 1
-        assert len(run.floor.rooms) == 10
+        assert len(run.floor.rooms) == EXPECTED["rooms"]
         layouts.append(tuple(sorted((r.x, r.y, r.w, r.h, r.type) for r in run.floor.rooms)))
         game.close()
     assert len(set(layouts)) == 3

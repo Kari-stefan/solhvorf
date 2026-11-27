@@ -12,15 +12,14 @@ from solhvorf.audio.synth import Synth
 from solhvorf.config import AUDIO, MUSIC_LOOP_S
 from solhvorf.core.events import EventBus
 
+from expected_counts import EXPECTED
+
 SR = AUDIO["sample_rate"]
 CLIP = AUDIO["clip"]
 FRAME = 1 / 60
 
-SOUNDS_17 = ["ui_move", "ui_select", "ui_back", "swing", "hit", "crit", "throw", "enemy_die",
-             "player_hurt", "dash", "flare", "ignite", "snuff", "oil", "silver", "low_oil",
-             "steal", "shadow", "telegraph", "rune", "door_lock", "room_clear", "explosion",
-             "petrify", "boss_intro", "boss_phase", "boss_die", "victory", "game_over"]
-LOOPS_17 = ["drone_hraun", "drone_is", "drone_hellir", "boss_layer"]
+SOUNDS_17 = EXPECTED["sound_ids"]
+LOOPS_17 = EXPECTED["loop_ids"]
 
 
 def zero_crossings(samples):
@@ -183,14 +182,15 @@ def test_build_all_under_3_seconds():
         out = sounds.build_all()
         dt = time.perf_counter() - t
         best = dt if best is None else min(best, dt)
-        assert len(out) == 33
+        assert len(out) == EXPECTED["sounds"] + EXPECTED["loops"]
     assert best < 3.0
 
 
 def test_build_all_progress_callback():
     seen = []
     sounds.build_all(progress=lambda i, n, sid: seen.append((i, n, sid)))
-    assert len(seen) == 33 and seen[-1][0] == seen[-1][1] == 33
+    n = EXPECTED["sounds"] + EXPECTED["loops"]
+    assert len(seen) == n and seen[-1][0] == seen[-1][1] == n
 
 
 # ── AudioManager: null-hamur ──────────────────────
@@ -245,15 +245,15 @@ def audio():
     a = AudioManager(events=EventBus(), settings={"master_volume": 0.8, "sfx_volume": 0.5,
                                                   "music_volume": 0.6, "muted": False})
     assert a.init() is True
-    assert a.load_all() == 33
+    assert a.load_all() == EXPECTED["sounds"] + EXPECTED["loops"]
     yield a
     a.stop()
 
 
 def test_init_sets_mixer_format(audio):
-    assert pygame.mixer.get_init() == (22050, -16, 1)
-    assert pygame.mixer.get_num_channels() == 16
-    assert len(audio.sounds) == 33
+    assert pygame.mixer.get_init() == EXPECTED["mixer_format"]
+    assert pygame.mixer.get_num_channels() == EXPECTED["mixer_channels"]
+    assert len(audio.sounds) == EXPECTED["sounds"] + EXPECTED["loops"]
 
 
 def test_play_counts_and_unknown(audio):

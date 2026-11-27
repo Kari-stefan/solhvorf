@@ -177,6 +177,7 @@ def test_hall_same_seed_same_image():
 
 
 # ── Myrkur ───────────────────────────────────────────
+@pytest.mark.slow
 def test_dark_cat_nothing_on_main_layer_only_near_eyes_on_emissive():
     game, run, boss = fight()
     try:

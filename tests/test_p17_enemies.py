@@ -23,6 +23,8 @@ from solhvorf.world.spawner import expand, plan_purchases
 from solhvorf.addons import galdravedur as gv
 from solhvorf.addons.galdravedur import GALDRAVEDUR, GaldravedurAddon, decide, spawn_points
 
+from expected_counts import EXPECTED
+
 W, H = 30, 14
 CY = 6 * TILE + TILE / 2
 NEW = ("utburdur", "sending")
@@ -135,7 +137,7 @@ def test_registered_with_config_and_grid(eid):
 
 
 def test_sprites_count_unchanged_and_new_sprites_distinct():
-    assert len(SPRITES) == 31
+    assert len(SPRITES) == EXPECTED["sprites"]
     grids = [EXTRA_SPRITES["utburdur"]["grid"], EXTRA_SPRITES["sending"]["grid"],
              SPRITES["draugur"]["grid"]]
     assert len({tuple(g) for g in grids}) == 3
@@ -425,10 +427,8 @@ def test_sending_flare_stuns():
 # ── Pool ──────────────────────────────────────────
 def test_pool_1_has_utburdur_and_others_unchanged():
     assert "utburdur" in WAVES["pools"][1]
-    assert WAVES["pools"][2] == {"nykur": 3, "skoffin": 3, "skotta": 2, "draugur": 2,
-                                 "tilberi": 1}
-    assert WAVES["pools"][3] == {"stufur": 3, "hurdaskellir": 2, "ketkrokur": 3,
-                                 "skoffin": 1, "skotta": 1, "utilegumadur": 1}
+    assert WAVES["pools"][2] == EXPECTED["pools"][2]
+    assert WAVES["pools"][3] == EXPECTED["pools"][3]
     for pool in WAVES["pools"].values():
         assert "sending" not in pool
 

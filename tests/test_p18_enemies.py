@@ -25,6 +25,8 @@ from solhvorf.config import ENEMIES
 from solhvorf.entities.enemies.gluggagaegir import Gluggagaegir
 from solhvorf.entities.enemies.haugbui import Haugbui
 
+from expected_counts import EXPECTED
+
 W, H = 40, 30
 CENTER = Vector2(20 * TILE, 15 * TILE)
 STEPS_PER_S = 60
@@ -137,7 +139,7 @@ def test_grids_in_extra_sprites_with_palette_letters():
                 assert ch in PALETTE or ch in ".*", (name, ch)
     assert len(EXTRA_SPRITES["haugbui"]["grid"]) == 24
     assert len(EXTRA_SPRITES["haugbui"]["grid"][0]) == 24
-    assert len(SPRITES) == 31
+    assert len(SPRITES) == EXPECTED["sprites"]
 
 
 def test_not_in_any_pool():

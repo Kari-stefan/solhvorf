@@ -9,6 +9,8 @@ from solhvorf import addons
 from solhvorf.config import ELITE, FIXED_DT, LAMP, PLAYER, TILE, WEAPONS, WORLD
 from solhvorf.world import staves as st
 
+from expected_counts import EXPECTED
+
 SEED = WORLD["fallback_seed"]
 STAT_NAMES = ("silver_mult", "drain_mult", "light_mult", "speed_mult", "dash_cd_mult",
               "flare_cost", "flare_cooldown_ms", "barrel_oil", "damage_bonus",
@@ -112,7 +114,7 @@ def test_no_staves_stats_unchanged(weapon):
 
 
 def test_stave_data_shape():
-    assert len(st.STAVE_IDS) == 6
+    assert len(st.STAVE_IDS) == EXPECTED["staves"]
     assert set(st.STAVE_IDS) == set(st.STAVE_GLYPHS)
     for sid in st.STAVE_IDS:
         assert sid in st.STAVES and sid in st.STAVE_TEXT
@@ -120,7 +122,7 @@ def test_stave_data_shape():
             assert len(item) in (3, 4)
             assert all(0 <= v <= st.STAVE_GLYPH_GRID for v in item)
     # Táknin eru ólík innbyrðis.
-    assert len({tuple(st.STAVE_GLYPHS[s]) for s in st.STAVE_IDS}) == 6
+    assert len({tuple(st.STAVE_GLYPHS[s]) for s in st.STAVE_IDS}) == EXPECTED["staves"]
 
 
 # ── Áhrifin, eitt og eitt ─────────────────────────
@@ -582,15 +584,15 @@ def test_pop_any_time_no_duplicate_or_loss():
 def test_drop_page_api_and_five_six_owned():
     game, run = start()
     addon = addon_of(run)
-    for sid in st.STAVE_IDS[:5]:
+    for sid in st.STAVE_IDS[:EXPECTED["staves"] - 1]:
         addon.take(sid)
     page = addon.drop_page(run.player.pos + Vector2(20, 0))
     assert page is not None and page in run.props
     state = _open(game, run, page)
-    assert state.offer == [st.STAVE_IDS[5]]
+    assert state.offer == [st.STAVE_IDS[EXPECTED["staves"] - 1]]
     key(game, "1")
     assert addon.owned == list(st.STAVE_IDS)
-    assert addon.has(st.STAVE_IDS[5])
+    assert addon.has(st.STAVE_IDS[EXPECTED["staves"] - 1])
     assert addon.drop_page(run.player.pos) is None
     kill_elite(game, run)
     assert pages(run) == []
@@ -650,7 +652,7 @@ def test_hud_icons_below_silver_and_no_overlap():
     for sid in st.STAVE_IDS:
         addon.take(sid)
     rects = addon.icon_rects()
-    assert len(rects) == 6
+    assert len(rects) == EXPECTED["staves"]
     silver = pygame.Rect(layout.HUD["silver"]["rect"])
     for r in rects:
         assert r.top >= silver.bottom and r.left < 300
@@ -779,6 +781,7 @@ def test_choice_draws_and_world_draws():
     game.stack.draw(surf, 0.5)
 
 
+@pytest.mark.slow
 def test_smoke_6000():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=6000) == 0

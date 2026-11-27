@@ -24,6 +24,8 @@ from solhvorf.runes import (RUNE_CLASSES, CritRune, FrostRune, HailRune, Harvest
                             WayfinderRune)
 from tests.test_enemies import CY, make_world, step
 
+from expected_counts import EXPECTED
+
 LMB = WEAPONS["atgeir"]["lmb"]
 RMB = WEAPONS["atgeir"]["rmb"]
 STEPS_PER_S = round(1.0 / FIXED_DT)
@@ -110,7 +112,7 @@ def run_game():
 
 # ── Allar 18 ──────────────────────────────────────
 def test_all_18_runes_have_classes():
-    assert len(RUNES) == 18
+    assert len(RUNES) == EXPECTED["runes"]
     for rune_id, cfg in RUNES.items():
         cls = RUNE_CLASSES[cfg["cls"]]
         assert issubclass(cls, Rune)
@@ -548,7 +550,7 @@ def test_vegvisir_sets_reveal_map():
 
 
 def test_vegvisir_minimap_draws_unseen_room(run_game):
-    from tests.test_state_stack import _minimap_room_probe, _rgb
+    from _state_helpers import _minimap_room_probe, _rgb
     from solhvorf.ui.layout import ROOM_COLORS
     run = run_game.stack.top
     floor = run.floor

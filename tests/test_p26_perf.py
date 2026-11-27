@@ -12,6 +12,10 @@ from solhvorf import addons
 from solhvorf.addons import addon_name
 from solhvorf.config import FIXED_DT, VIEW, WINDOW
 
+from expected_counts import EXPECTED
+
+pytestmark = pytest.mark.slow
+
 WARMUP = 600
 STEADY = 300
 # Viðbætur sem úthluta við ATBURÐ (ekki í hverjum ramma) og fá því þak, ekki núll:
@@ -404,9 +408,7 @@ def _context(game, kind):
     return run
 
 
-ALL = ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail", "events",
-       "fylgja", "galdravedur", "haunts", "moods", "show_gryla", "show_jolakottur",
-       "show_natttroll", "staves", "vfx")
+ALL = EXPECTED["addon_names"]
 NOT_APPLICABLE = {
     "test_room": ALL,
     "start_b1": ("boli", "boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",

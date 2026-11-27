@@ -9,6 +9,8 @@ from solhvorf.core.events import EventBus
 from solhvorf.meta.save import default_save
 from solhvorf.meta.stats import HISTORY_KEYS, StatsTracker
 
+from expected_counts import EXPECTED
+
 NOW = datetime(2026, 12, 21, 16, 42, 10, 999)
 
 
@@ -45,7 +47,7 @@ def env():
 def test_properties_are_save_data(env):
     assert env.t.stats is env.data["stats"]
     assert env.t.history is env.data["run_history"]
-    assert len(env.t.stats) == 20
+    assert len(env.t.stats) == EXPECTED["stat_keys"]
 
 
 def test_runs_started_and_runs_by_weapon(env):
@@ -172,7 +174,7 @@ def test_history_entry_keys_and_values(env):
     env.end("death", time_s=644.23, silver=131, biome=2)
     assert len(env.t.history) == 1
     e = env.t.history[0]
-    assert set(e) == set(HISTORY_KEYS) and len(e) == 11
+    assert set(e) == set(HISTORY_KEYS) and len(e) == EXPECTED["history_keys"]
     assert e == {"date": "2026-12-21T16:42:10", "weapon": "slongva", "result": "death",
                  "biome_reached": 2, "rooms_cleared": 3, "time_s": 644.2, "kills": 2,
                  "silver": 131, "runes": ["sol", "tyr", "reid"], "seed": 20261221,

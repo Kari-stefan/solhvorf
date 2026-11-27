@@ -628,6 +628,7 @@ def test_no_icelandic_literals_in_fylgja_code():
 
 
 # ── Smoke ─────────────────────────────────────────
+@pytest.mark.slow
 def test_smoke_6000():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=6000) == 0

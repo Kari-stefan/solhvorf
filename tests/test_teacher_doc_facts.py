@@ -21,6 +21,7 @@ except ImportError:
     spec.loader.exec_module(facts)
 
 from solhvorf import config, strings  # noqa: E402
+from expected_counts import EXPECTED  # noqa: E402
 
 FactError = facts.FactError
 
@@ -316,7 +317,7 @@ def test_runes_half():
     full = facts.table("runes")["rows"]
     a = facts.table("runes", half="1")
     b = facts.table("runes", half=2)
-    assert len(a["rows"]) == 9 and len(b["rows"]) == 9
+    assert len(a["rows"]) == EXPECTED["runes_half"] and len(b["rows"]) == EXPECTED["runes_half"]
     assert a["rows"] + b["rows"] == full
     assert len(a["rows"]) + len(b["rows"]) == len(config.RUNES)
     for bad in ("3", 0, "x"):
@@ -331,7 +332,7 @@ def test_runes_rarity_and_combined():
     _check_table(t, len(config.RUNES))
     t2 = facts.table("runes", half="2", rarity=0, icons="0")
     assert len(t2["columns"]) == n - 2
-    _check_table(t2, 9)
+    _check_table(t2, EXPECTED["runes_half"])
     assert facts.table("runes", rarity=1)["columns"] == facts.table("runes")["columns"]
     with pytest.raises(FactError):
         facts.table("runes", rarity="kannski")

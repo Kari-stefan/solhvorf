@@ -7,6 +7,8 @@ import pytest
 from solhvorf.config import FIXED_DT, RARITY_COLORS, RUNE_GLYPHS, RUNES, UI, WINDOW, WORLD
 from solhvorf.ui import layout
 
+from expected_counts import EXPECTED
+
 FRAME_BUDGET_MS = 3.0
 
 
@@ -152,7 +154,7 @@ def test_all_18_card_texts_fit_inside_card(game):
     inner = pygame.Rect(0, 0, w, h).inflate(-2 * (CARD_INNER_INSET + PX),
                                             -2 * (CARD_INNER_INSET + PX))
     rarity_y = layout.RUNE_CHOICE["rarity"]["y"] - layout.RUNE_CHOICE["card_y"]
-    assert len(RUNES) == 18
+    assert len(RUNES) == EXPECTED["runes"]
     for rid in RUNES:
         for text, pos, size, _ in card_text_lines(game.assets, rid):
             tw, th = game.assets.font(size).size(text)

@@ -7,6 +7,8 @@ from solhvorf.core.events import EventBus
 from solhvorf.meta.progression import MetaProgression
 from solhvorf.meta.save import default_save
 
+from expected_counts import EXPECTED
+
 
 def _meta(silver=0, bus=None):
     data = default_save()
@@ -24,7 +26,7 @@ def _record(bus, *names):
 
 def test_total_cost_is_2460():
     m, _ = _meta()
-    assert m.total_cost() == 2460
+    assert m.total_cost() == EXPECTED["total_cost"]
 
 
 def test_silver_property_writes_save_data():
@@ -157,7 +159,7 @@ def test_all_garments_full_match_section_6():
     assert m.stat("damage_bonus", 0.0) == pytest.approx(0.12)      # +12% damage
     assert m.stat("speed_mult", 1.0) == pytest.approx(1.09)        # +9% hraði
     assert m.start_max_hp() - PLAYER["max_hp"] == 2                # eitt hjarta (2 líf)
-    assert m.silver == 10000 - (2460 - sum(w["cost"] for w in WEAPONS.values()))
+    assert m.silver == 10000 - (EXPECTED["total_cost"] - sum(w["cost"] for w in WEAPONS.values()))
 
 
 def test_snapshot_does_not_follow_later_purchases():

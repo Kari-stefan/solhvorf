@@ -11,6 +11,8 @@ from solhvorf.meta.progression import MetaProgression
 from solhvorf.meta.save import _ACHIEVEMENT_IDS, default_save
 from solhvorf.meta.stats import StatsTracker
 
+from expected_counts import EXPECTED
+
 NOW = datetime(2026, 12, 21, 16, 42, 10, 123456)
 NOW_ISO = "2026-12-21T16:42:10"
 
@@ -71,10 +73,10 @@ def test_table_order_and_targets():
     assert am.target("stone_garden") is None
     assert am.target("in_the_dark") == 30
     assert am.target("thief_caught") == 10
-    assert am.target("collector") == 4
-    assert am.target("master") == 4
+    assert am.target("collector") == EXPECTED["weapons"]
+    assert am.target("master") == EXPECTED["weapons"]
     assert am.target("rune_master") == 6
-    assert am.target("knitting") == sum(len(c["costs"]) for c in GARMENTS.values()) == 17
+    assert am.target("knitting") == sum(len(c["costs"]) for c in GARMENTS.values()) == EXPECTED["garment_levels"]
     assert am.target("dancer") == 100
     assert am.target("perseverance") == 10
     assert am.count() == 0
@@ -216,11 +218,11 @@ def test_collector_on_last_weapon_purchase(env):
     for wid in others[:-1]:
         assert meta.buy_weapon(wid)
         env.bus.flush()
-    assert env.am.progress("collector") == 3
+    assert env.am.progress("collector") == EXPECTED["weapons"] - 1
     assert not env.am.unlocked("collector")
     assert meta.buy_weapon(others[-1])
     env.bus.flush()
-    assert env.am.progress("collector") == 4
+    assert env.am.progress("collector") == EXPECTED["weapons"]
 
     def again():
         env.emit("purchase", kind="weapon", id=others[-1], cost=0)
@@ -239,18 +241,19 @@ def test_collector_progress_synced_from_save():
 def test_master_four_weapons_any_listener_order(stats_first):
     env = Env(stats_first=stats_first)
     weapons = list(WEAPONS)
-    for wid in weapons[:3]:
+    N = EXPECTED["weapons"]
+    for wid in weapons[:N - 1]:
         env.run(weapon=wid)
         env.end("victory")
     env.run(weapon=weapons[0])                   # sami vopn aftur: telst ekki
     env.end("victory")
-    env.run(weapon=weapons[3])
+    env.run(weapon=weapons[N - 1])
     env.end("death")
-    assert env.am.progress("master") == 3
+    assert env.am.progress("master") == N - 1
     assert not env.am.unlocked("master")
-    env.run(weapon=weapons[3])
+    env.run(weapon=weapons[N - 1])
     env.end("victory")
-    assert env.am.progress("master") == 4
+    assert env.am.progress("master") == N
     assert_unlocked_once(env, "master", lambda: (env.run(weapon=weapons[1]),
                                                  env.end("victory")))
 
@@ -263,10 +266,11 @@ def test_master_without_stats_tracker_uses_run_weapon():
     # Án StatsTracker eru eldri sigrar ekki skráðir: aðeins vopn þessa runs telst.
     assert env.am.progress("master") == 1
     data = default_save()
-    data["stats"]["wins_by_weapon"] = {w: 1 for w in list(WEAPONS)[:3]}
+    N = EXPECTED["weapons"]
+    data["stats"]["wins_by_weapon"] = {w: 1 for w in list(WEAPONS)[:N - 1]}
     env2 = Env(data=data, with_stats=False)
-    assert env2.am.progress("master") == 3
-    env2.run(weapon=list(WEAPONS)[3])
+    assert env2.am.progress("master") == N - 1
+    env2.run(weapon=list(WEAPONS)[N - 1])
     env2.end("victory")
     assert env2.am.unlocked("master")
 

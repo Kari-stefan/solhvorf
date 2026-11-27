@@ -604,6 +604,7 @@ def test_panel_draw_all_events():
 
 
 # ── Smoke ─────────────────────────────────────────
+@pytest.mark.slow
 def test_smoke_6000_with_events():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=6000) == 0

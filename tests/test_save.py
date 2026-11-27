@@ -12,17 +12,10 @@ from solhvorf.config import GARMENTS, RUN_HISTORY_MAX, SAVE_VERSION
 from solhvorf.meta.save import (SaveManager, clamp, deep_merge, default_save,
                                 migrate_0_to_1)
 
-ACHIEVEMENTS_16 = {
-    "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
-    "last_drop", "thief_caught", "stone_garden", "collector", "master", "before_dawn",
-    "rune_master", "knitting", "dancer", "perseverance",
-}
-STAT_KEYS = {
-    "runs_started", "runs_won", "total_kills", "kills_by_enemy", "bosses_defeated",
-    "deaths_by_source", "total_silver", "playtime_s", "best_time_s", "highest_biome",
-    "damage_dealt", "hearts_lost", "dashes", "iframe_dodges", "dark_kills",
-    "braziers_lit", "flares", "oil_stolen_back", "runs_by_weapon", "wins_by_weapon",
-}
+from expected_counts import EXPECTED
+
+ACHIEVEMENTS_16 = EXPECTED["achievement_ids"]
+STAT_KEYS = EXPECTED["stat_key_names"]
 
 
 def _write(path, text):
@@ -39,19 +32,15 @@ def _history_entry(n=0):
 # ── Sjálfgildi ────────────────────────────────────
 def test_default_save_matches_section_25():
     d = default_save()
-    assert d["version"] == 1 == SAVE_VERSION
+    assert d["version"] == EXPECTED["save_version"] == SAVE_VERSION
     meta = d["meta"]
     assert meta["silver"] == 0
     assert meta["garments"] == {g: 0 for g in
                                 ("vettlingar", "hufa", "skor", "sokkar", "trefill", "peysa")}
     assert meta["weapons_unlocked"] == ["atgeir"] and meta["selected_weapon"] == "atgeir"
-    assert meta["bosses_defeated"] == {"natttroll": 0, "jolakottur": 0, "gryla": 0}
+    assert meta["bosses_defeated"] == {b: 0 for b in EXPECTED["boss_ids"]}
     assert meta["intros_seen"] == [] and meta["hints_seen"] == []
-    assert d["settings"] == {
-        "master_volume": 0.8, "sfx_volume": 1.0, "music_volume": 0.6, "muted": False,
-        "fullscreen": False, "vsync": True, "screen_shake": 1.0, "damage_numbers": True,
-        "show_fps": False,
-    }
+    assert d["settings"] == EXPECTED["settings_defaults"]
     assert set(d["achievements"]) == ACHIEVEMENTS_16
     for a in d["achievements"].values():
         assert a == {"unlocked": False, "date": None, "progress": 0}
@@ -94,8 +83,9 @@ def test_new_install_creates_default_file(tmp_path):
     assert path.exists()
     on_disk = json.loads(path.read_text(encoding="utf-8"))
     assert on_disk == default_save()
-    assert on_disk["version"] == 1
-    assert set(on_disk["achievements"]) == ACHIEVEMENTS_16 and len(on_disk["achievements"]) == 16
+    assert on_disk["version"] == EXPECTED["save_version"]
+    assert (set(on_disk["achievements"]) == ACHIEVEMENTS_16
+            and len(on_disk["achievements"]) == len(EXPECTED["achievement_ids"]))
     assert set(on_disk["stats"]) == STAT_KEYS
 
 
@@ -169,7 +159,7 @@ def test_version_0_migrated_to_1(tmp_path):
     path = tmp_path / "save.json"
     _write(path, json.dumps({"meta": {"silver": 50}}))
     data = SaveManager(path).load()
-    assert data["version"] == 1
+    assert data["version"] == EXPECTED["save_version"]
     assert data["meta"]["silver"] == 50
     assert data["meta"]["garments"] == default_save()["meta"]["garments"]
     assert set(data["achievements"]) == ACHIEVEMENTS_16
@@ -231,7 +221,7 @@ def test_save_leaves_no_tmp_and_writes_utf8(tmp_path):
     raw = path.read_bytes()
     assert "Ljósið þitt dvínar — þú sérð".encode("utf-8") in raw       # ensure_ascii=False
     assert SaveManager(path).load()["meta"]["hints_seen"] == ["Ljósið þitt dvínar — þú sérð"]
-    assert json.loads(raw.decode("utf-8"))["version"] == 1
+    assert json.loads(raw.decode("utf-8"))["version"] == EXPECTED["save_version"]
 
 
 def test_save_replaces_existing_file(tmp_path):

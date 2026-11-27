@@ -11,6 +11,8 @@ from solhvorf.sprites import SPRITES
 from solhvorf.world.biome import Biome
 from solhvorf.world.floor import T_CRACK, T_DOOR, T_FLOOR, T_ICE, Floor
 
+from expected_counts import EXPECTED
+
 NAMES = [
     "sunna", "amma", "huldukona", "draugur", "tilberi", "utilegumadur",
     "skoffin", "skotta", "stufur", "ketkrokur", "kertasnikir", "skuggabaldur",
@@ -34,7 +36,7 @@ def assets():
 
 def test_all_31_sprites_exist_in_order():
     assert list(SPRITES) == NAMES
-    assert len(SPRITES) == 31
+    assert len(SPRITES) == EXPECTED["sprites"]
 
 
 @pytest.mark.parametrize("name", NAMES)

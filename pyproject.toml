@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: langt próf (smoke ≥ 3000 skref, senur, afköst)",
+]

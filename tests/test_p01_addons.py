@@ -12,6 +12,8 @@ from solhvorf.render.assets import AssetFactory
 from solhvorf.render.lighting import LIT_KINDS
 from solhvorf.sprites import EXTRA_SPRITES, SPRITES
 
+from expected_counts import EXPECTED
+
 
 @pytest.fixture(autouse=True)
 def _reset_select():
@@ -590,7 +592,7 @@ def test_unknown_sprite_raises_keyerror():
 
 
 def test_sprites_list_unchanged():
-    assert len(SPRITES) == 31
+    assert len(SPRITES) == EXPECTED["sprites"]
     assert not set(EXTRA_SPRITES) & set(SPRITES)
     from solhvorf.states.boot import BootState
     boot = BootState(None)

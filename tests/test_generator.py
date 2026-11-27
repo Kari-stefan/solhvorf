@@ -14,6 +14,8 @@ from solhvorf.world.floor import (
 from solhvorf.world.generator import BOSS_BRAZIER_INSET, FloorGenerator
 from solhvorf.world.run_context import RunContext
 
+from expected_counts import EXPECTED
+
 SEEDS = range(1000)
 SPECIAL = ("start", "elite", "chest", "rune", "merchant", "boss")
 
@@ -64,13 +66,13 @@ def test_size_and_room_types(floors):
     for f in floors:
         assert (f.w, f.h) == (WORLD["floor_w"], WORLD["floor_h"]) == (80, 48)
         assert len(f.tiles) == 48 and all(len(row) == 80 for row in f.tiles)
-        assert len(f.rooms) == WORLD["rooms"] == 10
+        assert len(f.rooms) == WORLD["rooms"] == EXPECTED["rooms"]
         types = [r.type for r in f.rooms]
-        assert types.count("combat") == 4
+        assert types.count("combat") == EXPECTED["combat_rooms"]
         for t in SPECIAL:
             assert types.count(t) == 1, (f.seed, t)
         assert f.start_room.type == "start" and f.boss_room.type == "boss"
-        assert [r.index for r in f.rooms] == list(range(10))
+        assert [r.index for r in f.rooms] == list(range(EXPECTED["rooms"]))
         assert all(r.state == "unseen" for r in f.rooms)
 
 
@@ -228,8 +230,8 @@ def test_all_biomes_valid(other_biomes):
     for biome, fl in other_biomes.items():
         for f in fl:
             assert f.biome == biome
-            assert len(f.rooms) == 10
-            assert [r.type for r in f.rooms].count("combat") == 4
+            assert len(f.rooms) == EXPECTED["rooms"]
+            assert [r.type for r in f.rooms].count("combat") == EXPECTED["combat_rooms"]
             assert len(f.boss_room.doors) == 1
         cracks = [_special_tiles(f, T_CRACK) for f in fl]
         ice = [_special_tiles(f, T_ICE) for f in fl]
@@ -252,7 +254,7 @@ def test_fallback_seed_floor():
     gen = FloorGenerator()
     for biome in (1, 2, 3):
         f = gen.generate(WORLD["fallback_seed"], biome)
-        assert len(f.rooms) == 10 and f.attempts >= 1
+        assert len(f.rooms) == EXPECTED["rooms"] and f.attempts >= 1
         assert f.seed >= mix_seed(WORLD["fallback_seed"], biome)
 
 

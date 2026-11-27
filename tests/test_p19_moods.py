@@ -693,6 +693,7 @@ def test_scenes_registered():
 
 
 # ── Smoke ────────────────────────────────────────────
+@pytest.mark.slow
 def test_smoke_6000_returns_zero():
     from solhvorf.game import Game
     assert Game(headless=True).run(smoke_steps=6000) == 0
