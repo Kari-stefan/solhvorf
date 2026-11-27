@@ -571,6 +571,8 @@ class Game:
             lines.append(self.invariants.report_line())
         if self.siege is not None:
             lines.extend(self.siege.report_lines())
+        # ── V07 ── hljóð: ein lína per id (beðið, spilað, fellt), aftast
+        lines.extend(self.audio.report_lines())
         return lines
 
     def new_seed(self):

@@ -839,3 +839,9 @@ INVARIANT_BOXES = {
     "hint": "Ábendingakassinn",
     "prompt": "[E]-kassinn",
 }
+
+# ── V07 ── --audio-dump og hljóðlínur --smoke-report
+CLI["audio_dump"] = ("skrifar hvert hljóð sem WAV (DIR/<id>.wav), blöndurnar sex (mix_*.wav) "
+                     "og mælingar (metrics.txt, metrics.json, mixes.txt) í DIR; hvorki "
+                     "gluggi né pygame")
+SMOKE_REPORT["sound_line"] = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"

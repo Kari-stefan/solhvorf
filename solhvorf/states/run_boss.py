@@ -111,6 +111,8 @@ class BossHallMixin:
         for gate in self.boss_gates:
             self.particles.emit("petrify", gate.pos, count=INTRO_GATE_DUST)
         self._gates_changed()
+        # ── V07 ── hliðin lokast: door_lock gegnum EVENT_SOUNDS (V22: gate_slam)
+        self._emit("gates_closed", boss_id=boss_id)
         self.camera.lock(self.hall_rect_px())
         self.camera.follow(self.player.pos)
         self.camera.snap()

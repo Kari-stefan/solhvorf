@@ -2,6 +2,7 @@
 
 python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark] [--screenshot PATH]
                [--scenes DIR [--scene NAFN ...]] [--scenes-compare A B UT]
+               [--audio-dump DIR]
                [--no-addons | --addons A,B]
                [--invariants] [--smoke-seed S] [--smoke-siege] [--smoke-nodraw]   (með --smoke)
 """
@@ -25,6 +26,8 @@ def parse_args(argv=None):
                         help=CLI["scene"])
     parser.add_argument("--scenes-compare", nargs=3, metavar=("A", "B", "UT"),
                         default=None, help=CLI["scenes_compare"])
+    parser.add_argument("--audio-dump", metavar="DIR", default=None,      # ── V07 ──
+                        help=CLI["audio_dump"])
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--no-addons", action="store_true", help=CLI["no_addons"])
     group.add_argument("--addons", metavar="A,B", default=None, help=CLI["addons"])
@@ -47,6 +50,11 @@ def apply_addon_args(args):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # ── V07 ── --audio-dump DIR: á undan argparse (hvorki gluggi né pygame)
+    if any(a == "--audio-dump" or a.startswith("--audio-dump=") for a in argv):
+        from solhvorf.audio.dump import main as audio_dump_main
+        return audio_dump_main(argv)
     args = parse_args(argv)
     apply_addon_args(args)
     if args.scenes is not None or args.scenes_compare is not None:

@@ -785,7 +785,7 @@ COLORS = {
 # ── Hljóð ──────────────────────────────────────────
 AUDIO = {
     "sample_rate": 22050, "bits": -16, "channels": 1,
-    "buffer": 512, "mixer_channels": 16,
+    "buffer": 512, "mixer_channels": 24,
     "max_same_sound": 3, "retrigger_ms": 40,
     "clip": 29490,
 }
