@@ -9,6 +9,11 @@
   frá rauðan og hann dofnar á HURT_EDGE_MS; óþekkt stefna litar alla jaðra.
 - Hjartsláttur (P10): `set_low_hp(True)` lætur jaðrana púlsa dauft rautt í
   hjartsláttartakti. Miðjan er ósnert; án virkra áhrifa breytir PostFX engu.
+- Skjáleiftur (v3 · V19, Stillingar → Aðgengi): `flash_scale` (0–1, sjálfgefið 1)
+  margfaldar alpha Blossans (`flash_alpha`); 0 slekkur á honum. Gildið er SAMEIGINLEGT
+  öllum eintökum (Game og RunState hafa hvort sitt PostFX): `fx.flash_scale = k` á hvaða
+  eintaki sem er og `set_flash_scale(k)` gera það sama. `Game.apply_settings` setur það;
+  `addons/boss_frame.py` les það líka (`flash_scale()`, hvíta bylgjan).
 
 Allur tími er óskalaður (sekúndur inn í update). Má ekki flytja inn úr states/.
 """
@@ -132,7 +137,39 @@ def _build_vignette(size=WINDOW):
     return pygame.transform.smoothscale(small, size)
 
 
+# ── V19 ── Skjáleiftur: eitt gildi fyrir öll PostFX-eintök (Game.fx og RunState.fx)
+_FLASH = {"scale": 1.0}
+
+
+def set_flash_scale(scale):
+    """Skjáleiftur (Stillingar → Aðgengi): margfaldari alpha allra Blossa (0–1),
+    sameiginlegur öllum PostFX-eintökum og hvítu bylgjunni við dauða Boss. Ógilt gildi →
+    1. Skilar gildinu sem var sett."""
+    try:
+        k = float(scale)
+    except (TypeError, ValueError):
+        k = 1.0
+    if not math.isfinite(k):
+        k = 1.0
+    _FLASH["scale"] = max(0.0, min(1.0, k))
+    return _FLASH["scale"]
+
+
+def flash_scale():
+    """Núverandi Skjáleiftur (0–1)."""
+    return _FLASH["scale"]
+
+
 class PostFX:
+    # ── V19 ── `fx.flash_scale = k` (hvaða eintak sem er) setur sameiginlega gildið.
+    @property
+    def flash_scale(self):
+        return _FLASH["scale"]
+
+    @flash_scale.setter
+    def flash_scale(self, value):
+        set_flash_scale(value)
+
     def __init__(self, size=WINDOW):
         self.size = tuple(size)
         # Blossi
@@ -244,9 +281,10 @@ class PostFX:
         self._flash_t = 0.0
 
     def flash_alpha(self):
+        """Alpha Blossans núna, margfaldað með Skjáleiftri (flash_scale, V19)."""
         if self._flash_color is None or self._flash_t >= self._flash_ms:
             return 0.0
-        return self._flash_alpha * (1.0 - self._flash_t / self._flash_ms)
+        return self._flash_alpha * (1.0 - self._flash_t / self._flash_ms) * _FLASH["scale"]
 
     # ── Fade ──────────────────────────────────────
     def start_fade(self, snapshot, ms):

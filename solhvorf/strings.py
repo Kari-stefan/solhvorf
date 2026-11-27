@@ -213,7 +213,7 @@ AMMA = {
     "title": "AMMA PRJÓNAR",
     "silver": "Silfur: {n}",
     "full": "Fullt",
-    "hint": "[W/S] velja · [Enter] kaupa · [Esc] loka",
+    "hint": "[W/S] velja · [Enter] kaupa · [Esc] eða hægri smellur: loka",
 }
 
 # ── Vopnakistan (kafli 14, „Aðrir skjáir“) ─────────
@@ -222,7 +222,7 @@ WEAPON_CHEST = {
     "silver": "Silfur: {n}",
     "selected": "Valið",
     "select": "Velja",
-    "hint": "[W/S] velja · [Enter] velja eða kaupa · [Esc] loka",
+    "hint": "[W/S] velja · [Enter] velja eða kaupa · [Esc] eða hægri smellur: loka",
 }
 
 # ── Lyklar í FEEL (config.py, kafli 16) ────────────
@@ -311,12 +311,12 @@ RUNES = {
     "kaun": {"name": "Kaun", "meaning": "sár",
              "effect": "20% líkur á crit sem tvöfaldar damage."},
     "hagall": {"name": "Hagall", "meaning": "hagl",
-               "effect": "Dash skilur eftir haglél: 12 damage á alla innan 24 px "
-                         "frá upphafsstað."},
+               "effect": "Dash skilur eftir haglél þar sem þú stóðst: 12 damage á alla "
+                         "sem eru alveg við."},
     "naud": {"name": "Nauð", "meaning": "neyð",
              "effect": "Við 2 líf eða minna: +30% damage og +15% hraði."},
     "iss": {"name": "Íss", "meaning": "ís",
-            "effect": "Melee-högg hægja á óvinum um 30% í 1500 ms."},
+            "effect": "Melee-högg hægja á óvinum um 30% í eina og hálfa sekúndu."},
     "ar": {"name": "Ár", "meaning": "gott ár", "effect": "Læknar 2 líf í byrjun hverrar hæðar."},
     "sol": {"name": "Sól", "meaning": "sól", "effect": "Ljósradíus lampans +20%."},
     "tyr": {"name": "Týr", "meaning": "guðinn Týr", "effect": "+20% melee damage."},
@@ -329,8 +329,8 @@ RUNES = {
     "yr": {"name": "Ýr", "meaning": "bogi",
            "effect": "Sérárásir (RMB) kosta 30% minna lýsi og skot fljúga 25% hraðar."},
     "aegishjalmur": {"name": "Ægishjálmur", "meaning": "galdrastafur",
-                     "effect": "Eftir Blossa flýja óvinir innan 80 px í 3000 ms og Blossi "
-                               "cooldown er 2000 ms."},
+                     "effect": "Eftir Blossa flýja óvinir í kring í þrjár sekúndur og "
+                               "Blossi er fyrr tilbúinn aftur."},
     "vegvisir": {"name": "Vegvísir", "meaning": "galdrastafur",
                  "effect": "Kortið sýnir öll herbergi og tegund þeirra frá byrjun hæðar."},
 }
@@ -357,13 +357,13 @@ MERCHANT = {
     "flask_desc": "+{n} lýsi",
     "heart_desc": "+{n} líf",
     "sold": "Selt",
-    "hint": "[W/S] velja · [Enter] kaupa · [Esc] loka",
+    "hint": "[W/S] velja · [Enter] kaupa · [Esc] eða hægri smellur: loka",
 }
 
 # ── Stillingar (kafli 14, „Aðrir skjáir“; kafli 25) ──
 SETTINGS = {
     "title": "STILLINGAR",
-    "hint": "[W/S] velja · [A/D] breyta · [Esc] loka",
+    "hint": "[W/S] velja · [A/D] breyta · [Esc] eða hægri smellur: loka",
     "on": "Á",
     "off": "Af",
     "percent": "{n}%",
@@ -404,7 +404,7 @@ ACHIEVEMENTS = {
     "rune_master": {"name": "Rúnameistari", "condition": "Vertu með 6 rúnir í einu runi."},
     "knitting": {"name": "Prjónaskapur", "condition": "Kauptu öll level af öllum flíkum."},
     "dancer": {"name": "Dansari",
-               "condition": "Dash-aðu í gegnum 100 árásir með i-frames (samtals)."},
+               "condition": "Dash-aðu í gegnum 100 árásir án þess að meiðast (samtals)."},
     "perseverance": {"name": "Þrautseigja",
                      "condition": "Ljúktu 10 runum (sigur eða tap)."},
 }
@@ -421,7 +421,7 @@ ACHIEVEMENTS_SCREEN = {
     "progress": "{n} / {total}",
     "date": "{d:02d}.{m:02d}.{y:04d}",
     "ellipsis": "…",
-    "hint": "[Esc] loka",
+    "hint": "[Esc] eða hægri smellur: loka",
 }
 
 # ── Skjár: Tölfræði (kafli 14 og 18) ───────────────
@@ -440,7 +440,7 @@ STATS_LABELS = {
     "damage_dealt": "Damage gert",
     "hearts_lost": "Líf töpuð",
     "dashes": "Dash samtals",
-    "iframe_dodges": "Árásir forðaðar með i-frames",
+    "iframe_dodges": "Árásir sem þú Dash-aðir í gegnum",
     "dark_kills": "Kills utan ljóss",
     "braziers_lit": "Eldstæði kveikt",
     "flares": "Blossar",
@@ -462,7 +462,7 @@ STATS_SCREEN = {
     "floor": "{n}. hæð",
     "silver": "{n}",
     "results": {"victory": "Sigur", "death": "Dauði", "abandoned": "Hætt"},
-    "hint": "[W/S] skruna · [Esc] loka",
+    "hint": "[W/S] skruna · [Esc] eða hægri smellur: loka",
 }
 
 # ── Hleðsla (BootState) ────────────────────────────

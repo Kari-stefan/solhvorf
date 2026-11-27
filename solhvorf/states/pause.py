@@ -8,6 +8,11 @@ stóra kortið (M2) er 4 px á tile.
 hefur tákn í lit rarity með litlum bjarma; kortið er í ramma með áttavitaskrauti,
 núverandi herbergi púlsar og nafn hæðar og tími eru undir því. Kyrrstæð lög
 (dimma, rúnalisti, skraut, textar) eru í cache; hreyfing úr uppsöfnuðum dt.
+
+v3 · V19: áhrif hverrar rúnar eru í tveimur 16 px línum í stað „…“ (rune_effect_lines):
+nafn og fyrri línan hægra megin við táknið, seinni línan nær undir táknið (svo öll 18
+áhrifin rúmist í spjaldinu, sem er óbreytt). Stillingar opnast með
+`SettingsState(game, context="pause")` (engin eyðing vistunar). Pásan heldur Esc einu.
 """
 
 import math
@@ -56,6 +61,12 @@ CURRENT_OUTLINE = 2
 MAP_LABEL_DY = (-44, -22)   # nafn hæðar og tími: y frá neðri brún spjaldsins
 MAP_LABEL_SIZES = (18, 16)
 
+# ── V19: lína í rúnalistanum (46 px): þrjár línur af SMATT ×2 með 14 px bili ──
+# (dx, dy) frá efra vinstra horni línunnar; dy er lóðrétt miðja textans.
+RUNE_GLYPH_BOX = (16, 2, 20, 24)    # (dx, dy, w, h): táknið efst til vinstri
+RUNE_NAME_POS = (44, 9)
+RUNE_EFFECT_POS = ((44, 23), (16, 37))  # fyrri línan við hlið táknsins, seinni undir því
+
 
 def fit_text(font, text, max_w):
     """Textinn óbreyttur ef hann kemst fyrir í max_w px, annars styttur með „…“."""
@@ -64,6 +75,36 @@ def fit_text(font, text, max_w):
     while text and font.size(text + ELLIPSIS)[0] > max_w:
         text = text[:-1]
     return text.rstrip() + ELLIPSIS
+
+
+def rune_effect_widths(panel_w=None):
+    """(breidd fyrri línu, breidd seinni línu) áhrifatexta í rúnalistanum."""
+    if panel_w is None:
+        panel_w = L["panel_runes"]["rect"][2]
+    right = panel_w - layout.PAUSE_RUNES["pad_right"]
+    return tuple(right - dx for dx, _ in RUNE_EFFECT_POS)
+
+
+def rune_effect_lines(font, text, widths=None):
+    """Áhrifatexti í mest tveimur línum (V19): fyrri línan fyllt orð fyrir orð upp í
+    widths[0], afgangurinn í seinni línuna (widths[1]). Kemst afgangurinn ekki fyrir er
+    hann styttur með „…“ (fit_text); öll 18 áhrifin rúmast (próf V19)."""
+    w1, w2 = rune_effect_widths() if widths is None else widths
+    if font.size(text)[0] <= w1:
+        return [text]
+    words = text.split()
+    first = ""
+    i = 0
+    while i < len(words):
+        cand = words[i] if not first else f"{first} {words[i]}"
+        if first and font.size(cand)[0] > w1:
+            break
+        first = cand
+        i += 1
+    rest = " ".join(words[i:])
+    if not rest:
+        return [fit_text(font, first, w1)]
+    return [first, fit_text(font, rest, w2)]
 
 
 def format_time(seconds):
@@ -121,7 +162,7 @@ class PauseState(GameState):
 
     def _settings(self):
         from .settings import SettingsState
-        self.game.stack.push(SettingsState(self.game))
+        self.game.stack.push(SettingsState(self.game, context="pause"))   # ── V19 ──
 
     def _run_state(self):
         """Runið undir pásunni (self.run, annars RunState í staflanum)."""
@@ -242,12 +283,21 @@ class PauseState(GameState):
         R = layout.PAUSE_RUNES
         runes = self.rune_ids() if runes is None else runes
         panel = pygame.Rect(L["panel_runes"]["rect"])
-        g = R["glyph"]
-        gw, gh = g["size"]
+        gx, gy, gw, gh = RUNE_GLYPH_BOX
         out = []
         for i in range(len(runes)):
             top = panel.y + R["first_row_dy"] + i * R["row_h"]
-            out.append(pygame.Rect(panel.x + g["dx"], top + (R["row_h"] - gh) // 2, gw, gh))
+            out.append(pygame.Rect(panel.x + gx, top + gy, gw, gh))
+        return out
+
+    def rune_rows(self, runes=None):
+        """[(rid, nafn, [áhrifalínur])] rúnalistans (V19: mest tvær línur, ekkert „…“)."""
+        runes = self.rune_ids() if runes is None else runes
+        font = self.game.assets.font(layout.PAUSE_RUNES["effect"]["size"])
+        out = []
+        for rid in runes:
+            info = strings.RUNES[rid]
+            out.append((rid, info["name"], rune_effect_lines(font, info["effect"])))
         return out
 
     def _build_runes(self, runes):
@@ -263,33 +313,29 @@ class PauseState(GameState):
         y = h["dy"] + HEADER_RULE_DY
         img.fill(rule, (h["dx"], y, panel.w - 2 * h["dx"], PX))
         n, e = R["name"], R["effect"]
-        effect_font = assets.font(e["size"])
-        max_w = panel.w - R["pad_right"] - e["dx"]
-        g = R["glyph"]
-        gw, gh = g["size"]
+        gx, gy, gw, gh = RUNE_GLYPH_BOX
         if not runes:
             slot = mix(UI["panel"], UI["line"], 1.0 - EMPTY_SLOT_MIX)
             for i in range(EMPTY_SLOTS):
                 top = R["first_row_dy"] + i * R["row_h"]
-                box = pygame.Rect(g["dx"], top + (R["row_h"] - gh) // 2, gw, gh)
+                box = pygame.Rect(gx, top + gy, gw, gh)
                 pygame.draw.rect(img, slot, box, PX)
-                img.fill(slot, (n["dx"], top + n["dy"] - 1, 120 - 30 * i, PX))
+                img.fill(slot, (RUNE_NAME_POS[0], top + RUNE_NAME_POS[1] - 1, 120 - 30 * i, PX))
             return img
-        for i, rid in enumerate(runes):
+        for i, (rid, name, lines) in enumerate(self.rune_rows(runes)):
             top = R["first_row_dy"] + i * R["row_h"]
             color = RARITY_COLORS[RUNES[rid]["rarity"]]
-            box = pygame.Rect(g["dx"], top + (R["row_h"] - gh) // 2, gw, gh)
+            box = pygame.Rect(gx, top + gy, gw, gh)
             glow = glyph_glow(rid, box.size, color, RUNE_GLYPH_W, None, RUNE_GLOW_SPREAD, 2)
             glow.set_alpha(RUNE_GLOW_ALPHA)
             pad = glow_pad(RUNE_GLOW_SPREAD)
             img.blit(glow, (box.x - pad, box.y - pad))
             glow.set_alpha(255)
             img.blit(glyph_image(rid, box.size, color, RUNE_GLYPH_W, None, 0.45, 1), box)
-            info = strings.RUNES[rid]
-            self._blit_text(img, info["name"], (n["dx"], top + n["dy"]), n["size"], UI["text"],
-                            "left")
-            self._blit_text(img, fit_text(effect_font, info["effect"], max_w),
-                            (e["dx"], top + e["dy"]), e["size"], UI["text_dim"], "left")
+            self._blit_text(img, name, (RUNE_NAME_POS[0], top + RUNE_NAME_POS[1]), n["size"],
+                            UI["text"], "left")
+            for (dx, dy), line in zip(RUNE_EFFECT_POS, lines):
+                self._blit_text(img, line, (dx, top + dy), e["size"], UI["text_dim"], "left")
         return img
 
     def _build_map_frame(self):

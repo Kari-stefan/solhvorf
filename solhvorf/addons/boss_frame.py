@@ -28,6 +28,7 @@ import pygame
 from . import Addon
 from .. import strings
 from ..config import COLORS, PALETTE, SCALE, WINDOW
+from ..render.fx import flash_scale
 
 # ── Sjónrænir fastar (ekki spilun) ──
 # Letterbox
@@ -679,7 +680,7 @@ class BossFrameAddon(Addon):
         layer.fill((0, 0, 0, 0))
         x, y, _ = self._screen_of(boss)
         r = int(WAVE_REACH * _ease_out(k))
-        fade = (1.0 - k) ** 1.2
+        fade = (1.0 - k) ** 1.2 * flash_scale()      # ── V19 ── Skjáleiftur (0 % slekkur)
         for inset, a in WAVE_RINGS:
             rr = r - inset
             if rr > WAVE_RING_W:

@@ -11,6 +11,10 @@ augun fylgja línunni í fókus. Tákn varanna eru stærri og glóa (lýsisflask
 hjarta rautt, rún í lit rarity); verð hefur silfurpening; lína sem ekki er efni á
 er grá með yfirstrikuðu verði; kaup láta línuna blikka. Álfaljós svífa yfir
 listanum og titillinn glóir. Kyrrstæð lög eru í cache; hreyfing úr uppsöfnuðum dt.
+
+v3 · V19: hægri smellur eða „Loka“ (`CloseButton`, layout.LIST_CLOSE) lokar eins og Esc.
+`SmokeBot` smellir á hnappa 1 og 3 hvar sem músin er, svo þetta breytir atburðarás
+`--smoke` (G2.23; endurtakanleg).
 """
 
 import math
@@ -23,7 +27,8 @@ from ..core.input import BUFFERED_ACTIONS
 from ..sprites import EXTRA_SPRITES
 from ..ui import layout
 from ..ui.glyphs import glow_pad, glyph_glow, glyph_image
-from ..ui.widgets import UI_BACK, UI_MOVE, UI_SELECT, draw_panel, glow_text, play_ui
+from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, CloseButton, close_requested,
+                          draw_panel, glow_text, play_ui)
 from .base import GameState
 from .rune_choice import wrap_text
 
@@ -143,6 +148,7 @@ class MerchantState(GameState):
         self._flash = [0.0] * len(KINDS)
         self._eye_y = 0.0
         self._static = None
+        self.close_button = CloseButton()            # ── V19 ──
 
     # ── Líftími ───────────────────────────────────
     def enter(self, run=None, **kwargs):
@@ -219,7 +225,8 @@ class MerchantState(GameState):
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
-        if inp.pressed("pause"):
+        self.close_button.hover(inp.mouse_pos)
+        if inp.pressed("pause") or close_requested(inp, self.close_button):     # ── V19 ──
             play_ui(self.game, UI_BACK)
             self.close()
             return
@@ -342,6 +349,7 @@ class MerchantState(GameState):
         img = self._text(strings.MERCHANT["silver"].format(n=self.silver), s["size"],
                          UI["text"])
         surf.blit(img, img.get_rect(center=s["pos"]))
+        self.close_button.draw(surf, self.game.assets)  # ── V19 ──
         self._draw_hulda(surf)
         draw_panel(surf, L["list"]["rect"])
         for i, kind in enumerate(KINDS):

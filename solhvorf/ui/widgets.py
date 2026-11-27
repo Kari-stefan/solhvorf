@@ -1,5 +1,10 @@
 """UI-einingar: Button, Slider, Toggle, textateikning og lóðréttur hnappalisti (kafli 14).
 
+v3 · V19: `CloseButton` („Loka“, 96 × 32 í `layout.LIST_CLOSE`, utan listarammans) og
+`close_requested` (hægri smellur hvar sem er eða smellur á „Loka“) á listaskjánum sex;
+`TabBar` (flipar Stillinga í `layout.SETTINGS_TABS`) og `HoldButton` (hnappur sem fyllist
+meðan honum er haldið; eyðing vistunar).
+
 Allt UI er teiknað í 1280 × 720. Fókus fær ramma í UI["focus"] (#FFD166).
 
 Stíll (áfangi 2 · P04): spjöld og hnappar eru teiknaðir í 2 px „pixlum“ svo þeir
@@ -13,8 +18,9 @@ sinni í cache og blittuð eftir það.
 
 import pygame
 
-from .. import strings
+from .. import content, strings
 from ..config import COLORS, PALETTE, UI
+from . import layout as _layout
 from .layout import BUTTON_FONT, SETTINGS_ROW
 
 
@@ -550,3 +556,143 @@ def _button_list_input(buttons, inp, last_mouse, game):
         if i >= 0:
             _activate(buttons[i], game)
     return mouse
+
+
+# ── v3 · V19: „Loka“, flipar og hnappur sem er haldið ──
+# Fallback þar til samsetningin setur rammana í ui/layout.py (sömu gildi og V19 skilar).
+LIST_CLOSE_DEFAULT = (944, 108, 96, 32)        # utan listarammans 240–1040 × 150–564
+SETTINGS_TABS_DEFAULT = (240, 114, 696, 30)    # flipastika Stillinga (endar við x 936)
+TAB_FONT = 22
+TAB_GAP = 2 * PX                               # bil milli flipa
+TAB_TEXT_DIM = UI["text_dim"]
+HOLD_FILL = UI["danger"]                        # eyðing: rautt (hætta)
+HOLD_FILL_HI = mix(UI["danger"], PALETTE["W"], 0.35)
+HOLD_INSET = 3 * PX                             # fyllingin er innan innri rammans
+
+
+def list_close_rect():
+    """Rammi „Loka“-hnappsins (layout.LIST_CLOSE þegar hann er til)."""
+    return pygame.Rect(getattr(_layout, "LIST_CLOSE", LIST_CLOSE_DEFAULT))
+
+
+def settings_tabs_rect():
+    """Rammi flipastiku Stillinga (layout.SETTINGS_TABS þegar hann er til)."""
+    return pygame.Rect(getattr(_layout, "SETTINGS_TABS", SETTINGS_TABS_DEFAULT))
+
+
+class CloseButton(Button):
+    """„Loka“ á listaskjánum sex (Stillingar, Achievements, Tölfræði, Amma, Vopnakistan,
+    Huldukonan): 96 × 32 í layout.LIST_CLOSE. Fókus (rammi og örvar) aðeins meðan músin
+    er yfir honum (`hover`); lyklaborðsfókus listans helst óbreyttur."""
+
+    def __init__(self, rect=None, on_click=None):
+        content.ensure_loaded()
+        super().__init__(list_close_rect() if rect is None else rect,
+                         strings.LIST_SCREENS["close"], on_click)
+
+    def hover(self, mouse):
+        self.focused = self.hit(mouse)
+        return self.focused
+
+
+def close_requested(inp, button=None):
+    """True ef listaskjárinn á að lokast með músinni: hægri smellur hvar sem er
+    (`secondary`) eða vinstri smellur á `button` („Loka“). Esc sér kallandinn um."""
+    if inp.pressed("secondary"):
+        return True
+    return bool(button is not None and inp.pressed("primary") and button.hit(inp.mouse_pos))
+
+
+class TabBar:
+    """Flipastika: jafnbreiðir flipar í `rect`, virki flipinn í fókusstíl (gylltur rammi,
+    ljósari fylling), hinir með daufum texta; flipi undir músinni fær ljósan texta.
+    Spjöld og texti koma úr cache (panel_surface, letrið), ekkert nýtt per ramma."""
+
+    def __init__(self, rect, labels, index=0):
+        self.rect = pygame.Rect(rect)
+        self.labels = list(labels)
+        self.index = int(index)
+        self.hover = -1
+
+    def tab_rect(self, i):
+        n = max(1, len(self.labels))
+        w = (self.rect.w - (n - 1) * TAB_GAP) // n
+        w -= w % PX
+        x = self.rect.x + i * (w + TAB_GAP)
+        if i == n - 1:                          # síðasti flipinn nær að hægri brún
+            w = self.rect.right - x
+        return pygame.Rect(x, self.rect.y, w, self.rect.h)
+
+    def hit(self, pos):
+        """Númer flipans undir `pos`, eða -1."""
+        for i in range(len(self.labels)):
+            if self.tab_rect(i).collidepoint(pos):
+                return i
+        return -1
+
+    def draw(self, surf, assets):
+        font = assets.font(TAB_FONT)
+        order = [i for i in range(len(self.labels)) if i != self.index] + [self.index]
+        for i in order:
+            r = self.tab_rect(i)
+            active = i == self.index
+            blit_panel(surf, r, "focus" if active else "normal")
+            if active:
+                color = UI["focus"]
+            elif i == self.hover:
+                color = UI["text"]
+            else:
+                color = TAB_TEXT_DIM
+            img = font.render(self.labels[i], True, pygame.Color(color))
+            surf.blit(img, anchored_rect(img.get_size(), r.center))
+
+
+class HoldButton:
+    """Hnappur sem fyllist meðan honum er haldið (`hold(ms)`) og klárast við `hold_ms`;
+    `release()` tæmir hann (sleppt of snemma: ekkert gerist). Fyllingin er rauð."""
+
+    def __init__(self, rect, label, hold_ms):
+        self.rect = pygame.Rect(rect)
+        self.label = label
+        self.hold_ms = float(hold_ms)
+        self.held_ms = 0.0
+        self.focused = False
+        self.done = False
+
+    @property
+    def progress(self):
+        if self.hold_ms <= 0:
+            return 1.0
+        return max(0.0, min(1.0, self.held_ms / self.hold_ms))
+
+    def hit(self, pos):
+        return self.rect.collidepoint(pos)
+
+    def hold(self, ms):
+        """Haldið í ms í viðbót; True í fyrsta sinn sem hold_ms næst."""
+        if self.done:
+            return False
+        self.held_ms += float(ms)
+        if self.held_ms >= self.hold_ms - 1e-6:
+            self.held_ms = self.hold_ms
+            self.done = True
+            return True
+        return False
+
+    def release(self):
+        if not self.done:
+            self.held_ms = 0.0
+
+    def draw(self, surf, assets):
+        blit_panel(surf, self.rect, "focus" if self.focused else "normal")
+        k = self.progress
+        if k > 0:
+            inner = self.rect.inflate(-2 * HOLD_INSET, -2 * HOLD_INSET)
+            w = int(inner.w * k)
+            w -= w % PX
+            if w > 0:
+                surf.fill(pygame.Color(HOLD_FILL), (inner.x, inner.y, w, inner.h))
+                surf.fill(pygame.Color(HOLD_FILL_HI), (inner.x, inner.y, w, PX))
+        font = assets.font(BUTTON_FONT)
+        img = font.render(self.label, True, pygame.Color(UI["text"]))
+        surf.blit(img, anchored_rect(img.get_size(), self.rect.center))

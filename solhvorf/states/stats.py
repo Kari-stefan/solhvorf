@@ -12,17 +12,21 @@ auðkenndar í gulli. Run-sagan er raðir með vopnatákni, lituðu úrslitamerk
 gyllt, dauði rautt, hætt grátt) og skrunstiku hægra megin við rammann. Kyrrstætt
 efni er teiknað einu sinni (lag + ein mynd af allri sögunni sem er blittuð eftir
 skruni); per ramma: lagið, titillinn, sögugluggi og skrunstikan.
+
+v3 · V19: hægri smellur eða „Loka“ (`CloseButton`, layout.LIST_CLOSE) lokar eins og
+Esc; músarhjólið skrunar sögunni um eina línu á hak (`InputManager.wheel`).
 """
 
 from datetime import datetime
 
 import pygame
 
-from .. import strings
+from .. import config, strings
 from ..config import BIOMES, COLORS, PALETTE, UI
 from ..sprites import SPRITES
 from ..ui import layout
-from ..ui.widgets import UI_BACK, UI_MOVE, blit_panel, mix, play_ui
+from ..ui.widgets import (UI_BACK, UI_MOVE, CloseButton, blit_panel, close_requested, mix,
+                          play_ui)
 from .achievements import (Chrome, diamond, fit_scale, fit_text, notched, scaled, soft_glow,
                            trimmed)
 from .base import GameState
@@ -187,6 +191,7 @@ class StatsState(GameState):
         self._icons = {}
         self._last_scroll = 0
         self._scroll_ms = -SCROLL_FLASH_MS
+        self.close_button = CloseButton()            # ── V19 ──
 
     def enter(self, **kwargs):
         self.scroll = 0
@@ -247,7 +252,8 @@ class StatsState(GameState):
 
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
-        if inp.pressed("pause"):
+        self.close_button.hover(inp.mouse_pos)
+        if inp.pressed("pause") or close_requested(inp, self.close_button):     # ── V19 ──
             play_ui(self.game, UI_BACK)
             self.game.stack.pop()
             return
@@ -256,6 +262,9 @@ class StatsState(GameState):
             moved = self.scroll_by(-1) or moved
         if inp.pressed("move_down"):
             moved = self.scroll_by(1) or moved
+        wheel = getattr(inp, "wheel", 0)                # ── V19 ── eitt hak = ein lína
+        if wheel:
+            moved = self.scroll_by(-wheel * config.MENUS["wheel_lines"]) or moved
         if moved:
             play_ui(self.game, UI_MOVE)
 
@@ -400,6 +409,7 @@ class StatsState(GameState):
             self._build_strip()
             self._strip_key = skey
         self._chrome.draw(surf, self.age_ms)
+        self.close_button.draw(surf, self.game.assets)  # ── V19 ──
         if self.scroll != self._last_scroll:
             self._last_scroll = self.scroll
             self._scroll_ms = self.age_ms

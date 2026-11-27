@@ -7,6 +7,10 @@ tilbúnum pygame.event.Event.
 
 Input buffer (kafli 7): árás, Dash, Blossi og E eru geymd í
 PLAYER["input_buffer_ms"] eftir að ýtt var og framkvæmd um leið og hægt er.
+
+v3 · V19: örvatakkarnir eru AUKABINDINGAR hreyfiaðgerðanna (EXTRA_BINDINGS), bætt aftan
+við bindingarnar úr KEYS; KEYS sjálft og KEYS[...][0] eru óbreytt (smoke og V17 nota
+áfram W/A/S/D). `wheel` er summa MOUSEWHEEL.y í rammanum (núllstillt í begin_frame).
 """
 
 import pygame
@@ -18,6 +22,9 @@ DEBUG_KEYS = {"debug_fps": "f3", "debug_skip_room": "f5", "debug_reveal": "f6",
               "debug_oil": "f7", "debug_spawn": "f8", "debug_rune": "f9", "debug_boss": "f10"}
 MOUSE_ACTIONS = {1: "primary", 3: "secondary"}          # vinstri og hægri músartakki
 BUFFERED_ACTIONS = ("primary", "secondary", "dash", "flare", "interact")
+# ── V19 ── örvatakkar virka alls staðar: aukabindingar á eftir KEYS (KEYS óbreytt)
+EXTRA_BINDINGS = {"move_up": ["up"], "move_down": ["down"], "move_left": ["left"],
+                  "move_right": ["right"]}
 
 # Lyklar Shift (fyrir F7 + Shift).
 _SHIFT_KEYS = (pygame.K_LSHIFT, pygame.K_RSHIFT)
@@ -32,6 +39,11 @@ class InputManager:
         # aðgerð -> mengi inntaka ("k", kóði) eða ("m", takki) sem virkja hana
         self.action_inputs = {}
         bindings = {action: list(names) for action, names in KEYS.items()}
+        for action, names in EXTRA_BINDINGS.items():        # ── V19 ── á eftir KEYS
+            current = bindings.setdefault(action, [])
+            for name in names:
+                if name not in current:
+                    current.append(name)
         for action, name in DEBUG_KEYS.items():
             bindings[action] = [name]
         for action, names in bindings.items():
@@ -51,6 +63,7 @@ class InputManager:
         self._pressed = set()       # aðgerðir sem fóru niður í þessum ramma
         self._released = set()      # aðgerðir sem fóru upp í þessum ramma
         self._buffer = {}           # aðgerð -> ms eftir
+        self.wheel = 0              # ── V19 ── summa MOUSEWHEEL.y í rammanum (+ = upp)
 
     @property
     def mouse_pos(self):
@@ -66,6 +79,7 @@ class InputManager:
     def begin_frame(self):
         self._pressed.clear()
         self._released.clear()
+        self.wheel = 0
 
     def _actions_for(self, inp):
         kind, code = inp
@@ -115,6 +129,8 @@ class InputManager:
             self._release(("m", event.button))
         elif t == pygame.MOUSEMOTION:
             self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
+        elif t == pygame.MOUSEWHEEL:            # ── V19 ── eitt hak = ±1
+            self.wheel += int(getattr(event, "y", 0))
         elif t in _RELEASE_ALL_EVENTS:          # v3 · V09: líka við lágmörkun
             self._release_all()
 
@@ -167,3 +183,4 @@ class InputManager:
         self._pressed.clear()
         self._released.clear()
         self._buffer.clear()
+        self.wheel = 0

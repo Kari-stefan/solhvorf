@@ -14,26 +14,47 @@ glugga eða fullum skjá, rifin mynd án VSync, „12“ yfir óvini, FPS-tala o
 sem hristist. Línurnar sjálfar (Slider / Toggle: hnit, rofi, braut, gildi) eru
 óbreyttar; heitið er aðeins fært til hægri um táknið. Kyrrstætt efni er í einu
 lagi; forskoðunin er teiknuð með formum og myndum í cache (ekkert nýtt per ramma).
+
+v3 · V19:
+- Flipar (`TabBar` í layout.SETTINGS_TABS): „Almennt“ (línurnar níu, óbreyttar, sömu
+  hnit), „Leikur“ (ábendingar, sjálfvirk pása, miðunarkross, þögn utan glugga; neðst
+  „Eyða vistun“ aðeins þegar opnað úr aðalvalmynd), „Aðgengi“ (skjáleiftur, skýrari
+  viðvaranir, blikk) og „Leiðarvísir“ (regluspjöldin sem hafa birst). Q/E (`tab_prev`,
+  `tab_next`) eða smellur skiptir. `tab` er virki flipinn, `rows` línur hans.
+  Línur síðari pakka koma úr `config.SETTINGS_ROWS_EXTRA` ({lykill: {"tab", "kind",
+  "label"}}).
+- `SettingsState(game, context="pause")` úr pásu: engin eyðing vistunar.
+- Lokast með Esc, hægri smelli eða „Loka“ (`CloseButton`, layout.LIST_CLOSE).
+- Eyðing vistunar: spjald; Enter (eða vinstri músarhnappur á hnappinum) haldið í
+  `MENUS["reset_hold_ms"]` (2000 ms), sleppt fyrr: ekkert; Esc / hægri smellur hættir
+  við. Svo `game.reset_save()` (stillingarnar haldast) og aðalvalmyndin opnuð upp á nýtt.
+- B10: sleðinn Hljóðbrellur spilar `hit`; Tónlist `sting_run` ef það hljóð er til og
+  engin tónlist er í gangi, annars `ui_move`.
 """
 
 import math
 
 import pygame
 
-from .. import strings
-from ..config import COLORS, PALETTE, UI
+from .. import config, content, guide, strings
+from ..combat import collision
+from ..config import COLORS, PALETTE, UI, WINDOW
+from ..content.packs.v19_menus import ROW_ICONS as V19_ROW_ICONS
+from ..content.packs.v19_menus import SETTINGS_DEFAULTS as V19_DEFAULTS
 from ..core.input import BUFFERED_ACTIONS
 from ..ui import layout
 from ..ui.layout import SETTINGS_ROW
-from ..ui.widgets import (UI_BACK, UI_MOVE, UI_SELECT, Slider, Toggle, blit_panel, mix,
-                          play_ui)
-from .achievements import Chrome, TextCache, diamond, scaled, trimmed
+from ..ui.widgets import (PX, UI_BACK, UI_MOVE, UI_SELECT, Button, CloseButton, HoldButton,
+                          Slider, TabBar, Toggle, anchored_rect, blit_panel, close_requested,
+                          mix, play_ui, settings_tabs_rect)
+from .achievements import Chrome, TextCache, diamond, scaled, trimmed, wrap_text
 from .base import GameState
+
+content.ensure_loaded()
 
 L = layout.SETTINGS
 PERCENT = 100                # sleði 0–100 ↔ stilling 0.0–1.0
 MS_PER_S = 1000.0
-PX = 2
 
 # (lykill í save_data["settings"], tegund línu) í þeirri röð sem línurnar birtast.
 ROWS = (
@@ -48,11 +69,33 @@ ROWS = (
     ("screen_shake", Slider),
 )
 
+# ── V19: flipar og línur þeirra ───────────────────
+TAB_IDS = ("almennt", "leikur", "adgengi", "leidarvisir")
+GUIDE_TAB = "leidarvisir"
+TAB_ROWS = {
+    "almennt": ROWS,
+    "leikur": (("hints", Toggle), ("auto_pause", Toggle), ("crosshair", Toggle),
+               ("mute_unfocused", Toggle)),
+    "adgengi": (("flash", Slider), ("clear_warnings", Toggle), ("telegraph_blink", Toggle)),
+    "leidarvisir": (),
+}
+EXTRA_KINDS = {"toggle": Toggle, "slider": Slider}    # config.SETTINGS_ROWS_EXTRA[...]["kind"]
+CONTEXT_MENU, CONTEXT_PAUSE = "menu", "pause"
+RESET_KEY = "reset_save"     # „Eyða vistun“ neðst á „Leikur“ (aðeins úr aðalvalmynd)
+RESET_TAB = "leikur"
+RESET_ROW = 8                # neðsta línan í listanum
+RESET_BUTTON_W = 320
+KEEP_ON_RESET = ("settings", "version")
+# B10: sleðar sem spila sitt eigið hljóð þegar þeim er breytt með A/D
+SFX_SLIDER_SOUND = "hit"
+MUSIC_SLIDER_SOUND = "sting_run"
+
 # ── P25: tákn, heiti og hópar ─────────────────────
 ROW_ICONS = {
     "master_volume": "u_s_heild", "sfx_volume": "u_s_brellur", "music_volume": "u_s_tonlist",
     "muted": "u_s_thogn", "fullscreen": "u_s_skjar", "vsync": "u_s_vsync",
     "damage_numbers": "u_s_tala", "show_fps": "u_s_fps", "screen_shake": "u_s_hristingur",
+    **V19_ROW_ICONS,
 }
 ICON_SCALE = 2
 ICON_CX = 32                 # miðja táknsins (dx frá vinstri brún línu)
@@ -101,6 +144,49 @@ ENEMY_SPRITE = "draugur"
 HERO_SPRITE = "sunna"
 PREVIEW_SPRITE_SCALE = 3
 
+# ── V19: forskoðun nýju línanna ───────────────────
+FLASH_PV_PERIOD_S = 1.4      # skjárinn blikkar einu sinni á lotu …
+FLASH_PV_DECAY_S = 0.35      # … og dofnar á þessum tíma
+FLASH_PV_ALPHA = 230         # mesta alpha við 100 %
+FLASH_PV_COLOR = PALETTE["W"]
+PV_FLOOR = mix(COLORS["bg"], PALETTE["K"], 0.6)
+PV_RING_R = 20               # radíus viðvörunarhringsins í heims-px (teiknaður ×2)
+PV_RING_PERIOD_S = 1.2       # kjarninn vex úr engu í fullan hring á lotu
+PV_RING_LEVELS = 12          # stærðarþrep kjarnans (myndir í cache)
+# Stíll viðvarana (sömu tölur og combat/collision.py fær í samsetningu V19)
+CLEAR_LINE_PX = getattr(collision, "TELEGRAPH_CLEAR_LINE_PX", 2)
+CLEAR_CORE_DIM = getattr(collision, "TELEGRAPH_CLEAR_CORE_DIM", 0.5)
+CLEAR_INNER = getattr(collision, "TELEGRAPH_CLEAR_INNER", "#FFFFFF")
+BASE_LINE_PX = collision.TELEGRAPH_LINE_PX
+BASE_CORE_DIM = collision.TELEGRAPH_CORE_DIM
+
+# ── V19: Leiðarvísir ──────────────────────────────
+GUIDE_TITLE_SIZE = 22
+GUIDE_LINE_SIZE = 16
+GUIDE_TITLE_DY = 11          # lóðrétt miðja titils frá efri brún línu
+GUIDE_LINE_DY = 30           # lóðrétt miðja línunnar
+GUIDE_PIC_BOX = (48, 36)     # mynd ×2 ef hún rúmast hér, annars ×1
+GUIDE_BAND = mix(UI["panel"], UI["panel_hi"], 0.55)
+GUIDE_EMPTY_SIZE = 22
+SCROLL_X = 1048              # skrunstikan hægra megin við rammann (eins og í Tölfræði)
+SCROLL_W = 4
+SCROLL_TRACK = mix(UI["line"], COLORS["bg"], 0.2)
+SCROLL_THUMB = UI["text_dim"]
+
+# ── V19: spjald eyðingar ──────────────────────────
+RESET_PANEL = (340, 236, 600, 252)
+RESET_TITLE_Y = 278
+RESET_TITLE_SIZE = 28
+RESET_BODY_Y = 318
+RESET_BODY_SIZE = 22
+RESET_BODY_LINE_H = 26
+RESET_BODY_W = 540
+RESET_HOLD = (440, 384, 400, 44)
+RESET_HINT_Y = 456
+RESET_HINT_SIZE = 18
+RESET_DIM_ALPHA = 150
+HOLD_KEY, HOLD_MOUSE = "key", "mouse"
+
 
 def row_rect(i):
     """Lína i (0..8): (252, 154 + i × 46), 776 × 40."""
@@ -108,6 +194,12 @@ def row_rect(i):
     pad = L["row_pad"]
     return pygame.Rect(x + pad, y + L["row_top"] + i * L["row_pitch"], w - 2 * pad,
                        L["row_h"])
+
+
+def reset_button_rect():
+    """„Eyða vistun“: neðsta línan í listanum, miðjuð (320 × 40)."""
+    r = row_rect(RESET_ROW)
+    return pygame.Rect(r.centerx - RESET_BUTTON_W // 2, r.y, RESET_BUTTON_W, r.h)
 
 
 def to_widget(kind, value):
@@ -122,18 +214,113 @@ def to_setting(kind, value):
     return bool(value)
 
 
-def preview_target_y(focus):
+def preview_target_y(focus, rect=None):
     """Efri brún forskoðunar þegar línan focus er í fókus: miðjuð á línuna, innan listans."""
     lst = pygame.Rect(L["list"]["rect"])
-    y = row_rect(focus).centery - PREVIEW_SIZE[1] // 2
+    rect = row_rect(focus) if rect is None else pygame.Rect(rect)
+    y = rect.centery - PREVIEW_SIZE[1] // 2
     return max(lst.top, min(lst.bottom - PREVIEW_SIZE[1], y))
+
+
+def tab_label(tab):
+    return strings.SETTINGS["tab_" + tab]
+
+
+def extra_rows(tab):
+    """[(lykill, tegund, heiti)] línur síðari pakka í flipanum `tab`
+    (config.SETTINGS_ROWS_EXTRA, í skráningarröð)."""
+    out = []
+    for key, spec in getattr(config, "SETTINGS_ROWS_EXTRA", {}).items():
+        if spec.get("tab") != tab:
+            continue
+        kind = EXTRA_KINDS.get(spec.get("kind"), Toggle)
+        out.append((key, kind, spec.get("label", key)))
+    return out
+
+
+def tab_rows(tab, context=CONTEXT_MENU):
+    """[(lykill, tegund, heiti)] flipans `tab`; „Eyða vistun“ (tegund Button) aftast í
+    „Leikur“ aðeins úr aðalvalmynd."""
+    out = [(key, kind, strings.SETTINGS[key]) for key, kind in TAB_ROWS.get(tab, ())]
+    out += extra_rows(tab)
+    if tab == RESET_TAB and context == CONTEXT_MENU:
+        out.append((RESET_KEY, Button, strings.SETTINGS["reset_button"]))
+    return out
+
+
+def default_value(key):
+    """Sjálfgildi stillingar sem gæti vantað í settings (eldri vistun í minni)."""
+    if key in V19_DEFAULTS:
+        return V19_DEFAULTS[key]
+    spec = getattr(config, "SETTINGS_ROWS_EXTRA", {}).get(key, {})
+    return 0.0 if spec.get("kind") == "slider" else False
+
+
+def reset_save_data(game):
+    """Hver efsti lykill vistunarinnar nema settings og version hreinsaður Á STAÐNUM úr
+    default_save() (dict .clear() + .update(), listi [:]), svo MetaProgression,
+    StatsTracker og AchievementManager haldi tilvísunum sínum; svo vistað.
+    Notað ef Game hefur ekki reset_save() (samsetning V19 setur það í game.py)."""
+    from ..meta.save import default_save
+    fresh = default_save()
+    data = game.save_data
+    for key, value in fresh.items():
+        if key in KEEP_ON_RESET:
+            continue
+        current = data.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            current.clear()
+            current.update(value)
+        elif isinstance(current, list) and isinstance(value, list):
+            current[:] = value
+        else:
+            data[key] = value
+    return game.save()
+
+
+def card_picture(card_id):
+    """Mynd regluspjalds (eins og GuideDirector velur hana): GUIDE_CARDS[id]["picture"],
+    sprite veru eða Boss (`e:<id>`, `b:<id>`), annars None."""
+    from .. import sprites
+    rule = getattr(config, "GUIDE_CARDS", {}).get(card_id)
+    if rule is not None:
+        return rule["picture"]
+    _kind, sep, ident = str(card_id).partition(":")
+    if sep and (ident in sprites.SPRITES or ident in sprites.EXTRA_SPRITES):
+        return ident
+    return None
+
+
+def seen_cards(hints_seen):
+    """Auðkenni spjaldanna sem hafa birst, í röð fyrstu birtingar: `g:<id>` í
+    meta.hints_seen (`g:low_oil:n` → low_oil); auðkenni án texta (t.d. gólfmerking) sleppt."""
+    out = []
+    prefix = guide.SEEN_PREFIX
+    for entry in hints_seen:
+        entry = str(entry)
+        if not entry.startswith(prefix):
+            continue
+        cid = entry[len(prefix):]
+        if cid.startswith(guide.LOW_OIL_ID + ":"):
+            cid = guide.LOW_OIL_ID
+        if cid in out or guide.card_text(cid) is None:
+            continue
+        out.append(cid)
+    return out
+
+
+def _music_playing(audio):
+    return (getattr(audio, "music", None) is not None
+            or getattr(audio, "track", None) is not None)
 
 
 class SettingsState(GameState):
     is_overlay = True
 
-    def __init__(self, game=None):
+    def __init__(self, game=None, context=CONTEXT_MENU):
         super().__init__(game)
+        self.context = context
+        self.tab = TAB_IDS[0]
         self.rows = []               # [(lykill, widget)]
         self.focus = 0
         self._mouse = None
@@ -143,22 +330,27 @@ class SettingsState(GameState):
         self._chrome = None
         self._texts = None
         self._imgs = {}
+        self.tabs = TabBar(settings_tabs_rect(), [tab_label(t) for t in TAB_IDS])
+        self.close_button = CloseButton()
+        self.guide_scroll = 0
+        self._guide_key = None
+        self._guide_ids = []
+        self._guide_strip = None
+        self.reset_open = False
+        self.hold = HoldButton(RESET_HOLD, strings.SETTINGS["reset_button"],
+                               config.MENUS["reset_hold_ms"])
+        self._hold_src = None
+        self._reset_dim = None
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, **kwargs):
-        self.rows = []
-        for i, (key, kind) in enumerate(ROWS):
-            label = strings.SETTINGS[key]
-            if kind is Slider:
-                widget = Slider(row_rect(i), label)
-            else:
-                widget = Toggle(row_rect(i), label)
-            self.rows.append((key, widget))
-        self.focus = 0
-        self._drag = None
-        self._sync()
+    def enter(self, context=None, tab=None, **kwargs):
+        if context is not None:
+            self.context = context
+        self._set_tab(tab if tab in TAB_IDS else TAB_IDS[0])
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
-        self.preview_y = float(preview_target_y(0))
+        self.reset_open = False
+        self._hold_src = None
+        self.hold.release()
 
     def exit(self):
         if self.game is not None:
@@ -177,22 +369,60 @@ class SettingsState(GameState):
     def keys(self):
         return [k for k, _ in self.rows]
 
+    @property
+    def tab_index(self):
+        return TAB_IDS.index(self.tab)
+
+    def _build_rows(self):
+        self.rows = []
+        for i, (key, kind, label) in enumerate(tab_rows(self.tab, self.context)):
+            if kind is Button:
+                widget = Button(reset_button_rect(), label, self.open_reset)
+            elif kind is Slider:
+                widget = Slider(row_rect(i), label)
+            else:
+                widget = Toggle(row_rect(i), label)
+            self.rows.append((key, widget))
+
+    def _set_tab(self, tab):
+        self.tab = tab
+        self.tabs.index = TAB_IDS.index(tab)
+        self._build_rows()
+        self.focus = 0
+        self._drag = None
+        self.guide_scroll = 0
+        if self.game is not None:
+            self._sync()
+        self.preview_y = float(self._preview_target())
+
+    def switch_tab(self, direction):
+        """Q/E: flipinn á undan / eftir (í hring)."""
+        i = (self.tab_index + direction) % len(TAB_IDS)
+        self._set_tab(TAB_IDS[i])
+        play_ui(self.game, UI_MOVE)
+
+    def _is_setting(self, widget):
+        return isinstance(widget, (Slider, Toggle))
+
     def _sync(self):
         """Widgetin fylgja vistuninni (t.d. ef M eða F11 breytti stillingu)."""
         settings = self.settings
         for i, (key, widget) in enumerate(self.rows):
-            value = to_widget(type(widget), settings[key])
-            if isinstance(widget, Slider):
-                if widget is not self._drag:
-                    widget.set(value)
-            else:
-                widget.value = value
+            if self._is_setting(widget):
+                value = to_widget(type(widget), settings.get(key, default_value(key)))
+                if isinstance(widget, Slider):
+                    if widget is not self._drag:
+                        widget.set(value)
+                else:
+                    widget.value = value
             widget.focused = i == self.focus
 
     # ── Breytingar ────────────────────────────────
     def commit(self, index):
         """Gildi línu index skrifað í stillingarnar, beitt strax og vistað strax."""
         key, widget = self.rows[index]
+        if not self._is_setting(widget):
+            return False
         value = to_setting(type(widget), widget.value)
         if self.settings.get(key) == value:
             return False
@@ -206,18 +436,36 @@ class SettingsState(GameState):
         _, widget = self.rows[index]
         if isinstance(widget, Slider):
             widget.adjust(direction)
-        else:
+        elif isinstance(widget, Toggle):
             widget.toggle()
+        else:
+            return False
         return self.commit(index)
 
+    def _slider_sound(self, key):
+        """B10: Hljóðbrellur → hit; Tónlist → sting_run ef það er til og engin tónlist
+        er í gangi; annars ui_move."""
+        if key == "sfx_volume":
+            return SFX_SLIDER_SOUND
+        if key == "music_volume":
+            audio = getattr(self.game, "audio", None)
+            if (audio is not None and MUSIC_SLIDER_SOUND in getattr(audio, "sounds", {})
+                    and not _music_playing(audio)):
+                return MUSIC_SLIDER_SOUND
+        return UI_MOVE
+
     def _change_with_sound(self, index, direction):
-        """A/D eða Enter: rofi → ui_select; sleði sem breytist → ui_move."""
-        is_toggle = isinstance(self.rows[index][1], Toggle)
+        """A/D eða Enter: rofi → ui_select; sleði sem breytist → ui_move (B10: sjá
+        _slider_sound)."""
+        key, widget = self.rows[index]
+        if not self._is_setting(widget):
+            return False
+        is_toggle = isinstance(widget, Toggle)
         changed = self.change(index, direction)
         if is_toggle:
             play_ui(self.game, UI_SELECT)
         elif changed:
-            play_ui(self.game, UI_MOVE)
+            play_ui(self.game, self._slider_sound(key))
         return changed
 
     def close(self):
@@ -225,24 +473,98 @@ class SettingsState(GameState):
         self.game.save()             # kafli 21: vistast þegar skjánum er lokað
         self.game.stack.pop()
 
+    # ── Eyðing vistunar ───────────────────────────
+    def open_reset(self):
+        if self.context != CONTEXT_MENU:
+            return
+        self.reset_open = True
+        self._hold_src = None
+        self.hold.done = False
+        self.hold.release()
+
+    def cancel_reset(self):
+        self.reset_open = False
+        self._hold_src = None
+        self.hold.release()
+
+    def _do_reset(self):
+        game = self.game
+        reset = getattr(game, "reset_save", None)
+        if callable(reset):
+            reset()
+        else:
+            reset_save_data(game)
+        play_ui(game, UI_SELECT)
+        self.reset_open = False
+        from .main_menu import MainMenuState
+        game.fade()
+        game.stack.clear()
+        game.stack.push(MainMenuState(game))
+
+    def _reset_input(self, inp):
+        mouse = tuple(inp.mouse_pos)
+        self.hold.focused = self.hold.hit(mouse) or self._hold_src == HOLD_KEY
+        if inp.pressed("pause") or inp.pressed("secondary"):
+            play_ui(self.game, UI_BACK)
+            self.cancel_reset()
+            return
+        if self._hold_src is None:
+            if inp.pressed("confirm"):
+                self._hold_src = HOLD_KEY
+            elif inp.pressed("primary") and self.hold.hit(mouse):
+                self._hold_src = HOLD_MOUSE
+
+    def _holding(self):
+        inp = self.game.input
+        if self._hold_src == HOLD_KEY:
+            return inp.held("confirm")
+        if self._hold_src == HOLD_MOUSE:
+            return inp.held("primary") and self.hold.hit(inp.mouse_pos)
+        return False
+
     # ── Inntak ────────────────────────────────────
     def handle_input(self, inp):
-        if inp.pressed("pause"):
+        if self.reset_open:
+            self._reset_input(inp)
+            return
+        mouse = tuple(inp.mouse_pos)
+        self.close_button.hover(mouse)
+        self.tabs.hover = self.tabs.hit(mouse)
+        if inp.pressed("pause") or close_requested(inp, self.close_button):
             play_ui(self.game, UI_BACK)
             self.close()
             return
+        if inp.pressed("tab_prev"):
+            self.switch_tab(-1)
+        elif inp.pressed("tab_next"):
+            self.switch_tab(1)
+        elif inp.pressed("primary") and self.tabs.hover >= 0 and self._drag is None:
+            if self.tabs.hover != self.tab_index:
+                self._set_tab(TAB_IDS[self.tabs.hover])
+                play_ui(self.game, UI_MOVE)
+            self._mouse = mouse
+            return
+        if self.tab == GUIDE_TAB:
+            self._guide_input(inp)
+            self._mouse = mouse
+            return
+        self._rows_input(inp, mouse)
+
+    def _rows_input(self, inp, mouse):
         self._sync()
         n = len(self.rows)
+        if n == 0:
+            self._mouse = mouse
+            return
         before = self.focus
         if inp.pressed("move_up"):
             self.focus = (self.focus - 1) % n
         if inp.pressed("move_down"):
             self.focus = (self.focus + 1) % n
 
-        mouse = tuple(inp.mouse_pos)
         if self._mouse is not None and mouse != self._mouse and self._drag is None:
-            for i in range(n):
-                if row_rect(i).collidepoint(mouse):
+            for i, (_, widget) in enumerate(self.rows):
+                if widget.rect.collidepoint(mouse):
                     self.focus = i
                     break
         self._mouse = mouse
@@ -258,10 +580,14 @@ class SettingsState(GameState):
                     play_ui(self.game, UI_SELECT)
                     widget.toggle()
                     self.commit(i)
-                elif widget.hit_track(mouse):
-                    self._drag = widget
-                    widget.set_from_x(mouse[0])
-                    self.commit(i)
+                elif isinstance(widget, Slider):
+                    if widget.hit_track(mouse):
+                        self._drag = widget
+                        widget.set_from_x(mouse[0])
+                        self.commit(i)
+                else:
+                    play_ui(self.game, UI_SELECT)
+                    widget.activate()
                 break
         elif self._drag is not None:
             if inp.held("primary"):
@@ -270,23 +596,143 @@ class SettingsState(GameState):
             else:
                 self._drag = None
 
+        if self.reset_open:
+            return
         if inp.pressed("move_left"):
             self._change_with_sound(self.focus, -1)
         if inp.pressed("move_right"):
             self._change_with_sound(self.focus, 1)
-        if inp.pressed("confirm") and isinstance(self.rows[self.focus][1], Toggle):
-            self._change_with_sound(self.focus, 1)
+        if inp.pressed("confirm"):
+            widget = self.rows[self.focus][1]
+            if isinstance(widget, Toggle):
+                self._change_with_sound(self.focus, 1)
+            elif isinstance(widget, Button):
+                play_ui(self.game, UI_SELECT)
+                widget.activate()
         for i, (_, widget) in enumerate(self.rows):
             widget.focused = i == self.focus
 
     def update(self, dt):
-        """Aðeins útlit: klukka forskoðunar og forskoðunin eltir línuna í fókus."""
+        """Klukka forskoðunar, forskoðunin eltir línuna í fókus og haldið á „Eyða vistun“."""
         self.age_ms += dt * MS_PER_S
-        target = preview_target_y(self.focus) if self.rows else self.preview_y
+        if self.reset_open:
+            if self._holding():
+                if self.hold.hold(dt * MS_PER_S):
+                    self._do_reset()
+                    return
+            elif self._hold_src is not None or self.hold.held_ms > 0:
+                self._hold_src = None
+                self.hold.release()
+        target = self._preview_target() if self.rows else self.preview_y
         k = min(1.0, dt * PREVIEW_FOLLOW)
         self.preview_y += (target - self.preview_y) * k
         if abs(target - self.preview_y) < 0.5:
             self.preview_y = float(target)
+
+    def _preview_target(self):
+        if not self.rows or not (0 <= self.focus < len(self.rows)):
+            return preview_target_y(0)
+        return preview_target_y(self.focus, self.rows[self.focus][1].rect)
+
+    # ── Leiðarvísir ───────────────────────────────
+    def guide_ids(self):
+        """Spjöldin sem hafa birst (seen_cards), endurreiknuð aðeins ef hints_seen breytist."""
+        seen = self.game.meta.meta.get("hints_seen", [])
+        key = tuple(seen)
+        if key != self._guide_key:
+            self._guide_key = key
+            self._guide_ids = seen_cards(seen)
+            self._guide_strip = None
+            self.guide_scroll = min(self.guide_scroll, self.guide_max_scroll())
+        return self._guide_ids
+
+    @staticmethod
+    def guide_visible_rows():
+        return L["list"]["rect"][3] // L["row_pitch"]
+
+    def guide_max_scroll(self):
+        return max(0, len(self._guide_ids) - self.guide_visible_rows())
+
+    def guide_scroll_by(self, n):
+        self.guide_ids()
+        before = self.guide_scroll
+        self.guide_scroll = max(0, min(self.guide_max_scroll(), self.guide_scroll + n))
+        return self.guide_scroll != before
+
+    def _guide_input(self, inp):
+        moved = False
+        if inp.pressed("move_up"):
+            moved = self.guide_scroll_by(-1) or moved
+        if inp.pressed("move_down"):
+            moved = self.guide_scroll_by(1) or moved
+        wheel = getattr(inp, "wheel", 0)
+        if wheel:
+            moved = self.guide_scroll_by(-wheel * config.MENUS["wheel_lines"]) or moved
+        if moved:
+            play_ui(self.game, UI_MOVE)
+
+    def _picture(self, card_id):
+        key = ("guide_pic", card_id)
+        if key in self._imgs:
+            return self._imgs[key]
+        pic = guide.card.picture_image(self.game.assets, card_picture(card_id))
+        if pic is not None and card_picture(card_id) != "ring":
+            bw, bh = GUIDE_PIC_BOX
+            pic = trimmed(pic)
+            if pic.get_width() * 2 <= bw and pic.get_height() * 2 <= bh:
+                pic = scaled(pic, 2)
+        self._imgs[key] = pic
+        return pic
+
+    def _build_guide_strip(self):
+        ids = self._guide_ids
+        pitch = L["row_pitch"]
+        w = row_rect(0).w
+        strip = pygame.Surface((w, max(1, len(ids)) * pitch))
+        strip.fill(pygame.Color(UI["panel"]))
+        assets = self.game.assets
+        for i, cid in enumerate(ids):
+            top = i * pitch
+            if i % 2 == 0:
+                strip.fill(pygame.Color(GUIDE_BAND), (0, top, w, L["row_h"]))
+            pic = self._picture(cid)
+            if pic is not None:
+                strip.blit(pic, pic.get_rect(center=(ICON_CX, top + L["row_h"] // 2)))
+            text = guide.card_text(cid)
+            title = assets.font(GUIDE_TITLE_SIZE).render(text["title"], True,
+                                                         pygame.Color(UI["focus"]))
+            strip.blit(title, anchored_rect(title.get_size(), (LABEL_DX, top + GUIDE_TITLE_DY),
+                                            "left"))
+            line = assets.font(GUIDE_LINE_SIZE).render(text["line"], True,
+                                                       pygame.Color(UI["text"]))
+            strip.blit(line, anchored_rect(line.get_size(), (LABEL_DX, top + GUIDE_LINE_DY),
+                                           "left"))
+        self._guide_strip = strip
+
+    def _draw_guide(self, surf):
+        ids = self.guide_ids()
+        if not ids:
+            lst = pygame.Rect(L["list"]["rect"])
+            img = self._texts.get(strings.SETTINGS["guide_empty"], GUIDE_EMPTY_SIZE,
+                                  UI["text_dim"])
+            surf.blit(img, anchored_rect(img.get_size(), lst.center))
+            return
+        if self._guide_strip is None:
+            self._build_guide_strip()
+        pitch = L["row_pitch"]
+        rows = min(self.guide_visible_rows(), len(ids) - self.guide_scroll)
+        top = row_rect(0)
+        area = pygame.Rect(0, self.guide_scroll * pitch, top.w, rows * pitch - (pitch - L["row_h"]))
+        surf.blit(self._guide_strip, top.topleft, area)
+        total, vis = len(ids), self.guide_visible_rows()
+        if total > vis:
+            lst = pygame.Rect(L["list"]["rect"])
+            track = pygame.Rect(SCROLL_X, lst.y + PX, SCROLL_W, lst.h - 2 * PX)
+            h = max(3 * PX, int(round(track.h * vis / total)))
+            y = track.y + int(round((track.h - h) * self.guide_scroll
+                                    / max(1, self.guide_max_scroll())))
+            surf.fill(pygame.Color(SCROLL_TRACK), track)
+            surf.fill(pygame.Color(SCROLL_THUMB), (track.x, y, track.w, h))
 
     # ── Cache ─────────────────────────────────────
     def _img(self, name, scale, white=False, outline=True):
@@ -306,8 +752,9 @@ class SettingsState(GameState):
                               layout.LIST_DIM_ALPHA)
         layer = self._chrome.layer
         blit_panel(layer, L["list"]["rect"])
-        # Skilrúm milli hópa, í 6 px bilinu milli lína.
+        # Skilrúm milli hópa, í 6 px bilinu milli lína („Almennt“; teiknuð í draw).
         c = pygame.Color(DIVIDER_COLOR)
+        self._dividers = []
         for i, (key, _) in enumerate(ROWS):
             if key not in GROUP_ENDS:
                 continue
@@ -319,18 +766,40 @@ class SettingsState(GameState):
             for x in range(0, x1 - x0, PX):
                 d = abs(x0 + x - cx) / ((x1 - x0) / 2)
                 line.fill((c.r, c.g, c.b, int(DIVIDER_ALPHA * (1.0 - d) ** 0.6)), (x, 0, PX, PX))
-            layer.blit(line, (x0, y))
-            diamond(layer, c, (cx, y + 1), 1)
+            self._dividers.append((line, (x0, y), (cx, y + 1)))
+
+    def _draw_dividers(self, surf):
+        c = pygame.Color(DIVIDER_COLOR)
+        for line, pos, mid in self._dividers:
+            surf.blit(line, pos)
+            diamond(surf, c, mid, 1)
 
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, alpha):
         if self._chrome is None:
             self._build_chrome()
-        self._sync()
         assets = self.game.assets
         self._chrome.draw(surf, self.age_ms)
+        self.tabs.draw(surf, assets)
+        self.close_button.draw(surf, assets)
+        if self.tab == GUIDE_TAB:
+            self._draw_guide(surf)
+        else:
+            self._sync()
+            if self.tab == TAB_IDS[0]:
+                self._draw_dividers(surf)
+            self._draw_rows(surf)
+            self._draw_preview(surf)
+        if self.reset_open:
+            self._draw_reset(surf)
+
+    def _draw_rows(self, surf):
+        assets = self.game.assets
         spec = SETTINGS_ROW["label"]
         for key, widget in self.rows:
+            if not self._is_setting(widget):
+                widget.draw(surf, assets)
+                continue
             label = widget.label
             widget.label = ""                # heitið er teiknað hér, hægra megin við táknið
             try:
@@ -338,12 +807,33 @@ class SettingsState(GameState):
             finally:
                 widget.label = label
             r = widget.rect
-            icon = self._img(ROW_ICONS[key], ICON_SCALE)
-            surf.blit(icon, icon.get_rect(center=(r.x + ICON_CX, r.centery)))
+            icon_name = ROW_ICONS.get(key)
+            if icon_name is not None:
+                icon = self._img(icon_name, ICON_SCALE)
+                surf.blit(icon, icon.get_rect(center=(r.x + ICON_CX, r.centery)))
             color = LABEL_FOCUS if widget.focused else UI["text"]
             img = self._texts.get(label, spec["size"], color)
             surf.blit(img, img.get_rect(midleft=(r.x + LABEL_DX, r.centery)))
-        self._draw_preview(surf)
+
+    def _draw_reset(self, surf):
+        if self._reset_dim is None:
+            self._reset_dim = pygame.Surface(WINDOW, pygame.SRCALPHA)
+            self._reset_dim.fill((0, 0, 0, RESET_DIM_ALPHA))
+        surf.blit(self._reset_dim, (0, 0))
+        panel = pygame.Rect(RESET_PANEL)
+        blit_panel(surf, panel, "focus")
+        S = strings.SETTINGS
+        texts = self._texts
+        img = texts.get(S["reset_title"], RESET_TITLE_SIZE, UI["text"])
+        surf.blit(img, anchored_rect(img.get_size(), (panel.centerx, RESET_TITLE_Y)))
+        font = self.game.assets.font(RESET_BODY_SIZE)
+        for i, line in enumerate(wrap_text(font, S["reset_body"], RESET_BODY_W, 3)):
+            img = texts.get(line, RESET_BODY_SIZE, UI["text_dim"])
+            surf.blit(img, anchored_rect(img.get_size(),
+                                         (panel.centerx, RESET_BODY_Y + i * RESET_BODY_LINE_H)))
+        self.hold.draw(surf, self.game.assets)
+        img = texts.get(S["reset_hint"], RESET_HINT_SIZE, UI["text_dim"])
+        surf.blit(img, anchored_rect(img.get_size(), (panel.centerx, RESET_HINT_Y)))
 
     # ── Forskoðun ─────────────────────────────────
     def preview_rect(self):
@@ -356,23 +846,27 @@ class SettingsState(GameState):
         return 0
 
     def _draw_preview(self, surf):
-        if not self.rows:
+        if not self.rows or not (0 <= self.focus < len(self.rows)):
             return
+        key, widget = self.rows[self.focus]
+        if not self._is_setting(widget):
+            return                           # „Eyða vistun“: engin forskoðun
         rect = self.preview_rect()
         blit_panel(surf, rect)
         # Bendill frá línunni í fókus að forskoðuninni.
-        row = row_rect(self.focus)
+        row = widget.rect
         y = max(rect.top + 10, min(rect.bottom - 10, row.centery))
         pc = pygame.Color(POINTER_COLOR)
         for k in range(4):
             surf.fill(pc, (rect.x - 2 * k * PX - PX, y - k * PX, PX, (2 * k + 1) * PX))
         inner = rect.inflate(-2 * PREVIEW_PAD, -2 * PREVIEW_PAD)
-        key = self.rows[self.focus][0]
         t = self.age_ms / MS_PER_S
+        draw = getattr(self, "_pv_" + key, None)
+        if draw is None:
+            return                           # nýjar línur án forskoðunar: tómt spjald
         old_clip = surf.get_clip()
         surf.set_clip(inner)
         try:
-            draw = getattr(self, "_pv_" + key)
             draw(surf, inner, t)
         finally:
             surf.set_clip(old_clip)
@@ -586,3 +1080,75 @@ class SettingsState(GameState):
         if decay > 0 and amount > 0:
             heart = self._img("u_s_hristingur", 2)
             surf.blit(heart, heart.get_rect(center=(box.centerx, box.y + 16)))
+
+    # ── V19: forskoðun Aðgengis ───────────────────
+    def _white(self, size):
+        key = ("white", size)
+        img = self._imgs.get(key)
+        if img is None:
+            img = pygame.Surface(size)
+            img.fill(pygame.Color(FLASH_PV_COLOR))
+            self._imgs[key] = img
+        return img
+
+    def _pv_flash(self, surf, inner, t):
+        """Skjár sem blikkar hvítt einu sinni á lotu, með alpha × sleðanum (0 %: ekkert)."""
+        screen = self._monitor(surf, inner)
+        self._scene(surf, screen, t)
+        level = self._value("flash") / PERCENT
+        u = (t % FLASH_PV_PERIOD_S)
+        k = max(0.0, 1.0 - u / FLASH_PV_DECAY_S)
+        a = int(round(FLASH_PV_ALPHA * level * k))
+        if a > 0:
+            white = self._white(screen.size)
+            white.set_alpha(a)
+            surf.blit(white, screen)
+
+    def _ring_img(self, clear, level, outline=True):
+        """Viðvörunarhringur í heims-px, ×2: kjarni level/PV_RING_LEVELS, útlína í stíl
+        `clear` (2 px og hvít innri lína) eða venjulegum (1 px)."""
+        key = ("ring", bool(clear), int(level), bool(outline))
+        img = self._imgs.get(key)
+        if img is not None:
+            return img
+        r = PV_RING_R
+        size = 2 * r + 6
+        small = pygame.Surface((size, size), pygame.SRCALPHA)
+        small.fill((0, 0, 0, 0))
+        c = size // 2
+        danger = pygame.Color(COLORS["danger"])
+        dim = CLEAR_CORE_DIM if clear else BASE_CORE_DIM
+        core = pygame.Color(*(int(v * dim) for v in danger[:3]))
+        rc = int(round(r * level / PV_RING_LEVELS))
+        if rc >= 1:
+            pygame.draw.circle(small, core, (c, c), rc)
+        if outline:
+            lw = CLEAR_LINE_PX if clear else BASE_LINE_PX
+            pygame.draw.circle(small, danger, (c, c), r, lw)
+            if clear:
+                pygame.draw.circle(small, pygame.Color(CLEAR_INNER), (c, c), r - lw, 1)
+        img = pygame.transform.scale(small, (2 * size, 2 * size))
+        self._imgs[key] = img
+        return img
+
+    def _pv_floor(self, surf, inner):
+        surf.fill(pygame.Color(PV_FLOOR), inner)
+
+    def _pv_clear_warnings(self, surf, inner, t):
+        """Viðvörun Attack: kjarninn vex og útlínan í völdum stíl."""
+        self._pv_floor(surf, inner)
+        clear = bool(self._value("clear_warnings"))
+        level = int(((t % PV_RING_PERIOD_S) / PV_RING_PERIOD_S) * PV_RING_LEVELS)
+        img = self._ring_img(clear, level)
+        surf.blit(img, img.get_rect(center=inner.center))
+
+    def _pv_telegraph_blink(self, surf, inner, t):
+        """Hringur þar sem óvinur birtist: blikkar 8 Hz þegar á, stöðugur þegar af."""
+        self._pv_floor(surf, inner)
+        clear = bool(self._value("clear_warnings"))
+        if self._value("telegraph_blink"):
+            half = 1.0 / (2 * config.TIMING["telegraph_blink_hz"])
+            if int(t // half) % 2:
+                return
+        img = self._ring_img(clear, 0)
+        surf.blit(img, img.get_rect(center=inner.center))
