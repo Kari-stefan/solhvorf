@@ -589,6 +589,11 @@ class AtmosphereAddon(Addon):
     def _lamp_pos_now(self, alpha):
         p = self.run.player
         rp = p.render_pos(alpha)
+        # ── V11 ── logi lampans eins og hann er teiknaður í ramma Sunnu (Player.lamp_offset)
+        lamp_offset = getattr(p, "lamp_offset", None)
+        off = lamp_offset() if lamp_offset is not None else None
+        if off is not None:
+            return round(rp.x) + off[0], round(rp.y) + off[1]
         dx = LAMP_OFFSET[0] if p.facing >= 0 else LAMP_OFFSET_LEFT
         ax, ay = self._lamp_anim_offset(p)
         return round(rp.x) + dx + ax, round(rp.y) + LAMP_OFFSET[1] + ay
@@ -1002,7 +1007,8 @@ class AtmosphereAddon(Addon):
     def _sunna_hole(self, layer, alpha, ox, oy):
         """V12: bjarmalagið margfaldað (BLEND_RGB_MULT) með skuggamynd Sunnu: innan
         hennar helst SUNNA_HALO_KEEP / 255 af bjarmanum, utan hennar breytist ekkert.
-        Logi lampans og ryk eru teiknuð á eftir og haldast."""
+        Logi lampans og ryk eru teiknuð á eftir og haldast. V11: vopnið í hendi hennar
+        (Player.held_weapon) er hluti af skuggamyndinni."""
         keep = SUNNA_HALO_KEEP
         if keep >= 255:
             return
@@ -1010,8 +1016,14 @@ class AtmosphereAddon(Addon):
         if got is None:
             return
         frame, pos = got
-        mask = _silhouette(frame)
-        w, h = mask.get_size()
+        parts = [(_silhouette(frame), pos)]
+        held = self._sunna_held(alpha, ox, oy)                  # ── V11 ──
+        if held is not None:
+            parts.append((_silhouette(held[0]), held[1]))
+        rect = pygame.Rect(pos, parts[0][0].get_size())
+        for mask, at in parts[1:]:
+            rect.union_ip(pygame.Rect(at, mask.get_size()))
+        w, h = rect.size
         buf = self._sil_buf
         if buf is None or buf.get_width() < w or buf.get_height() < h:
             bw, bh = SUNNA_SIL_BUF
@@ -1019,8 +1031,25 @@ class AtmosphereAddon(Addon):
                 bw, bh = max(bw, buf.get_width()), max(bh, buf.get_height())
             buf = self._sil_buf = _surface((max(bw, w), max(bh, h)))
         k = max(0, int(keep))
-        mask.to_surface(buf, setcolor=(k, k, k), unsetcolor=WHITE)
-        layer.blit(buf, pos, (0, 0, w, h), special_flags=pygame.BLEND_RGB_MULT)
+        buf.fill(WHITE, (0, 0, w, h))
+        for mask, at in parts:
+            mask.to_surface(buf, setcolor=(k, k, k), unsetcolor=None,
+                            dest=(at[0] - rect.x, at[1] - rect.y))
+        layer.blit(buf, rect.topleft, (0, 0, w, h), special_flags=pygame.BLEND_RGB_MULT)
+
+    def _sunna_held(self, alpha, ox, oy):
+        """V11: (mynd, staða) vopnsins í hendi Sunnu eins og Player.draw teiknar það, eða None."""
+        p = self.run.player
+        held_weapon = getattr(p, "held_weapon", None)
+        if held_weapon is None or getattr(p, "hurt_blink_hidden", False):
+            return None
+        try:
+            img = p.sprite_image()
+            sx, sy = p.screen_pos((ox, oy), alpha)
+            left, top = p.sprite_topleft(img, sx, sy)
+            return held_weapon(left, top, p.anim_pose())
+        except Exception:               # noqa: BLE001 (aðeins útlit)
+            return None
 
     # ── Logar ────────────────────────────────────
     def _draw_flames(self, layer, ox, oy, visible):

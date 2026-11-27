@@ -206,6 +206,10 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             if old_scope is not None:
                 old_scope.close()
             self._event_scope = self.game.events.scope()
+            # Ákvörðun C (samsetning bylgju 2): músin er ónotuð við upphaf runs
+            inp = getattr(self.game, "input", None)
+            if inp is not None and hasattr(inp, "mouse_used"):
+                inp.mouse_used = False
         seed = WORLD["fallback_seed"] if seed is None else int(seed)
         self.addons = AddonHost(self, classes=())
         meta = getattr(self.game, "meta", None)
@@ -1049,6 +1053,9 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         # 1. Input
         player.move_input = inp.move_vector()
         player.aim = inp.aim_world(self.camera.offset())
+        # Ákvörðun C (samsetning bylgju 2): stefnan fylgir miðun aðeins eftir að músin var
+        # notuð í runinu, annars síðustu hreyfingu (aðeins útlit)
+        player.look_from_aim = getattr(inp, "mouse_used", True)
         weapon = player.weapon
         if weapon is not None:
             self.collision.rebuild(self.enemies)
@@ -1160,8 +1167,14 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         ps.update(dt)
         player = self.player
         ox, oy = self.camera.offset()
-        lx = player.pos.x + LAMP_EMBER_OFFSET[0] * player.facing
-        ly = player.pos.y + LAMP_EMBER_OFFSET[1]
+        # Ákvörðun E (samsetning bylgju 2): glóðirnar frá loga lampans í teiknuðum ramma
+        # Sunnu (Player.lamp_offset) þegar hann er til, annars eins og áður
+        off = player.lamp_offset() if hasattr(player, "lamp_offset") else None
+        if off is not None:
+            lx, ly = player.pos.x + off[0], player.pos.y + off[1]
+        else:
+            lx = player.pos.x + LAMP_EMBER_OFFSET[0] * player.facing
+            ly = player.pos.y + LAMP_EMBER_OFFSET[1]
         ps.emit_rate("ember", (lx, ly), dt)
         x0, y0 = ox - LIGHT_CULL_MARGIN, oy - LIGHT_CULL_MARGIN
         x1, y1 = ox + VIEW[0] + LIGHT_CULL_MARGIN, oy + VIEW[1] + LIGHT_CULL_MARGIN

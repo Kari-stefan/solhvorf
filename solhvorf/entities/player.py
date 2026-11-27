@@ -105,6 +105,10 @@ class Player(Actor):
         self._afterimages_spawned = 0
         self.afterimages = []       # [pos: Vector2, rammanafn, speglun: bool, age_ms: float]
         self._death_look = None     # V11: stefnan fryst við dauða (líkið speglast ekki)
+        # Ákvörðun C (samsetning bylgju 2): RunState og HubState setja look_from_aim =
+        # InputManager.mouse_used í hverju skrefi; False → stefnan úr síðustu hreyfingu.
+        self.look_from_aim = True
+        self._move_look = Vector2(0, 0)     # síðasta hreyfingarstefna (ganga eða Dash)
         self.flare_anim_ms = None   # V11: tími frá síðasta Blossa (aðeins hreyfimynd)
         self.target_prop = None     # næsti Prop innan interact_radius (RunState setur)
         self.weapon = None
@@ -201,6 +205,7 @@ class Player(Actor):
         self.iframes_ms = max(self.iframes_ms, float(PLAYER["dash_iframes_ms"]))
         self._afterimages_spawned = 0
         self._update_facing(self.dash_dir.x)
+        self._move_look = Vector2(self.dash_dir)     # ákvörðun C: síðasta hreyfing
         self._emit("dash_used", cooldown_ms=self.dash_cooldown_ms, pos=Vector2(self.pos))
         return True
 
@@ -375,6 +380,7 @@ class Player(Actor):
         if direction.length_squared() > 0:
             direction.normalize_ip()
             self._update_facing(direction.x)
+            self._move_look = Vector2(direction)     # ákvörðun C: síðasta hreyfing
         desired = direction * (self.walk_speed * self.slow_mult)
         dt = walk_ms / 1000.0
         if self.on_ice():
@@ -407,12 +413,18 @@ class Player(Actor):
         facing (frávik frá PLAN-V3.md, sjá skýrslu V11: lampinn og vopnahöndin skipta ekki
         um hlið þegar músin fer yfir lóðréttu línuna fyrir ofan eða neðan Sunnu).
         Reiknað við hverja notkun (aim er sett í hverju update), svo stefnan fylgir alltaf
-        miðun og facing; fryst við dauða. facing breytist ekki."""
+        miðun og facing; fryst við dauða. facing breytist ekki.
+        Ákvörðun C (samsetning bylgju 2): look_from_aim False (músin hvorki hreyfð né
+        smellt í runinu) → sama regla á síðustu hreyfingarstefnu (_move_look; kyrr: sú
+        síðasta; engin enn: á hlið eftir facing) en ekki á miðun."""
         frozen = self._death_look
         if frozen is not None:
             return frozen
-        dx = self.aim[0] - self.pos.x
-        dy = self.aim[1] - self.pos.y
+        if self.look_from_aim:
+            dx = self.aim[0] - self.pos.x
+            dy = self.aim[1] - self.pos.y
+        else:
+            dx, dy = self._move_look.x, self._move_look.y
         if abs(dx) >= abs(dy):
             return "s", (dx < 0 if dx != 0 else self.facing < 0)
         return ("u" if dy < 0 else "d"), self.facing < 0

@@ -1183,6 +1183,8 @@ class HubState(GameState):
             inp = game.input
             player.move_input = inp.move_vector()
             player.aim = inp.aim_world(self.camera.offset())
+            # Ákvörðun C (samsetning bylgju 2): stefnan úr miðun aðeins ef músin var notuð
+            player.look_from_aim = getattr(inp, "mouse_used", True)
             # Ekkert vopn og enginn Blossi í baðstofunni: inntakið gerir ekkert.
             for action in ("primary", "secondary", "flare"):
                 inp.consume(action)
@@ -1213,8 +1215,14 @@ class HubState(GameState):
         ps = self.particles
         ps.update(dt)
         p = self.player
-        ps.emit_rate("ember", (p.pos.x + LAMP_EMBER_OFFSET[0] * p.facing,
-                               p.pos.y + LAMP_EMBER_OFFSET[1]), dt)
+        # Ákvörðun E (samsetning bylgju 2): frá loga lampans í teiknuðum ramma Sunnu
+        # (Player.lamp_offset) þegar hann er til, annars eins og áður
+        off = p.lamp_offset() if hasattr(p, "lamp_offset") else None
+        if off is not None:
+            ps.emit_rate("ember", (p.pos.x + off[0], p.pos.y + off[1]), dt)
+        else:
+            ps.emit_rate("ember", (p.pos.x + LAMP_EMBER_OFFSET[0] * p.facing,
+                                   p.pos.y + LAMP_EMBER_OFFSET[1]), dt)
         h = self.hearth
         ps.emit_rate("brazier", (h.pos.x + HEARTH_FLAME_OFFSET[0],
                                  h.pos.y + HEARTH_FLAME_OFFSET[1]), dt, key=h)

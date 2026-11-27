@@ -14,7 +14,9 @@ rammans (HAND_ANCHORS, gridhnit 16 × 16 ramma Sunnu; x speglast þegar ramminn 
 speglaður). Vopn sem á ekki `hw_<id>_e` og `hw_<id>_ne` er ekki teiknað.
 
 Áttin er sú af átta sem er næst miðun. Í sveiflu (swing_ms 0–120) er hún miðun − arc/2,
-miðun og miðun + arc/2 við 0, 40 og 80 ms (miðun sveiflunnar: `swing_angle`). Atgeir:
+miðun og miðun + arc/2 við 0, 40 og 80 ms (miðun sveiflunnar: `swing_angle`); þegar
+Sunna snýr til vinstri (look_flip) speglast sveiflan, + arc/2 → − arc/2, svo hún sé alltaf
+niðurhögg séð frá henni (ákvörðun D, samsetning bylgju 2). Atgeir:
 höndin er tóm meðan `secondary_cd_ms > 0` (atgeirinn er á flugi eftir kast). Slöngva:
 áttin skiptir milli k og k + 1 á 60 ms fresti meðan `primary_cd_ms > 0`. Galdrastafur:
 oddurinn (`*`) er líka teiknaður á emissive-lagið (Player.draw_emissive).
@@ -75,19 +77,23 @@ def dir_index(angle_deg):
     return int(math.floor(angle_deg / DIR_DEG + 0.5)) % DIRECTIONS
 
 
-def swing_offset(weapon):
-    """Hliðrun sveiflunnar frá miðun (gráður): −arc/2, 0 eða +arc/2; None utan sveiflu."""
+def swing_offset(weapon, flip=False):
+    """Hliðrun sveiflunnar frá miðun (gráður): −arc/2, 0 eða +arc/2; None utan sveiflu.
+    Ákvörðun D (samsetning bylgju 2): flip (look_flip, Sunna snýr til vinstri) speglar
+    sveifluna, +arc/2 → −arc/2, svo hún sé alltaf niðurhögg séð frá Sunnu."""
     ms = getattr(weapon, "swing_ms", None)
     if ms is None or not 0 <= ms < SWING_MS:
         return None
     arc = float(weapon.cfg.get("lmb", {}).get("arc", 0.0))
     step = sum(1 for t in SWING_STEPS_MS if ms >= t) - 1          # 0, 1, 2
-    return (step - 1) * arc / 2.0
+    off = (step - 1) * arc / 2.0
+    return -off if flip else off
 
 
-def direction(weapon):
-    """Átt vopnsins (0–7) eftir miðun, sveiflu og snúningi Slöngvu."""
-    off = swing_offset(weapon)
+def direction(weapon, flip=False):
+    """Átt vopnsins (0–7) eftir miðun, sveiflu og snúningi Slöngvu; flip speglar
+    sveifluna (ákvörðun D)."""
+    off = swing_offset(weapon, flip)
     if off is not None:
         k = dir_index(weapon.swing_angle + off)
     else:
@@ -164,7 +170,7 @@ def placed(assets, weapon, look, flip, left, top, dx=0, dy=0, eyes=False):
     efra vinstra horn óbreyttrar rammamyndar (með útlínu), (dx, dy) hliðrun stöðunnar."""
     if not visible(weapon):
         return None
-    img, (gx, gy) = image(assets, weapon.weapon_id, direction(weapon), eyes=eyes)
+    img, (gx, gy) = image(assets, weapon.weapon_id, direction(weapon, flip), eyes=eyes)
     ax, ay = anchor(look, flip)
     hx = left + 1 + ax + dx
     hy = top + 1 + ay + dy

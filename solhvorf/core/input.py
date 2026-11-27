@@ -43,11 +43,24 @@ class InputManager:
         for button, action in MOUSE_ACTIONS.items():
             self.action_inputs.setdefault(action, set()).add(("m", button))
 
-        self.mouse_pos = (0, 0)
+        self._mouse_pos = (0, 0)
+        # Ákvörðun C (samsetning bylgju 2): músin hefur hreyfst eða verið smellt (hver
+        # ný staða músar, líka bein stilling mouse_pos); RunState núllar við upphaf runs.
+        self.mouse_used = False
         self._down = set()          # inntök sem eru niðri: ("k", kóði) / ("m", takki)
         self._pressed = set()       # aðgerðir sem fóru niður í þessum ramma
         self._released = set()      # aðgerðir sem fóru upp í þessum ramma
         self._buffer = {}           # aðgerð -> ms eftir
+
+    @property
+    def mouse_pos(self):
+        return self._mouse_pos
+
+    @mouse_pos.setter
+    def mouse_pos(self, pos):
+        """Ný staða músar (MOUSEMOTION, MOUSEBUTTONDOWN/UP eða bein stilling): mouse_used."""
+        self._mouse_pos = pos
+        self.mouse_used = True
 
     # ── Rammi ─────────────────────────────────────
     def begin_frame(self):
@@ -94,6 +107,7 @@ class InputManager:
         elif t == pygame.MOUSEBUTTONDOWN:
             if hasattr(event, "pos"):
                 self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
+            self.mouse_used = True                  # ákvörðun C: smellt (líka án pos)
             self._press(("m", event.button))
         elif t == pygame.MOUSEBUTTONUP:
             if hasattr(event, "pos"):

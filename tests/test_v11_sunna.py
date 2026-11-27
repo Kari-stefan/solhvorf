@@ -463,8 +463,13 @@ def _halo_run():
     run.player.iframes_ms = 1e9
     run.player.lantern.drain_mult = 0.0
     run.player.lantern.oil = float(run.player.lantern.max_oil)
+    # Ákvörðun C (samsetning bylgju 2): músin notuð í runinu, svo stefnan fylgi miðun
+    # (p.aim) eins og prófin hér gera ráð fyrir; án hennar ræður síðasta hreyfing.
+    game.input.process_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(640, 360),
+                                                rel=(0, 0), buttons=(0, 0, 0)))
     for _ in range(5):
         run.update(FIXED_DT)
+    assert run.player.look_from_aim is True
     return game, run
 
 
@@ -570,3 +575,263 @@ def test_no_new_surface_after_warmup(monkeypatch):
             monkeypatch.undo()
         assert anim.build_count() == built and handheld.cache_size() == held, weapon
         assert not made, (weapon, made[:5])
+
+
+# ── Samsetning bylgju 2: ákvarðanir C, D og E ──────
+def _key(etype, name):
+    return pygame.event.Event(etype, key=pygame.key.key_code(name), mod=0, unicode="",
+                              scancode=0)
+
+
+def _walk(p, move, steps=3):
+    for _ in range(steps):
+        p.move_input = Vector2(move)
+        p.update(FIXED_DT)
+
+
+def test_look_from_movement_without_mouse():
+    """C: look_from_aim False → stefnan úr síðustu hreyfingu, ekki miðun; kyrr: sú
+    síðasta; engin hreyfing enn: á hlið eftir facing."""
+    _, p = _world()
+    p.look_from_aim = False
+    p.aim = p.pos + Vector2(-60, -50)           # miðun upp til vinstri: hunsuð
+    p.facing = 1
+    _walk(p, (0, 0), 1)
+    assert (p.look, p.look_flip) == ("s", False)
+    p.facing = -1
+    assert (p.look, p.look_flip) == ("s", True)
+    p.facing = 1
+    for move, look, flip in (((1, 0), "s", False), ((-1, 0), "s", True),
+                             ((0, -1), "u", True), ((0, 1), "d", True),
+                             ((1, 0), "s", False), ((0, -1), "u", False),
+                             ((1, 1), "s", False), ((-1, 1), "s", True)):
+        _walk(p, move)
+        p.aim = p.pos + Vector2(-60, -50)
+        assert (p.look, p.look_flip) == (look, flip), move
+        assert p.frame_name().startswith(f"sunna_{look}_walk"), move
+        _walk(p, (0, 0), 2)                     # kyrr: síðasta stefna helst
+        assert (p.look, p.look_flip) == (look, flip), move
+        assert p.frame_name().startswith(f"sunna_{look}_idle"), move
+    # Dash er hreyfing: stefnan fylgir Dash (líka án move_input, þá í átt miðunar)
+    p.move_input = Vector2(0, 1)
+    assert p.dash()
+    p.update(FIXED_DT)
+    assert p.look == "d" and p.frame_name() == "sunna_d_dash"
+    # Músin notuð: miðun ræður aftur (V11)
+    p.look_from_aim = True
+    p.aim = p.pos + Vector2(-60, -5)
+    assert (p.look, p.look_flip) == ("s", True)
+    # Dauði frystir stefnuna eins og áður
+    p.look_from_aim = False
+    _walk(p, (1, 0), 30)
+    p.iframes_ms = 0.0
+    p.hp = 1
+    p.take_damage(1, "lava")
+    assert p.dead
+    frozen = (p.look, p.look_flip)
+    p.look_from_aim = True
+    p.aim = p.pos + Vector2(-60, 0)
+    assert (p.look, p.look_flip) == frozen
+
+
+def test_input_mouse_used_flag():
+    """C: InputManager.mouse_used verður satt við hreyfingu, smell eða nýja stöðu músar;
+    lyklar breyta því ekki."""
+    from solhvorf.core.input import InputManager
+    im = InputManager()
+    assert im.mouse_used is False and im.mouse_pos == (0, 0)
+    im.process_event(_key(pygame.KEYDOWN, "d"))
+    im.process_event(_key(pygame.KEYUP, "d"))
+    im.process_event(pygame.event.Event(pygame.WINDOWFOCUSLOST))
+    assert im.mouse_used is False
+    im.process_event(pygame.event.Event(pygame.MOUSEMOTION, pos=(10, 20), rel=(0, 0),
+                                        buttons=(0, 0, 0)))
+    assert im.mouse_used is True and im.mouse_pos == (10, 20)
+    im.mouse_used = False
+    im.process_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1))   # án pos
+    assert im.mouse_used is True and im.held("primary")
+    im.mouse_used = False
+    im.mouse_pos = (5, 6)                       # bein stilling (senur: aim())
+    assert im.mouse_used is True and im.mouse_pos == (5, 6)
+
+
+def _run_game():
+    from solhvorf.config import WORLD
+    from solhvorf.game import Game
+    from solhvorf.states.run import RunState
+    game = Game(headless=True, save_path=None, audio=False)
+    game.input.mouse_used = True                # úr valmynd: núllast við upphaf runs
+    run = RunState(game)
+    game.stack.switch(run, seed=WORLD["fallback_seed"], biome_index=1)
+    run.player.iframes_ms = 1e9
+    return game, run
+
+
+def test_run_look_follows_mouse_only_after_use():
+    """C í runi: músin ónotuð við upphaf runs → Sunna snýr eftir hreyfingu (ekki upp til
+    vinstri að músinni í (0, 0)); eftir MOUSEMOTION gildir miðun; nýtt run núllar."""
+    from solhvorf.config import SCALE, WORLD
+    from solhvorf.states.run import RunState
+    game, run = _run_game()
+    try:
+        inp = game.input
+        assert inp.mouse_used is False
+        p = run.player
+        inp.process_event(_key(pygame.KEYDOWN, "d"))
+        for _ in range(4):
+            run.update(FIXED_DT)
+        assert p.look_from_aim is False
+        aim = p.aim - p.pos
+        assert aim.x < 0                         # miðunin er til vinstri ...
+        assert (p.look, p.look_flip) == ("s", False)     # ... en hún snýr til hægri
+        inp.process_event(_key(pygame.KEYUP, "d"))
+        inp.process_event(_key(pygame.KEYDOWN, "w"))
+        for _ in range(3):
+            run.update(FIXED_DT)
+        inp.process_event(_key(pygame.KEYUP, "w"))
+        for _ in range(3):
+            run.update(FIXED_DT)
+        assert (p.look, p.look_flip) == ("u", False)     # kyrr: síðasta stefna
+        # Músin hreyfð vinstra megin við Sunnu: miðun ræður
+        ox, oy = run.camera.offset()
+        target = p.pos + Vector2(-120, 0)
+        inp.process_event(pygame.event.Event(
+            pygame.MOUSEMOTION, pos=(int((target.x - ox) * SCALE), int((target.y - oy) * SCALE)),
+            rel=(0, 0), buttons=(0, 0, 0)))
+        run.update(FIXED_DT)
+        assert inp.mouse_used is True and p.look_from_aim is True
+        assert (p.look, p.look_flip) == ("s", True)
+        # Nýtt run: músin ónotuð aftur
+        game.stack.switch(RunState(game), seed=WORLD["fallback_seed"], biome_index=2)
+        assert inp.mouse_used is False
+    finally:
+        game.close()
+
+
+def test_hub_look_follows_mouse_flag():
+    """C í baðstofunni: player.look_from_aim fylgir InputManager.mouse_used."""
+    from solhvorf.game import Game
+    from solhvorf.states.hub import HubState
+    game = Game(headless=True, save_path=None, audio=False)
+    try:
+        hub = HubState(game)
+        game.stack.switch(hub)
+        game.input.mouse_used = False
+        hub.update(FIXED_DT)
+        assert hub.player.look_from_aim is False
+        game.input.mouse_used = True
+        hub.update(FIXED_DT)
+        assert hub.player.look_from_aim is True
+    finally:
+        game.close()
+
+
+@pytest.mark.parametrize("weapon", ("atgeir", "sax", "stafur"))
+def test_swing_mirrored_by_look_flip(weapon):
+    """D: sveiflan er alltaf niðurhögg séð frá Sunnu: til hægri −arc/2 → +arc/2, til
+    vinstri (look_flip) öfugt; utan sveiflu skiptir speglun engu."""
+    _, p = _world(weapon)
+    w = p.weapon
+    arc = WEAPONS[weapon]["lmb"]["arc"]
+    steps = ((0, -arc / 2), (40, 0), (80, arc / 2))
+    for angle, flip in ((0.0, False), (180.0, True)):
+        w.swing_angle = angle
+        dirs = []
+        for ms, off in steps:
+            w.swing_ms = float(ms)
+            assert handheld.swing_offset(w) == pytest.approx(off)
+            assert handheld.swing_offset(w, flip) == pytest.approx(-off if flip else off)
+            k = handheld.direction(w, flip)
+            assert k == handheld.dir_index(angle + (-off if flip else off)), (ms, flip)
+            dirs.append(k)
+        # Niðurhögg: frá efri áttinni (5, 6, 7 = NV, N, NA) í þá neðri (1, 2, 3)
+        ys = [math_sin_deg(handheld.DIR_DEG * k) for k in dirs]
+        assert ys[0] < ys[-1], (weapon, flip, dirs)
+    w.swing_ms = None
+    _aim_at(p, 180)
+    assert handheld.direction(w, True) == handheld.direction(w) == 4
+
+
+def math_sin_deg(deg):
+    import math
+    return math.sin(math.radians(deg))
+
+
+def test_held_weapon_uses_mirrored_swing():
+    """D: Player.held_weapon (og þar með Player.draw og gat bjarmans) notar speglaða
+    sveiflu þegar Sunna snýr til vinstri."""
+    _, p = _world("atgeir")
+    _settle(p, 180)
+    assert (p.look, p.look_flip) == ("s", True)
+    w = p.weapon
+    arc = WEAPONS["atgeir"]["lmb"]["arc"]
+    w.swing_angle, w.swing_ms = 180.0, 0.0
+    img, _pos = _placed(p)
+    want, _grip = handheld.image(Entity.assets, "atgeir", handheld.dir_index(180.0 + arc / 2))
+    assert img is want
+    unmirrored, _ = handheld.image(Entity.assets, "atgeir", handheld.dir_index(180.0 - arc / 2))
+    assert img is not unmirrored
+
+
+def _ember_calls(ps):
+    calls = []
+    real = ps.emit_rate
+
+    def spy(preset, pos, dt, *a, **k):
+        if preset == "ember":
+            calls.append((float(pos[0]), float(pos[1])))
+        return real(preset, pos, dt, *a, **k)
+
+    ps.emit_rate = spy
+    return calls
+
+
+def test_run_embers_from_lamp_offset():
+    """E: glóðir lampans í runi koma frá loga lampans í teiknuðum ramma
+    (player.pos + lamp_offset()), annars eins og áður (LAMP_EMBER_OFFSET * facing)."""
+    from solhvorf.states.run_parts import LAMP_EMBER_OFFSET
+    game, run = _run_game()
+    try:
+        p = run.player
+        calls = _ember_calls(run.particles)
+        for facing, deg in ((1, 0), (-1, 180)):
+            p.facing = facing
+            _aim_at(p, deg)
+            off = p.lamp_offset()
+            assert off is not None
+            calls.clear()
+            run._update_particles(1.0)
+            assert calls == [(p.pos.x + off[0], p.pos.y + off[1])], facing
+        p.lamp_offset = lambda: None            # enginn logi (t.d. sunna_death_3)
+        calls.clear()
+        run._update_particles(1.0)
+        assert calls == [(p.pos.x + LAMP_EMBER_OFFSET[0] * p.facing,
+                          p.pos.y + LAMP_EMBER_OFFSET[1])]
+    finally:
+        game.close()
+
+
+def test_hub_embers_from_lamp_offset():
+    """E í baðstofunni: sama regla og í runi."""
+    from solhvorf.game import Game
+    from solhvorf.states.hub import LAMP_EMBER_OFFSET, HubState
+    game = Game(headless=True, save_path=None, audio=False)
+    try:
+        hub = HubState(game)
+        game.stack.switch(hub)
+        p = hub.player
+        calls = _ember_calls(hub.particles)
+        for facing in (1, -1):
+            p.facing = facing
+            off = p.lamp_offset()
+            assert off is not None
+            calls.clear()
+            hub._update_particles(1.0)
+            assert calls == [(p.pos.x + off[0], p.pos.y + off[1])], facing
+        p.lamp_offset = lambda: None
+        calls.clear()
+        hub._update_particles(1.0)
+        assert calls == [(p.pos.x + LAMP_EMBER_OFFSET[0] * p.facing,
+                          p.pos.y + LAMP_EMBER_OFFSET[1])]
+    finally:
+        game.close()
