@@ -419,6 +419,7 @@ class SaveManager:
     def __init__(self, path=SAVE_PATH):
         self.path = None if path is None else os.fspath(path)
         self.last_error = None
+        self.created_new = False        # ── V09 ── síðasta load() fann enga vistun
         self.notices = []               # V08: [(lykill, dict)] sem load() fyllir
         # Ákvörðun B: save.json er til en ólæsileg (OSError) → save() skrifar ekkert
         self.read_only = False
@@ -449,6 +450,7 @@ class SaveManager:
 
     # ── Hleðsla ───────────────────────────────────
     def load(self):
+        self.created_new = False        # ── V09 ──
         self.notices = []
         self.read_only = False
         if self.path is None:
@@ -459,6 +461,7 @@ class SaveManager:
         if problem == _MISSING:
             data = default_save()
             self.save(data)
+            self.created_new = True     # ── V09 ── hvorki notendamappa né eldri save/
             return data
         if problem == _UNREADABLE:      # t.d. engin leshemild: sjálfgildi, ekkert skrifað
             # Ákvörðun B: skráin er til en verður ekki lesin (læst, aðgangur bannaður):

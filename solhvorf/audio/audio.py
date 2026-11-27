@@ -266,7 +266,9 @@ class AudioManager:
         if snd is None or sound_id in sounds.LOOP_IDS:
             return False
         self.requests[sound_id] = self.requests.get(sound_id, 0) + 1
-        if self.settings["muted"]:
+        # Samsetning bylgju 2 (ákvörðun aðallotu, V09): meðan pause() gildir fer ekkert
+        # nýtt hljóð af stað; beiðnin er talin eins og þögguð.
+        if self.settings["muted"] or self._paused:
             self._drop(sound_id, "muted")
             return False
         retrigger_ms, max_same = policy.limits_of(sound_id)
@@ -300,10 +302,14 @@ class AudioManager:
 
     # ── Tónlist ───────────────────────────────────
     def set_music(self, loop_id):
-        """Lykkja á rás 0 (None = þögn); skipt með CROSSFADE_MS crossfade."""
+        """Lykkja á rás 0 (None = þögn); skipt með CROSSFADE_MS crossfade. Samsetning
+        bylgju 2 (V09): meðan pause() gildir er lykkjan aðeins valin; hún fer af stað
+        í update() eftir resume()."""
         if not self.enabled or loop_id == self.music:
             return
         self.music = loop_id
+        if self._paused:
+            return
         try:
             self._update_music(0.0)
             self._refresh_volumes()
@@ -332,7 +338,8 @@ class AudioManager:
             ch.stop()
             self._music_on = None
         if self._music_on is None:
-            if self.music is None or not self._start_music():
+            # Samsetning bylgju 2 (V09): engin ný lykkja meðan pause() gildir
+            if self.music is None or self._paused or not self._start_music():
                 return
         if self._music_gain < 1.0:
             self._music_gain = min(1.0, self._music_gain + ms / MUSIC_FADE_MS)

@@ -69,6 +69,8 @@ FOCUS_LOST_EVENTS = (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED)
 FOCUS_GAINED_EVENTS = (pygame.WINDOWFOCUSGAINED, pygame.WINDOWRESTORED)
 WINDOW_BG = (0, 0, 0)                   # utan um ramma skjásins í glugganum
 CURSOR_CROSS, CURSOR_ARROW = "cross", "arrow"
+# Samsetning bylgju 2 (ákvörðun aðallotu, V09): gluggann má ekki minnka niður fyrir þetta
+MIN_WINDOW_SIZE = VIEW_PX               # 640 × 360
 
 
 class Game:
@@ -255,8 +257,21 @@ class Game:
                                                   vsync=int(self._vsync_on))
         except pygame.error:
             self.window = pygame.display.set_mode(size, pygame.RESIZABLE, vsync=0)
+        self._set_minimum_size()
         self.screen = pygame.Surface(WINDOW).convert()
         self._layout()
+
+    def _set_minimum_size(self):
+        """Samsetning bylgju 2 (ákvörðun aðallotu, V09): glugginn verður ekki minni en
+        MIN_WINDOW_SIZE (640 × 360). set_mode núllar mörkin, svo þetta er kallað eftir
+        hvert set_mode (_open_window, _apply_vsync); fullscreen af og á heldur þeim.
+        Headless: ekkert."""
+        if self.headless:
+            return
+        try:
+            self._get_sdl_window().minimum_size = MIN_WINDOW_SIZE
+        except (pygame.error, AttributeError):
+            pass
 
     @staticmethod
     def _usable_area():
@@ -634,6 +649,7 @@ class Game:
         except pygame.error:
             return
         self._sdl_window = None
+        self._set_minimum_size()       # samsetning bylgju 2: set_mode núllaði mörkin
         self._fullscreen_on = False    # nýr gluggi byrjar ekki í fullscreen
         self._layout()
         if was_fullscreen:

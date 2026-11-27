@@ -863,6 +863,18 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if self.guide is not None:          # ── V10 ── neitun (Q, RMB) og Tab-ábendingin
             self.guide.handle_input(inp)
 
+    # ── V09 ── glugginn missti fókus (Game._on_focus_lost, stillingin auto_pause)
+    def on_focus_lost(self):
+        """v3 · V09: Alt+Tab eða lágmörkun opnar pásu eins og Esc, ef runið er efst,
+        Sunna lifir og dauðaröðin er ekki hafin."""
+        game = self.game
+        if game.stack.top is not self or self._death_ms is not None:
+            return
+        if self.player is None or self.player.dead:
+            return
+        from .pause import PauseState
+        game.stack.push(PauseState(game), run=self)
+
     # ── Uppfærsla (röð kafla 22) ──────────────────
     def _nearest_prop(self):
         best, best_d2 = None, PLAYER["interact_radius"] ** 2

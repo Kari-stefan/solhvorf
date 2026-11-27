@@ -228,6 +228,59 @@ def test_audio_pause_resume(monkeypatch):
     assert calls == ["pause", "unpause"]
 
 
+def test_paused_audio_starts_nothing():
+    """Samsetning bylgju 2 (ákvörðun aðallotu): meðan pause() gildir fara play() og
+    set_music ekki af stað; beiðni play() telst dropped[id]["muted"]; valin lykkja fer
+    af stað í update() eftir resume()."""
+    from solhvorf.audio import sounds
+    from solhvorf.audio.audio import AudioManager, RESERVED_CHANNELS
+    from solhvorf.core.events import EventBus
+    frame = 1 / 60
+    a = AudioManager(events=EventBus(), settings={"master_volume": 0.8, "sfx_volume": 0.5,
+                                                  "music_volume": 0.6, "muted": False})
+    assert a.init() is True
+    pygame.mixer.stop()
+    assert a.load_all() == len(sounds.ALL_IDS)
+    n = pygame.mixer.get_num_channels()
+
+    def busy():
+        return [i for i in range(n) if pygame.mixer.Channel(i).get_busy()]
+
+    try:
+        a.pause()
+        assert a.play("hit") is False and a.play("swing") is False
+        assert a.requests == {"hit": 1, "swing": 1}
+        assert a.dropped == {"hit": {"muted": 1}, "swing": {"muted": 1}}
+        assert a.counts == {}
+        a.events.emit("floor_entered", biome=1)          # set_music("drone_hraun")
+        a.events.emit("room_cleared")                     # play("room_clear")
+        a.events.flush()
+        assert a.music == "drone_hraun" and a.dropped["room_clear"] == {"muted": 1}
+        for _ in range(30):
+            a.update(frame)
+        assert busy() == [] and a._music_on is None
+        a.resume()
+        a.update(frame)
+        assert a._music_on == "drone_hraun" and busy() == [0]
+        assert a.play("hit") is True and a.last_channel.id >= RESERVED_CHANNELS
+        assert a.counts == {"hit": 1}
+        # Skipt um lykkju í bið: sú gamla dofnar, sú nýja fer ekki af stað fyrr en eftir
+        # resume()
+        a.pause()
+        a.set_music("drone_is")
+        for _ in range(60):
+            a.update(frame)
+        assert a._music_on is None and not pygame.mixer.Channel(0).get_busy()
+        a.resume()
+        a.update(frame)
+        assert a._music_on == "drone_is" and pygame.mixer.Channel(0).get_busy()
+        for sid, asked in a.requests.items():
+            assert asked == a.counts.get(sid, 0) + sum(a.dropped.get(sid, {}).values())
+    finally:
+        a.resume()
+        a.stop()
+
+
 # ── Headless: óbreytt leið ────────────────────────
 def test_headless_window_is_screen(monkeypatch):
     game = _game()
@@ -466,6 +519,7 @@ out["desktop"] = list(pygame.display.get_desktop_sizes()[0])
 out["start_fullscreen"] = game._start_fullscreen
 out["fullscreen_on"] = game._fullscreen_on
 out["start_window"] = list(game.window.get_size())
+min_size_start = list(game._get_sdl_window().minimum_size)     # samsetning bylgju 2
 
 # fullscreen af og á (Window.set_windowed / set_fullscreen)
 game._apply_fullscreen(False)
@@ -474,6 +528,7 @@ out["windowed_rect"] = list(game.view_rect)
 game._apply_fullscreen(True)
 out["fs_size"] = list(game.window.get_size())
 out["fs_rect"] = list(game.view_rect)
+min_size_fs = list(game._get_sdl_window().minimum_size)        # samsetning bylgju 2
 
 # Alt+Enter: stillingin víxlast og Enter fer ekki í InputManager
 before = game.settings["fullscreen"]
@@ -561,6 +616,15 @@ out["minimized_flips"] = len(flips)
 game.step_frame(FIXED_DT, [pygame.event.Event(pygame.WINDOWRESTORED)])
 out["restored_flips"] = len(flips)
 pygame.display.flip = real_flip
+
+# Samsetning bylgju 2: minnsta stærð gluggans 640 × 360, líka eftir nýtt vsync
+out["min_size_start"] = min_size_start
+out["min_size_fs"] = min_size_fs
+game._apply_vsync(not game._vsync_on)
+sdl = game._get_sdl_window()
+out["min_size_vsync"] = list(sdl.minimum_size)
+sdl.size = (320, 200)
+out["shrunk_size"] = list(sdl.size)
 game.close()
 pygame.quit()
 print(json.dumps(out))
@@ -636,6 +700,28 @@ def test_windowed_cursor(windowed):
 def test_windowed_minimized_skips_flip(windowed):
     assert windowed["minimized_flips"] == 0
     assert windowed["restored_flips"] == 1
+
+
+def test_windowed_minimum_size(windowed):
+    """Samsetning bylgju 2 (ákvörðun aðallotu): glugginn verður ekki minni en
+    640 × 360, frá ræsingu, eftir fullscreen af og á og eftir nýtt vsync (set_mode)."""
+    from solhvorf import game as game_mod
+    assert game_mod.MIN_WINDOW_SIZE == (640, 360) == win.VIEW_PX
+    assert windowed["min_size_start"] == [640, 360]
+    assert windowed["min_size_fs"] == [640, 360]
+    assert windowed["min_size_vsync"] == [640, 360]
+    assert windowed["shrunk_size"][0] >= 640 and windowed["shrunk_size"][1] >= 360
+
+
+def test_headless_sets_no_minimum_size(monkeypatch):
+    """Headless: enginn SDL-gluggi sóttur vegna minnstu stærðar."""
+    game = _game()
+    try:
+        monkeypatch.setattr(game, "_get_sdl_window",
+                            lambda: (_ for _ in ()).throw(AssertionError("sótt")))
+        game._set_minimum_size()
+    finally:
+        game.close()
 
 
 # ── main.py, efnispakkinn og senan ────────────────
