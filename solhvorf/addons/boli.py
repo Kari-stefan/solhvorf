@@ -275,7 +275,7 @@ class BoliAddon(Addon):
         self.corner = darkest_corner(run.floor, room, lights, self._prop_tiles())
         hud = getattr(run, "hud", None)
         if hud is not None:
-            hud.banner(strings.BANNERS["boli"])
+            hud.banner(strings.BANNERS["boli"], ms=hud.long_banner_ms())  # V10
         cam = getattr(run, "camera", None)
         if cam is not None:
             cam.add_trauma(BOLI["shake_trauma"])

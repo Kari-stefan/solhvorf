@@ -266,7 +266,7 @@ class Haunts(Addon):
         self.rise_ms = 0.0
         hud = getattr(self.run, "hud", None)
         if hud is not None:
-            hud.banner(strings.BANNERS["haugbui"])
+            hud.banner(strings.BANNERS["haugbui"], ms=hud.long_banner_ms())  # V10
         if self._bus is not None:
             self._bus.emit("telegraph", source_id=HAUG_ID)
 

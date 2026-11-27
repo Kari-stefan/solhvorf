@@ -201,7 +201,7 @@ class MoodsAddon(Addon):
         self.mood.start()
         hud = getattr(run, "hud", None)
         if hud is not None:
-            hud.banner(MOOD_TEXT["banner"][self.mood_id])
+            hud.banner(MOOD_TEXT["banner"][self.mood_id], ms=hud.long_banner_ms())  # V10
 
     # ── Uppfærsla ─────────────────────────────────
     def update(self, dt):

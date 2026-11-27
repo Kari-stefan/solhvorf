@@ -199,7 +199,7 @@ class GaldravedurAddon(Addon):
         self.pending = [[p, ms] for p in spawn_points(run.player.pos, self.angle, run.floor)]
         hud = getattr(run, "hud", None)
         if hud is not None:
-            hud.banner(strings.BANNERS["galdravedur"])
+            hud.banner(strings.BANNERS["galdravedur"], ms=hud.long_banner_ms())  # V10
             # Borðinn lifir þar til Sendingarnar eru komnar inn (og venjulegan tíma á eftir).
             hud.banner_ms = float(hud.banner_ms) + ms
         bus = getattr(run, "bus", None)

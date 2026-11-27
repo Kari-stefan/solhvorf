@@ -12,13 +12,17 @@ klukku (`t`, s) púlsar núverandi herbergi hægt og nýséð herbergi dofna inn
 
 v3 · V02: `marks` (heimshnit, sjálfgefið tómt) eru verur sem varðhundurinn merkir;
 þær teiknast sem 2 × 2 px punktar í COLORS["danger"] á litla kortinu, innan klippingar.
+
+v3 · V10: `blink` (heimshnit eða None) er næsta tunna meðan Skuggabaldur er á ferli
+(GuideDirector setur það): merki í COLORS["focus"] sem blikkar TIMING["low_oil_blink_hz"]
+sinnum á sekúndu á litla kortinu (kyrrt án klukku og á stóru kortunum).
 """
 
 import math
 
 import pygame
 
-from ..config import COLORS, TILE, UI
+from ..config import COLORS, TILE, TIMING, UI
 from .layout import HUD, MINIMAP_SCALE, ROOM_COLORS
 from .widgets import BORDER_PX, draw_panel
 
@@ -34,6 +38,7 @@ ICON_PX_DIV = 2                 # pixill tákns = max(1, scale // 2): 1, 2 og 4 
 ICON_MARGIN = 2                 # táknið teiknast aðeins ef herbergið rúmar það + spássíu
 ICON_CACHE_MAX = 128            # tákn í cache (litir breytast meðan herbergi dofnar inn)
 MARK_PX = 2                     # v3 · V02: merki varðhundsins, 2 × 2 px
+BLINK_MIN_PX = 3                # v3 · V10: tunnumerkið er minnst 3 × 3 px (eins og punkturinn)
 ICONS = {                       # 5 × 5 tákn sérherbergja („#“ = pixill í lit tegundar)
     "chest": ("     ",
               "#####",
@@ -87,6 +92,7 @@ class Minimap:
         self._stairs_floor = None       # id hæðar þar sem stigi er í Boss-sal
         self._stairs_pending = False
         self.marks = []                 # v3 · V02: heimshnit vera sem varðhundurinn merkir
+        self.blink = None               # v3 · V10: næsta tunna meðan Skuggabaldur er á ferli
 
     # ── Hjálparföll ───────────────────────────────
     @staticmethod
@@ -222,6 +228,27 @@ class Minimap:
             y = oy + int(wy / TILE * scale)
             surf.fill(color, (x - half, y - half, MARK_PX, MARK_PX))
 
+    def blink_visible(self, t=None):
+        """Sést tunnumerkið núna? Kveikt fyrri helming hverrar lotu (low_oil_blink_hz);
+        alltaf án klukku."""
+        if self.blink is None:
+            return False
+        if t is None:
+            return True
+        return (t * TIMING["low_oil_blink_hz"]) % 1.0 < 0.5
+
+    def _draw_blink(self, surf, ox, oy, scale, t=None):
+        """v3 · V10: næsta tunna (blink) sem ferningur í COLORS["focus"] með dökkri brún."""
+        if not self.blink_visible(t):
+            return
+        wx, wy = self.blink
+        size = max(BLINK_MIN_PX, scale)
+        box = pygame.Rect(0, 0, size, size)
+        box.center = (ox + int(wx / TILE * scale), oy + int(wy / TILE * scale))
+        pygame.draw.rect(surf, pygame.Color(COLORS["bg"]),
+                         box.inflate(2 * DOT_BORDER_PX, 2 * DOT_BORDER_PX))
+        pygame.draw.rect(surf, pygame.Color(COLORS["focus"]), box)
+
     # ── Lítið kort (HUD-eining 4) ─────────────────
     def draw_small(self, surf, floor, player_pos, reveal_all=False, t=None):
         rect = self.small_rect()
@@ -237,6 +264,7 @@ class Minimap:
         try:
             self._draw_rooms(surf, floor, player_pos, ox, oy, MINIMAP_SCALE, reveal_all, t)
             self._draw_marks(surf, ox, oy, MINIMAP_SCALE)
+            self._draw_blink(surf, ox, oy, MINIMAP_SCALE, t)
             self._draw_dot(surf, player_pos, ox, oy, MINIMAP_SCALE)
         finally:
             surf.set_clip(old_clip)
@@ -274,4 +302,5 @@ class Minimap:
         surf.blit(self._tiles_layer(floor, scale, reveal_all), (ox, oy))
         self._bind_stairs(floor)
         self._draw_rooms(surf, floor, player_pos, ox, oy, scale, reveal_all)
+        self._draw_blink(surf, ox, oy, scale)
         self._draw_dot(surf, player_pos, ox, oy, scale)

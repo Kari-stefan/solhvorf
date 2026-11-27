@@ -170,6 +170,9 @@ HUD = {
     "prompt": {"pos": (640, 570), "size": 24, "align": "center"},        # 14
     "hint": {"pos": (640, 530), "size": 24, "align": "center"},          # ábendingar
     "toast": {"rect": (440, 20, 400, 56)},                               # toast (kafli 14)
+    # ── v3 · V10 ── regluspjald (GuideCard), beint undir borðareitnum (y 76–116);
+    # tvær línur: 74 px hátt (config.GUIDE["card_tall_h"])
+    "guide": {"rect": (392, 124, 496, 56)},
 }
 # Toast: línurnar tvær; dy er lóðrétt miðja línu frá efri brún rammans.
 TOAST = {

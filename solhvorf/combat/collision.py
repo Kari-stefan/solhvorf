@@ -457,6 +457,10 @@ class CollisionSystem:
                                 vulnerable=getattr(target, "vulnerable_mult", 1.0),
                                 dark_draugur=getattr(target, "dark_halved", False))
         if not target.take_damage(amount, source):
+            # v3 · V10: höggið hafði engin áhrif (Skuggabaldur, skjöldur, …); damage_dealt
+            # er ALDREI sent. RunState (GuideDirector) svarar ef veran sést.
+            self._emit("damage_blocked", target=target, pos=Vector2(target.pos),
+                       source=source)
             return 0
         if knockback is not None and hasattr(target, "apply_knockback"):
             target.apply_knockback(knockback)
@@ -486,6 +490,8 @@ class CollisionSystem:
                 self._emit("iframe_dodge", source_id=a.source_id)
             elif player.take_damage(a.damage, a):
                 a.resolved = True
+                # v3 · V10: árásarform (telegraph) meiddi Sunnu (regluspjaldið "telegraph")
+                self._emit("telegraph_hit", source_id=a.source_id)
         if any(a.phase == "done" for a in self.attacks):
             self.attacks = [a for a in self.attacks if a.phase != "done"]
 

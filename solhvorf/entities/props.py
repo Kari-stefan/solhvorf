@@ -148,6 +148,9 @@ class Brazier(Prop):
             return
         if player.lantern.spend(LAMP["brazier_cost"], "brazier"):
             self.ignite()
+        elif self.bus is not None:
+            # v3 · V10: of lítið lýsi; HUD sýnir „Of lítið lýsi (10)“ í stað [E]-ábendingar
+            self.bus.emit("brazier_denied", pos=Vector2(self.pos), cost=LAMP["brazier_cost"])
 
     def _emit(self, lit):
         if self.bus is not None:

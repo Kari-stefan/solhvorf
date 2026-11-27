@@ -67,6 +67,7 @@ from ..entities.pickup import Pickup
 from ..entities.player import Player
 from ..entities.projectile import Projectile
 from ..entities.props import Barrel, Brazier, Chest, Gate, Npc, RuneStone, Stairs
+from ..guide import GuideDirector
 from ..render.fx import DamageNumbers, PostFX, low_hp
 from ..render.lighting import LightMap
 from ..render.particles import ParticleSystem
@@ -166,6 +167,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         # Ábendingar (kafli 14)
         self._walked_px = 0.0           # gengið samtals í runinu („Bil: Dash“)
         self._fights_begun = 0          # bardagar sem hafa hafist í runinu
+        self.guide = None               # ── V10 ── GuideDirector (búinn til í enter)
         # Álagspróf (--benchmark, kafli 27): Boss-bardaginn hefst ekki, Sunna ósæranleg
         self.benchmark = False
         self._bench = None              # (óvinir, skot, agnir) sem fyllt er upp í
@@ -239,6 +241,10 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                 self.hud.close()
             self.hud = HUD(self.game.assets, self.game.events, self.minimap)
             self._subscribe(self.game.events)
+            # ── V10 ── leiðsögnin: regluspjöld, ábendingar sem hverfa og svörun
+            if self.guide is not None:
+                self.guide.close()
+            self.guide = GuideDirector(self)
             self.game.events.emit("run_started", weapon=self.ctx.weapon, seed=self.seed)
         self._walked_px = 0.0
         self._fights_begun = 0
@@ -263,6 +269,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.ctx.rune_manager.clear()
         if self.hud is not None:
             self.hud.close()
+        if self.guide is not None:          # ── V10 ──
+            self.guide.close()
         scope = getattr(self, "_event_scope", None)
         if scope is not None:           # v3 · V02: allar áskriftir runsins fara
             scope.close()
@@ -563,6 +571,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._floor_image_of = floor
         if self.floor_image is not None:
             self.addons.bake_floor(self.floor_image)
+            if self.guide is not None:      # ── V10 ── gólfmerking (aldrei í floor.surface)
+                self.guide.bake_floor(self.floor_image)
         self.addons.on_floor()
 
     def _special_props(self, floor):
@@ -769,14 +779,24 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         return True
 
     # ── Ábendingar í fyrsta runi (kafli 14) ──
-    def _hint(self, hint_id):
-        """Sýnir ábendinguna einu sinni á ævi vistunarinnar (meta.hints_seen)."""
+    def _hint(self, hint_id, urgent=False, cost=None):
+        """Sýnir ábendinguna einu sinni á ævi vistunarinnar (meta.hints_seen).
+
+        ── V10 ── `urgent` tekur við strax (HUD.hint); `cost` (sérárás) í stað föstu
+        kostnaðanna; engin ábending ef slökkt er á „Ábendingum“ (V19). Textinn fer líka
+        í leiðsögnina, svo hann hverfi þegar hluturinn er gerður."""
         meta = getattr(self.game, "meta", None)
         if meta is None or self.hud is None or meta.hint_seen(hint_id):
             return False
+        if not self._setting("hints", True):
+            return False
         meta.mark_hint_seen(hint_id)
-        cost = FLARE["cost"] if hint_id == "flare" else LAMP["brazier_cost"]
-        self.hud.hint(strings.HINTS[hint_id].format(cost=cost))
+        if cost is None:
+            cost = FLARE["cost"] if hint_id == "flare" else LAMP["brazier_cost"]
+        text = strings.HINTS[hint_id].format(cost=cost)
+        self.hud.hint(text, urgent=urgent)
+        if self.guide is not None:
+            self.guide.note_hint(hint_id, text)
         return True
 
     def _update_hints(self):
@@ -840,6 +860,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                 lantern.spend(min(DEBUG_OIL_STEP, lantern.oil), "debug")
             else:
                 lantern.gain(DEBUG_OIL_STEP, "debug")
+        if self.guide is not None:          # ── V10 ── neitun (Q, RMB) og Tab-ábendingin
+            self.guide.handle_input(inp)
 
     # ── Uppfærsla (röð kafla 22) ──────────────────
     def _nearest_prop(self):
@@ -1094,6 +1116,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             self.lightmap.update(dt)        # P30: sjónlínan rennur (óskalaður tími)
         if self.hud is not None:
             self.hud.update(dt)
+        if self.guide is not None:          # ── V10 ── spjöld, orð og kveikjur (rauntími)
+            self.guide.update(dt)
         self.fx.update(dt)
         self.damage_numbers.update(dt)
         if self._death_ms is not None and not self._pending_game_over:
@@ -1171,6 +1195,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             self._draw_room_labels(surf, alpha)
         # Lag 5: damage numbers í 1280 × 720, ofan á skalaða heiminn.
         self.damage_numbers.draw(surf, self.camera.offset(alpha))
+        if self.guide is not None:          # ── V10 ── orð í heiminum og regluspjaldið
+            self.guide.draw(surf, self.camera.offset(alpha))
         if self.hud is not None:
             self.hud.draw(surf, self.floor, self.player.pos, self.time_s,
                           prompt=self._prompt_text() if self.game.stack.top is self else None,

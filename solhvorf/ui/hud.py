@@ -13,13 +13,20 @@ en raunverulegt silfur, og „draugar“ (lýsi, Boss) eru í ljósum lit, aðgr
 fyllingunni sjálfri.
 
 Má flytja inn úr config, strings og world/, ekki úr states/ né entities/.
+
+v3 · V10 (leiðsögn og svörun): `hint(text, urgent=False, hold_ms=None)` og
+`dismiss_hint(text)` (víxldofnun á 300 ms), dökkur grunnur undir ábendingu,
+`banner(text, ms=None)`; neitun (`flare_denied`, `special_denied`, `brazier_denied`)
+hristir reitinn og sýnir sig í `UI["text_dim"]` (rautt aðeins undir `LAMP["low_oil"]`),
+og tómur lýsismælirinn púlsar meðan Skuggabaldur er á ferli (`shadow_appeared` til
+`shadow_gone`). Tölurnar eru í `config.GUIDE` (efnisskráin, pakkinn v10_guide).
 """
 
 import math
 
 import pygame
 
-from .. import strings
+from .. import config, content, strings
 from ..config import COLORS, LAMP, OUTLINE, RARITY_COLORS, RUNES, TIMING, UI, WEAPONS, WINDOW
 from ..core.easing import ease_in_out_cubic, ease_out_cubic
 from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
@@ -116,6 +123,29 @@ BANNER_OUT_RISE_PX = 6
 HINT_IN_MS = 200
 HINT_OUT_MS = 300
 SILVER_POPUP_FMT = "+{n}"         # tala, ekki texti
+# v3 · V10: grunnur ábendinga í cache (fáir textar) og neitun
+HINT_PANEL_CACHE_MAX = 32
+DENY_SLOTS = {"flare_denied": "slot_flare", "special_denied": "slot_rmb"}
+DENY_SHAKE_CYCLES = 2             # sveiflur hristingsins á deny_shake_ms
+
+
+def _guide(key):
+    """Tala leiðsagnarinnar úr config.GUIDE (efnisskráin, v3 · V10)."""
+    table = getattr(config, "GUIDE", None)
+    if table is None:
+        content.ensure_loaded()
+        table = config.GUIDE
+    return table[key]
+
+
+def deny_shake(age_ms):
+    """Lárétt hliðrun (px) reits sem neitar: deny_shake_px sem deyr út á deny_shake_ms."""
+    dur = _guide("deny_shake_ms")
+    if age_ms is None or age_ms >= dur or dur <= 0:
+        return 0
+    k = max(0.0, age_ms) / dur
+    return int(round(_guide("deny_shake_px") * math.sin(2 * math.pi * DENY_SHAKE_CYCLES * k)
+                     * (1.0 - k)))
 
 
 def format_time(seconds):
@@ -188,6 +218,13 @@ class HUD:
         self.hint_text = None
         self.hint_ms = 0.0
         self.hint_queue = []
+        # v3 · V10: hver ábending hefur sinn tíma (hold_ms); fyrri dofnar á sama stað
+        self._hint_total = float(TIMING["hint_ms"])
+        self._hint_hold = {}                # texti → hold_ms (hint(…, hold_ms=…))
+        self._hint_fade = None              # [texti, ms eftir, alpha í byrjun]
+        self._hint_out = None               # [alpha í byrjun]: sýnd ábending dofnar út
+        self._hint_panels = {}              # texti → dökkur grunnur (cache)
+        self.shadow_active = False          # Skuggabaldur á ferli (shadow_appeared → _gone)
         # Eining 12 (Boss-stikan): sýnileg frá boss_started þar til boss_defeated.
         self.boss_id = None
         self.boss_hp = 0
@@ -226,6 +263,12 @@ class HUD:
             bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
             bus.subscribe("boss_phase", self._on_boss_phase, owner=self)
             bus.subscribe("darkness_changed", self._on_darkness_changed, owner=self)
+            # v3 · V10: svörun þegar eitthvað virkar ekki og Skuggabaldur
+            for event, slot in DENY_SLOTS.items():
+                bus.subscribe(event, self._denied_handler(slot), owner=self)
+            bus.subscribe("brazier_denied", self._on_brazier_denied, owner=self)
+            bus.subscribe("shadow_appeared", self._on_shadow_appeared, owner=self)
+            bus.subscribe("shadow_gone", self._on_shadow_gone, owner=self)
 
     # ── Líftími ───────────────────────────────────
     def reset(self, hp, max_hp, oil, silver, floor_index, biome_name, weapon="atgeir",
@@ -244,6 +287,7 @@ class HUD:
         self.banner_ms = 0.0
         self.darkness = None
         self.boss_id = None
+        self.shadow_active = False          # v3 · V10: Skuggabaldur fylgir ekki milli hæða
         for cd in self.cooldowns.values():
             cd[0] = cd[1] = 0.0
         self._clear_anims()
@@ -263,6 +307,10 @@ class HUD:
         self._seal_anim = None              # aldur
         self._clear_boss_anims()
         self._banner_in = None              # aldur
+        # v3 · V10: neitun (aldur í ms)
+        self._deny_slots = {}               # "slot_flare"/"slot_rmb" → aldur hristings
+        self._oil_deny = None               # lýsismælirinn blikkar
+        self._prompt_deny = None            # [aldur, texti neitunar, [E]-textinn sem víkur]
 
     def _clear_boss_anims(self):
         self._boss_fill = None              # aldur fyllingar í innkomu
@@ -278,7 +326,9 @@ class HUD:
                         self._silver_count, self._silver_bump, self._silver_popup,
                         self._seal_anim, self._boss_fill, self._boss_ghost,
                         self._boss_phase_fx, self._banner_in))
-                    or self._hint_animating())
+                    or self._hint_animating()
+                    or bool(self._deny_slots) or self._oil_deny is not None
+                    or self._prompt_deny is not None or self.shadow_active)
 
     def close(self):
         if self.bus is not None:
@@ -299,12 +349,19 @@ class HUD:
         for cd in self.cooldowns.values():
             if cd[0] > 0:
                 cd[0] = max(0.0, cd[0] - ms)
+        if self._hint_fade is not None:
+            self._hint_fade[1] -= ms
+            if self._hint_fade[1] <= HINT_EPS_MS:
+                self._hint_fade = None
         if self.hint_text is not None:
             self.hint_ms -= ms
             if self.hint_ms <= HINT_EPS_MS:
                 self.hint_text = None
                 self.hint_ms = 0.0
+                self._hint_out = None
                 self._next_hint()
+                if self.hint_text is None:
+                    self._hint_fade = None  # ábendingakassinn er tómur án ábendingar (I16)
 
     def _update_anims(self, ms):
         """Telur hreyfingarnar fram um ms og hendir þeim sem eru búnar."""
@@ -333,6 +390,18 @@ class HUD:
         self._seal_anim = tick(self._seal_anim, SEAL_ANIM_MS)
         self._banner_in = tick(self._banner_in, BANNER_IN_MS)
         self._boss_fill = tick(self._boss_fill, BOSS_FILL_MS)
+        # v3 · V10: neitun
+        if self._deny_slots:
+            shake = _guide("deny_shake_ms")
+            for key in list(self._deny_slots):
+                self._deny_slots[key] += ms
+                if self._deny_slots[key] >= shake:
+                    del self._deny_slots[key]
+        self._oil_deny = tick(self._oil_deny, _guide("deny_oil_ms"))
+        if self._prompt_deny is not None:
+            self._prompt_deny[0] += ms
+            if self._prompt_deny[0] >= _guide("deny_prompt_ms"):
+                self._prompt_deny = None
         if self._oil_ghost is not None:
             self._oil_ghost[1] += ms
             if self._oil_ghost[1] >= OIL_GHOST_HOLD_MS + OIL_GHOST_FALL_MS:
@@ -355,18 +424,34 @@ class HUD:
                 self._silver_popup = None
 
     def _hint_animating(self):
+        if self._hint_fade is not None:
+            return True
         if self.hint_text is None:
             return False
-        return (float(TIMING["hint_ms"]) - self.hint_ms < HINT_IN_MS
+        return (self._hint_out is not None or self._hint_total - self.hint_ms < HINT_IN_MS
                 or self.hint_ms < HINT_OUT_MS)
 
     def hint_alpha(self):
-        """255 meðan ábendingin sést; dofnar inn fyrstu HINT_IN_MS og út síðustu HINT_OUT_MS."""
+        """255 meðan ábendingin sést; dofnar inn fyrstu HINT_IN_MS og út síðustu HINT_OUT_MS.
+        Eftir dismiss_hint dofnar hún úr því sem hún var á hint_fade_ms (v3 · V10)."""
         if self.hint_text is None:
             return 0
-        shown = float(TIMING["hint_ms"]) - self.hint_ms
+        if self._hint_out is not None:
+            fade = float(_guide("hint_fade_ms"))
+            k = max(0.0, self.hint_ms) / fade if fade > 0 else 0.0
+            return max(0, min(255, int(round(self._hint_out[0] * min(1.0, k)))))
+        shown = self._hint_total - self.hint_ms
         k = min(1.0, max(0.0, shown / HINT_IN_MS), max(0.0, self.hint_ms / HINT_OUT_MS))
         return max(0, min(255, int(round(255 * k))))
+
+    def hint_fade_alpha(self):
+        """Alpha fyrri ábendingarinnar sem dofnar út (víxldofnun), 0 ef engin."""
+        f = self._hint_fade
+        if f is None:
+            return 0
+        fade = float(_guide("hint_fade_ms"))
+        k = max(0.0, f[1]) / fade if fade > 0 else 0.0
+        return max(0, min(255, int(round(f[2] * min(1.0, k)))))
 
     def oil_ghost_value(self):
         """Lýsisgildið sem draugurinn nær að (≥ raunverulegt lýsi), eða raunverulegt lýsi."""
@@ -388,21 +473,65 @@ class HUD:
         i = phase - 2
         return xs[i][1] if 0 <= i < len(xs) else None
 
-    def hint(self, text):
-        """Ábending (kafli 14): sýnd í TIMING["hint_ms"]; bíður ef önnur er sýnd."""
-        self.hint_queue.append(text)
-        if self.hint_text is None:
+    def hint(self, text, urgent=False, hold_ms=None):
+        """Ábending (kafli 14): sýnd í TIMING["hint_ms"] (eða hold_ms); bíður ef önnur er
+        sýnd (FIFO). v3 · V10: urgent=True tekur við STRAX og sú sem var sýnd dofnar út á
+        hint_fade_ms á sama stað (víxldofnun)."""
+        if hold_ms is not None:
+            self._hint_hold[text] = float(hold_ms)
+        if not urgent:
+            self.hint_queue.append(text)
+            if self.hint_text is None:
+                self._next_hint()
+            return
+        if text in self.hint_queue:
+            self.hint_queue = [t for t in self.hint_queue if t != text]
+        if self.hint_text == text and self._hint_out is None:
+            return                          # þegar sýnd
+        if self.hint_text is not None:
+            self._hint_fade = [self.hint_text, float(_guide("hint_fade_ms")),
+                               self.hint_alpha()]
+        self._show_hint(text)
+
+    def dismiss_hint(self, text):
+        """v3 · V10: ábendingin er búin (leikmaðurinn gerði hlutinn). Sýnd ábending dofnar
+        út á hint_fade_ms úr því sem hún er (næsta í röðinni víxldofnar inn); í biðröð er
+        henni eytt."""
+        if text in self.hint_queue:
+            self.hint_queue = [t for t in self.hint_queue if t != text]
+            self._hint_hold.pop(text, None)
+        if self.hint_text != text or self._hint_out is not None:
+            return
+        alpha = self.hint_alpha()
+        fade = float(_guide("hint_fade_ms"))
+        if self.hint_queue:
+            self._hint_fade = [text, fade, alpha]
+            self.hint_text = None
             self._next_hint()
+        else:
+            self._hint_out = [alpha]
+            self.hint_ms = fade
+
+    def _show_hint(self, text):
+        self.hint_text = text
+        self._hint_total = self._hint_hold.pop(text, float(TIMING["hint_ms"]))
+        self.hint_ms = self._hint_total
+        self._hint_out = None
 
     def _next_hint(self):
         if self.hint_queue:
-            self.hint_text = self.hint_queue.pop(0)
-            self.hint_ms = float(TIMING["hint_ms"])
+            self._show_hint(self.hint_queue.pop(0))
 
-    def banner(self, text):
+    def banner(self, text, ms=None):
+        """Borði í ms (None: TIMING["room_banner_ms"] eins og áður; v3 · V10)."""
         self.banner_text = text
-        self.banner_ms = float(TIMING["room_banner_ms"])
+        self.banner_ms = float(TIMING["room_banner_ms"] if ms is None else ms)
         self._banner_in = 0.0
+
+    @staticmethod
+    def long_banner_ms():
+        """Lengd löngu borðanna (bragur, Galdraveður, Haugbúi, Boli): GUIDE["addon_banner_ms"]."""
+        return _guide("addon_banner_ms")
 
     # ── Hlustendur ────────────────────────────────
     def _on_oil_changed(self, oil, **_):
@@ -536,6 +665,49 @@ class HUD:
 
     def _on_darkness_changed(self, active, lit=0, total=0, **_):
         self.darkness = (int(lit), int(total)) if active else None
+
+    # ── v3 · V10: neitun og Skuggabaldur ──────────
+    def _denied_handler(self, slot):
+        def handler(**_):
+            self._deny_slots[slot] = 0.0
+            if slot == "slot_flare":
+                self._oil_deny = 0.0        # lýsismælirinn blikkar með Blossareitnum
+        return handler
+
+    def _on_brazier_denied(self, cost=None, **_):
+        cost = LAMP["brazier_cost"] if cost is None else cost
+        self._prompt_deny = [0.0, strings.PROMPTS["brazier_poor"].format(cost=cost),
+                             strings.PROMPTS["brazier"].format(cost=LAMP["brazier_cost"])]
+
+    def _on_shadow_appeared(self, **_):
+        self.shadow_active = True
+
+    def _on_shadow_gone(self, **_):
+        self.shadow_active = False
+
+    def deny_color(self):
+        """Litur neitunar: UI["text_dim"]; rautt aðeins þegar lýsi < LAMP["low_oil"]
+        (rautt þýðir hætta)."""
+        return COLORS["danger"] if self.oil_low else UI["text_dim"]
+
+    def slot_shake(self, key):
+        """Lárétt hliðrun reitsins `key` meðan hann neitar (0 annars)."""
+        return deny_shake(self._deny_slots.get(key))
+
+    def prompt_deny_text(self, prompt):
+        """(texti, litur, hliðrun) [E]-ábendingarinnar: neitun eldstæðis í
+        deny_prompt_ms í stað "[E] Kveikja …", annars óbreytt."""
+        deny = self._prompt_deny
+        if deny is None or prompt != deny[2]:
+            return prompt, UI["text"], 0
+        return deny[1], self.deny_color(), deny_shake(deny[0])
+
+    def shadow_pulse_alpha(self):
+        """Alpha púlsins á tómum lýsismæli meðan Skuggabaldur er á ferli (0 annars)."""
+        if not self.shadow_active:
+            return 0
+        k = 0.5 + 0.5 * math.sin(2 * math.pi * TIMING["low_oil_blink_hz"] * self.time)
+        return int(round(_guide("shadow_pulse_alpha") * k))
 
     def darkness_text(self):
         """Fasti borði Myrkursins („Kveiktu á eldstæðunum!  n / 4“) eða None."""
@@ -824,13 +996,12 @@ class HUD:
         self._draw_slots(surf)
         self._draw_boss_bar(surf)
         self._draw_banner(surf)
-        if self.hint_text is not None:
-            spec = L["hint"]
-            self._blit_text(surf, self.hint_text, spec["pos"], spec["size"], COLORS["focus"],
-                            spec["align"], alpha=self.hint_alpha())
+        self._draw_hints(surf)
         if prompt:
             spec = L["prompt"]
-            self._blit_text(surf, prompt, spec["pos"], spec["size"], UI["text"], spec["align"])
+            text, color, dx = self.prompt_deny_text(prompt)
+            x, y = spec["pos"]
+            self._blit_text(surf, text, (x + dx, y), spec["size"], color, spec["align"])
         if self._heart_flash or self._heart_breaks:
             self._draw_heart_breaks(surf)   # brotin falla yfir lýsisstikuna (augnablik)
         if map_held and floor is not None and floor.rooms and self.minimap is not None:
@@ -943,6 +1114,14 @@ class HUD:
             surf.fill(pygame.Color(color), fill)
             if self._oil_glint is not None:
                 self._draw_glint(surf, fill)
+        pulse = self.shadow_pulse_alpha()
+        if pulse > 0:                       # v3 · V10: tómur mælir púlsar (Skuggabaldur)
+            inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
+            self._blit_alpha(surf, self._overlay(inner.size, _rgb(COLORS["danger"])),
+                             inner.topleft, pulse)
+        if self._oil_deny is not None:      # v3 · V10: neitun Blossa: mælirinn blikkar
+            color = self.deny_color()
+            pygame.draw.rect(surf, pygame.Color(color), rect, BORDER_PX)
         dy = bump(self._oil_bump, NUMBER_BUMP_MS, NUMBER_BUMP_PX)
         self._blit_text(surf, str(int(math.floor(self.oil))),
                         (rect.right + HUD_TEXT_GAP, rect.centery + dy),
@@ -1059,6 +1238,9 @@ class HUD:
         weapon_icon = self._sprite("w_" + self.weapon)
         for key in SLOT_KEYS:
             rect = pygame.Rect(L[key]["rect"])
+            dx = self.slot_shake(key)       # v3 · V10: reitur sem neitar hristist
+            if dx:
+                rect = rect.move(dx, 0)
             draw_panel(surf, rect)
             if key == "slot_lmb":
                 surf.blit(weapon_icon, weapon_icon.get_rect(center=rect.center))
@@ -1156,6 +1338,43 @@ class HUD:
         x, y = spec["pos"]
         self._blit_text(surf, self.banner_text, (x, y + self.banner_offset()), spec["size"],
                         UI["text"], spec["align"], alpha=alpha)
+
+    # ── Ábendingar (kafli 14; v3 · V10: grunnur og víxldofnun) ──
+    def _hint_panel(self, text):
+        """Dökkur grunnur undir ábendingunni: textinn + hint_panel_pad á hvorri hlið,
+        fylltur UI["panel"] (ógegnsær; alpha við blit). Ein mynd per texta í cache."""
+        img = self._hint_panels.get(text)
+        if img is None:
+            if len(self._hint_panels) >= HINT_PANEL_CACHE_MAX:
+                self._hint_panels.clear()
+            spec = L["hint"]
+            tw, th = self._text(text, spec["size"], COLORS["focus"]).get_size()
+            pad = _guide("hint_panel_pad")
+            img = pygame.Surface((tw + 2 * pad, th + 2 * pad))
+            img.fill(pygame.Color(UI["panel"]))
+            self._hint_panels[text] = img
+        return img
+
+    def hint_panel_rect(self, text):
+        spec = L["hint"]
+        return self._hint_panel(text).get_rect(center=spec["pos"])
+
+    def _draw_hint_line(self, surf, text, alpha):
+        spec = L["hint"]
+        if alpha > 0:
+            panel = self._hint_panel(text)
+            self._blit_alpha(surf, panel, self.hint_panel_rect(text).topleft,
+                             int(round(_guide("hint_panel_alpha") * alpha / 255)))
+        self._blit_text(surf, text, spec["pos"], spec["size"], COLORS["focus"],
+                        spec["align"], alpha=alpha)
+
+    def _draw_hints(self, surf):
+        """Fyrri ábendingin (dofnar út) undir þeirri sem er sýnd, hvor á sínum grunni,
+        aðeins meðan þær sjást."""
+        if self._hint_fade is not None:
+            self._draw_hint_line(surf, self._hint_fade[0], self.hint_fade_alpha())
+        if self.hint_text is not None:
+            self._draw_hint_line(surf, self.hint_text, self.hint_alpha())
 
     def _boss_grow_w(self):
         """Breidd sem fyllingin hefur náð í innkomu (None utan hennar)."""

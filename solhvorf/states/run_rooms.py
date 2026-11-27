@@ -115,7 +115,7 @@ class RoomFightMixin:
         self._gates_changed()
         self._emit("doors_locked", index=room.index)
         self._fights_begun += 1
-        self._hint("attack")
+        self._hint("attack", urgent=True)   # ── V10 ── tekur við strax (innan 0,3 s)
         if self._fights_begun >= 2:
             self._hint("flare")
         ctx = self.ctx
@@ -205,3 +205,6 @@ class RoomFightMixin:
         if self.shadow is not None:
             self.shadow.alive = False
             self.shadow = None
+            # ── V10 ── svörun: borðinn, og HUD og kortið hætta að púlsa og blikka
+            self._banner("shadow_gone")
+            self._emit("shadow_gone")

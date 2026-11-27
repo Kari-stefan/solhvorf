@@ -15,14 +15,18 @@ from datetime import datetime
 import pygame
 from pygame.math import Vector2
 
-from ..config import FIXED_DT, RUNE_OFFERS, SCALE, TILE, WORLD
+from .. import guide
+from ..config import BOSSES, FIXED_DT, RUNE_OFFERS, SCALE, TILE, WORLD
 from . import scene
 
 SEED = WORLD["fallback_seed"]
 FIXED_NOW = datetime(2026, 12, 21, 16, 42, 10)      # engin veggklukka í senum
 SAFE_IFRAMES_MS = 1e9                               # Sunna ósæranleg í uppsetningu
 SCENE_RUNES = ("sol", "kaun", "iss")                # rúnir Sunnu í pásu-senunni
-ALL_HINTS = ("move", "attack", "dash", "barrel", "brazier", "flare")
+# Allt sem „reyndur leikmaður“ hefur séð: ábendingarnar sex úr kafla 14 og, v3 · V10,
+# "secondary", "map", `g:<id>` hvers regluspjalds, `g:low_oil:1–3` og `g:floor:1–3`.
+ALL_HINTS = tuple(dict.fromkeys(("move", "attack", "dash", "barrel", "brazier", "flare")
+                                + guide.seen_ids()))
 
 
 # ══ Hjálparföll ════════════════════════════════════
@@ -34,7 +38,11 @@ def fixed_clock(game):
 
 def veteran(game, hints=True, achievements=True):
     """Vistun leikmanns sem hefur spilað áður: ábendingar séðar og öll achievements
-    opin (svo engin toast birtist óvænt í spilunarsenum)."""
+    opin (svo engin toast birtist óvænt í spilunarsenum).
+
+    v3 · V10: öll achievements opin þýðir líka að allir Bossar hafa verið sigraðir
+    (meta.bosses_defeated ≥ 1), svo Boss-regluspjald (sýnt í hverjum bardaga fram að
+    fyrsta sigri) birtist ekki í senum reynds leikmanns."""
     fixed_clock(game)
     meta = game.meta
     if hints:
@@ -45,6 +53,9 @@ def veteran(game, hints=True, achievements=True):
         for entry in game.save_data["achievements"].values():
             entry["unlocked"] = True
             entry["date"] = FIXED_NOW.isoformat(timespec="seconds")
+        defeated = game.save_data["meta"]["bosses_defeated"]
+        for boss_id in BOSSES:
+            defeated[boss_id] = max(1, int(defeated.get(boss_id, 0) or 0))
 
 
 def step(game, n=1, events=None):
