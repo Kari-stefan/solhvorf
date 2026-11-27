@@ -601,7 +601,8 @@ def check_I14(game, run, st):
 
 
 def check_I15(game, run, st):
-    """RunState undir hverju yfirlagi; dýpt staflans ≤ 3."""
+    """RunState eða aðalvalmynd undir hverju yfirlagi; dýpt staflans ≤ 3. Stillingar,
+    Achievements og Tölfræði eru líka opnuð úr aðalvalmyndinni (MainMenuState)."""
     states = game.stack.states
     bad = None
     if len(states) > I15_MAX_DEPTH:
@@ -609,7 +610,7 @@ def check_I15(game, run, st):
     cls = _run_cls()
     below = False
     for state in states:
-        if isinstance(state, cls):
+        if isinstance(state, cls) or type(state).__name__ == "MainMenuState":
             below = True
         elif getattr(state, "is_overlay", False) and not below:
             bad = bad or {}
