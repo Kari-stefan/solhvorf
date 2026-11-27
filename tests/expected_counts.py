@@ -70,6 +70,9 @@ EXPECTED = {
         "master_volume": 0.8, "sfx_volume": 1.0, "music_volume": 0.6, "muted": False,
         "fullscreen": False, "vsync": True, "screen_shake": 1.0, "damage_numbers": True,
         "show_fps": False,
+        # V19: nýjar stillingar (flipar Leikur og Aðgengi)
+        "hints": True, "auto_pause": True, "crosshair": True, "mute_unfocused": True,
+        "flash": 1.0, "clear_warnings": False, "telegraph_blink": True,
     },
     # tests/_state_helpers.py (M84_KEYS): raðirnar níu í stillingum, í röð.
     "settings_rows": ["master_volume", "sfx_volume", "music_volume", "muted", "fullscreen",
