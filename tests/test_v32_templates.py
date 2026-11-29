@@ -303,3 +303,58 @@ def test_no_templates_on_new_save(game):
     base = FloorGenerator().generate(7, 1)
     assert run.floor.tiles == base.tiles
     assert all(r.template is None and r.variant is None for r in run.floor.rooms)
+
+
+# ── samsetning bylgju 6 (ákvörðun V32 A): Súlnagöng ──
+def test_sulnagong_rows_one_tile_from_center():
+    from types import SimpleNamespace
+    cfg = T.config()["sulnagong"]
+    for w, h in ((20, 13), (11, 8), (14, 11), (8, 16)):
+        room = SimpleNamespace(x=10, y=20, w=w, h=h)
+        pieces, _ = T._sulnagong(room, None, cfg)
+        horizontal = w >= h
+        s = h if horizontal else w
+        rows = {(min(t[1] for t in p) - room.y) if horizontal else
+                (min(t[0] for t in p) - room.x) for p in pieces}
+        assert rows == {s // 3 - 1, s - s // 3 - 1}, (w, h)
+
+
+def test_sulnagong_at_least_4_pillars():
+    cfg = T.config()["sulnagong"]
+    assert cfg["min_pillars"] == 4
+    found = 0
+    for s in range(1, 80):
+        for n in FLOORS:
+            floor = FloorGenerator().generate(s, n)
+            T.apply(floor, s, n, force="sulnagong")
+            for room in floor.rooms:
+                if room.template != "sulnagong":
+                    continue
+                found += 1
+                pieces, _ = T._sulnagong(room, None, cfg)
+                built = [p for p in pieces if p and all(
+                    room.contains_tile(*t) and floor.tiles[t[1]][t[0]] == T_WALL for t in p)]
+                assert len(built) >= 4, (s, n, room.index)
+                assert not T.check(floor, room)
+    assert found > 50
+
+
+# ── samsetning bylgju 6 (ákvörðun V32 B): Kross ──
+def test_kross_brazier_reachable_from_center():
+    """Eldstæði í skoti Kross: reitur við hliðina er gólf og tengdur miðjunni."""
+    found = 0
+    for s in range(1, 120):
+        for n in FLOORS:
+            floor = FloorGenerator().generate(s, n)
+            T.apply(floor, s, n, force="kross")
+            for room in floor.rooms:
+                if room.template != "kross" or not room.braziers:
+                    continue
+                interior = {(x, y) for x, y in room.interior_tiles()
+                            if floor.tiles[y][x] != T_WALL}
+                comp = T._component(T.target_tile(room), interior)
+                for bx, by in room.braziers:
+                    found += 1
+                    side = [(bx + dx, by + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+                    assert any(t in comp for t in side), (s, n, room.index, (bx, by))
+    assert found > 20

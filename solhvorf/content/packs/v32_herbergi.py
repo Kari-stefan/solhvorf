@@ -27,7 +27,8 @@ TEMPLATES = {
     "path_w": 2,                    # 2 × 2 fótspor kemst milli allra dyra og miðju
     "min_floor": 60,                # minnst 60 gólf-tiles eftir
     "ids": TEMPLATE_IDS,
-    "sulnagong": {"pillar": 2, "step": 4, "wall_gap": 2},
+    # ── samsetning bylgju 6 (V32 A) ── minnst min_pillars súlur, annars næsta sniðmát
+    "sulnagong": {"pillar": 2, "step": 4, "wall_gap": 2, "min_pillars": 4},
     "hringur": {"pillars": 6, "pillar": 2, "inset": 3},
     "threngsli": {"gap": 3},
     "kross": {"corner": (3, 2)},

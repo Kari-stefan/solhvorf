@@ -28,7 +28,7 @@ import pygame
 from .. import strings
 from ..combat.collision import circle_hits_wall
 from ..config import FIXED_DT, PLAYER, TILE, WAVES, WINDOW
-from ..entities.props import Chest, Npc, RuneStone, Stairs
+from ..entities.props import Altar, Chest, Npc, RuneStone, Stairs   # ── V32 ── Altar
 from ..world.watchdog import PROGRESS_EVENTS
 
 Violation = namedtuple("Violation", ("id", "msg"))
@@ -555,6 +555,8 @@ def check_I13(game, run, st):
         for room in floor.rooms:
             if room.type not in GATED_ROOM_TYPES:
                 continue
+            if room.state == "cursed":              # ── V32 ── bölvuð bylgja Álagabletts
+                continue
             locked = any(g.closed for g in run.room_gates.get(room.index, ()))
             active = bool(director.active) and director.room is room
             if locked != active:
@@ -581,7 +583,7 @@ def check_I14(game, run, st):
     for prop in run.props:
         if not prop.alive:
             continue
-        if isinstance(prop, Chest):
+        if isinstance(prop, (Chest, Altar)):        # ── V32 ── Blótsteinn í stað kistu
             counts["Chest"] += 1
         elif isinstance(prop, RuneStone):
             counts["RuneStone"] += 1

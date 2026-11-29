@@ -18,10 +18,12 @@ herbergið óbreytt):
   (eða `anchor`);
 - minnst `min_floor` gólf-tiles eftir.
 
-Rúmfræðin (hnit innan innra gólfs, w × h = 11–20 × 8–13) er í pakkalýsingunni. Tvö frávik
-(skráð í skýrslu V32): Súlnagöng sleppa súlu sem lendir á vernduðum reit (bókstafleg
-rúmfræði lendir alltaf á 3 × 3 miðjunni), og Kross skilur verndaða reiti (eldstæði og
-tunnur í hornunum) eftir sem gólf.
+Rúmfræðin (hnit innan innra gólfs, w × h = 11–20 × 8–13) er í pakkalýsingunni. Frávik:
+Súlnagöng sleppa súlu sem lendir á vernduðum reit, raðirnar eru í ⌊s/3⌋ − 1 og
+s − ⌊s/3⌋ − 1 (einum reit fjær miðju en í pakkalýsingunni, sem lenti alltaf á 3 × 3
+miðjunni; ákvörðun V32 A í samsetningu bylgju 6), og sniðmátið stenst aðeins ef minnst
+`min_pillars` (4) súlur verða til; Kross skilur verndaða reiti (eldstæði og tunnur í
+hornunum) eftir sem gólf.
 
 `check(floor, room, protected=None)` skilar lista af brotum (tómur = stenst); prófin nota
 það. `protected_tiles(floor, room, center=True)` skilar vernduðu reitunum.
@@ -75,13 +77,14 @@ def _long_axis(room):
 
 
 def _sulnagong(room, rng, cfg):
-    """Tvær raðir af 2 × 2 súlum eftir lengri ás, í ⌊s/3⌋ og s − ⌊s/3⌋ − 2 á styttri ás;
+    """Tvær raðir af 2 × 2 súlum eftir lengri ás, í ⌊s/3⌋ − 1 og s − ⌊s/3⌋ − 1 á styttri ás
+    (── V32 A, bylgja 6 ── einum reit frá miðju);
     súla á `step` tiles fresti, `wall_gap` tiles frá veggjum. Hver súla er sér hluti
     (súla sem lendir á vernduðum reit er sleppt, sjá docstring einingarinnar)."""
     size, step, gap = int(cfg["pillar"]), int(cfg["step"]), int(cfg["wall_gap"])
     horizontal = _long_axis(room)
     L, s = (room.w, room.h) if horizontal else (room.h, room.w)
-    rows = (s // 3, s - s // 3 - size)
+    rows = (s // 3 - 1, s - s // 3 - 1)              # ── V32 A (bylgja 6) ──
     pieces = []
     p = gap
     while p + size <= L - gap:
@@ -373,15 +376,21 @@ def _try(floor, room, tid, rng, cfg):
     else:
         pieces, mode = fn(room, rng, tcfg)
         options = [pieces] if pieces else []
+    min_pieces = int(tcfg.get("min_pillars", 0))      # ── V32 A (bylgja 6) ── Súlnagöng: 4
     for pieces in options:
         walls = []
+        kept = 0
         for piece in pieces:
             piece = [t for t in piece if in_room(t)]
             if policy == "drop" and any(t in protected for t in piece):
                 continue
             if policy == "carve":
                 piece = [t for t in piece if t not in protected]
+            if piece:
+                kept += 1
             walls.extend(piece)
+        if kept < min_pieces:
+            continue
         walls = [t for t in dict.fromkeys(walls)
                  if floor.tiles[t[1]][t[0]] in CONVERTIBLE]
         if not walls or any(t in protected for t in walls):
