@@ -1,7 +1,7 @@
-"""Sim: eitt run heiðarlega botsins án teikningar (v3 · V17).
+"""Sim: eitt run heiðarlega botsins án teikningar (v3 · V17; V27: mælingar).
 
 `Sim(seed, weapon, skill, biome=1, garments="none", start="run", audio=True,
-max_minutes=40, veteran=False)`:
+max_minutes=40, veteran=False, runes=(), gating=None, metrics=True, save=None)`:
 
 - Býr til `Game(headless=True, save_path=None, audio=audio)` (vistun aðeins í minni; hljóð
   á dummy-rekli eins og `--smoke`) og byrjar run beint án baðstofu eins og `new_run`
@@ -21,14 +21,28 @@ max_minutes=40, veteran=False)`:
 
 `Sim.run() -> dict` (JSON-línan, `format` 1). Botinn breytir engu í leiknum: hann les aðeins
 `perception.snapshot` og gefur inntak gegnum `Action.to_events`.
+
+V27 (PLAN-V3.md, V27):
+- `runes`: rúnir gefnar við upphaf runs eins og þær væru valdar í rúnavali
+  (`RunState.take_rune`, á undan fyrsta flush); þvinguð rún.
+- `gating=True`: hlið V21 á (`Game(gating=True)`), eins og nýr leikmaður sér leikinn
+  (`--fresh`). `None`: eins og `Game` (af í headless).
+- `metrics=True`: `RunMetrics` (`solhvorf/core/metrics.py`) hlustar frá upphafi runsins;
+  `sample(run)` á 60 skrefa fresti, `watch` og viðbragðsmælirinn (`ReactionMeter`) í hverju
+  skrefi. Línan fær `metrics` (`RunMetrics.to_dict()` og `reaction_ms`), `gating` og `runes`.
+- `save` (dict, `tools/balance.py campaign`): vistunin sem runið byrjar á (afrit; sett Á
+  STAÐNUM í vistun leiksins eins og „Eyða vistun“ gerir, svo hlustendur haldi tilvísunum);
+  `Sim.save_data()` skilar vistuninni eftir runið. `run_with_save(...)` -> (lína, vistun).
 """
 
+import copy
 import hashlib
 import random
 import time
 import traceback
 
 from ..config import FIXED_DT, GARMENTS, WEAPONS
+from ..core.metrics import ReactionMeter, RunMetrics
 from ..core.rng import mix_seed
 
 FORMAT = 1
@@ -71,9 +85,26 @@ def _fmt(event, step, data):
     return "|".join(parts).encode("utf-8")
 
 
+def _load_save(game, data):
+    """V27: vistunin `data` (afrit) í vistun leiksins Á STAÐNUM (dict .clear() + .update(),
+    listi [:]), eins og `states/settings.reset_save_data`, svo MetaProgression,
+    StatsTracker, AchievementManager og UnlockManager haldi tilvísunum sínum."""
+    target = game.save_data
+    for key, value in copy.deepcopy(data).items():
+        current = target.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            current.clear()
+            current.update(value)
+        elif isinstance(current, list) and isinstance(value, list):
+            current[:] = value
+        else:
+            target[key] = value
+
+
 class Sim:
     def __init__(self, seed, weapon, skill, biome=1, garments="none", start="run",
-                 audio=True, max_minutes=40, veteran=False):
+                 audio=True, max_minutes=40, veteran=False, runes=(), gating=None,
+                 metrics=True, save=None):
         self.seed = int(seed)
         self.weapon = weapon
         self.skill = skill
@@ -83,6 +114,13 @@ class Sim:
         self.audio = bool(audio)
         self.max_minutes = float(max_minutes)
         self.veteran = bool(veteran)
+        # ── V27 ──
+        self.runes = tuple(runes or ())
+        self.gating = gating
+        self.metrics_on = bool(metrics)
+        self.save = save
+        self.metrics = None
+        self.meter = None
         self.game = None
         self.run_state = None
         self.bot = None
@@ -122,8 +160,11 @@ class Sim:
         from .bot import Bot
         from .perception import Memory
         self._wall0 = time.perf_counter()
-        game = self.game = Game(headless=True, save_path=None, audio=self.audio)
+        game = self.game = Game(headless=True, save_path=None, audio=self.audio,
+                                gating=self.gating)
         self._boot(game)
+        if self.save is not None:           # ── V27 ── campaign: vistun fyrra runs
+            _load_save(game, self.save)
         if self.garments == "all":
             levels = game.save_data["meta"]["garments"]
             for gid, spec in GARMENTS.items():
@@ -134,10 +175,19 @@ class Sim:
         self.start_stats = (int(st.get("runs_started", 0)), len(game.save_data["run_history"]))
         self.inv = Invariants(game, modes={rid: "collect" for rid in MODES}, draw=False)
         self._hook_events(game)
+        if self.metrics_on:                 # ── V27 ── á undan run_started
+            self.metrics = RunMetrics(game.events)
+            self.meter = ReactionMeter()
         run = self.run_state = RunState(game)
+        if self.metrics is not None:
+            self.metrics.bind(run)
         game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon)
+        for rune_id in self.runes:          # ── V27 ── þvinguð rún, eins og valin í rúnavali
+            run.take_rune(rune_id)
         game.fx.clear()
         game.events.flush()
+        if self.metrics is not None:
+            self.metrics.runes_forced = list(self.runes)
         if self.start == "hall":
             run._debug_boss()           # aðeins próf: F10-leiðin við uppsetningu
         self._count_debug(run)
@@ -283,6 +333,8 @@ class Sim:
             if len(game.stack) == 0:
                 game.running = False
         self.steps += 1
+        if self.metrics is not None:        # ── V27 ──
+            self._measure(run)
         if self.steps % INVARIANT_EVERY == 0:
             n = len(self.inv.collected)
             self.inv.after_step(self.steps)
@@ -292,6 +344,20 @@ class Sim:
                         v.id, self.steps, run.ctx.biome_index, v.msg))
         self._check_end(top)
         return self.result is None
+
+    def _measure(self, run):
+        """V27: yfirlög og innkoma (hvert skref), viðbragðstími meðan runið er efst og
+        Sunna lifir, lýsissýni á 60 skrefa fresti."""
+        game = self.game
+        top = game.stack.top
+        self.metrics.watch(top, run)
+        player = run.player
+        if top is run and player is not None and not player.dead and run.floor is not None:
+            self.meter.update(run, game.input, FIXED_DT)
+        else:
+            self.meter.pause()
+        if self.steps % STEPS_PER_S == 0:
+            self.metrics.sample(run)
 
     def _check_end(self, top_before):
         game, run = self.game, self.run_state
@@ -404,17 +470,94 @@ class Sim:
             "events_sha1": self.events_sha1,
             "wall_s": round(time.perf_counter() - (self._wall0 or time.perf_counter()), 2),
         }
+        # ── V27 ── hlið, þvingaðar rúnir og mælingarnar
+        out["gating"] = bool(getattr(self.game, "gating", False))
+        out["runes"] = list(self.runes)
+        if self.metrics is not None:
+            m = self.metrics.to_dict()
+            m["reaction_ms"] = self.meter.median() if self.meter is not None else None
+            m["reaction_n"] = len(self.meter.samples) if self.meter is not None else 0
+            out["metrics"] = m
         if self.error:
             out["error"] = self.error
         return out
 
+    def save_data(self):
+        """V27: afrit af vistun leiksins (eftir finish: runið lagt inn)."""
+        if self.game is None:
+            return None
+        return copy.deepcopy(self.game.save_data)
+
 
 def run_one(seed, weapon, skill, biome=1, garments="none", audio=True, max_minutes=40,
-            veteran=False):
+            veteran=False, runes=(), gating=None, metrics=True):
     """Eitt run í þessu ferli (play.py kallar á þetta í eigin ferli)."""
     return Sim(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
-               max_minutes=max_minutes, veteran=veteran).run()
+               max_minutes=max_minutes, veteran=veteran, runes=runes, gating=gating,
+               metrics=metrics).run()
 
 
-__all__ = ["FORMAT", "RESULTS", "STUCK_REASONS", "Sim", "bot_seed", "run_one"]
+def shop_options(meta):
+    """V27: það sem botinn hefur efni á í baðstofunni, ódýrast fyrst: [(verð, röð, tegund,
+    id)]; flík á undan vopni á sama verði, svo röð töflunnar (GARMENTS, WEAPONS)."""
+    out = []
+    for n, gid in enumerate(GARMENTS):
+        if meta.can_buy_garment(gid):
+            out.append((int(meta.garment_cost(gid)), 0, n, "garment", gid))
+    for n, wid in enumerate(WEAPONS):
+        if meta.can_buy_weapon(wid):
+            out.append((int(WEAPONS[wid]["cost"]), 1, n, "weapon", wid))
+    out.sort()
+    return [(cost, order, kind, ident) for cost, order, _n, kind, ident in out]
+
+
+def buy_cheapest(meta):
+    """V27 (`campaign`): kaupir ódýrasta hlutinn sem botinn hefur efni á, aftur og aftur
+    (MetaProgression.can_buy_garment, buy_garment, can_buy_weapon, buy_weapon), og velur
+    síðasta keypta vopnið. Skilar [[tegund, id, verð]] í kauparöð."""
+    bought = []
+    last_weapon = None
+    while True:
+        options = shop_options(meta)
+        if not options:
+            break
+        cost, _order, kind, ident = options[0]
+        ok = meta.buy_garment(ident) if kind == "garment" else meta.buy_weapon(ident)
+        if not ok:                          # á ekki að gerast (can_buy sagði já)
+            break
+        bought.append([kind, ident, cost])
+        if kind == "weapon":
+            last_weapon = ident
+    if last_weapon is not None:
+        meta.select_weapon(last_weapon)
+    return bought
+
+
+def all_bought(meta):
+    """V27: allar flíkur á hámarki og öll vopn opin."""
+    return (all(meta.garment_level(g) >= meta.garment_max(g) for g in GARMENTS)
+            and all(meta.weapon_unlocked(w) for w in WEAPONS))
+
+
+def run_with_save(seed, weapon, skill, save=None, biome=1, garments="none", audio=True,
+                  max_minutes=40, veteran=False, runes=(), gating=None, metrics=True,
+                  buy=False):
+    """V27 (`tools/balance.py campaign`): eitt run á vistuninni `save`; með `buy=True`
+    kaupir botinn svo í baðstofunni (`buy_cheapest`, gegnum game.meta svo `purchase`
+    berist afrekum og opnunum). Skilar (lína, vistun eftir runið); línan fær `bought`."""
+    sim = Sim(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
+              max_minutes=max_minutes, veteran=veteran, runes=runes, gating=gating,
+              metrics=metrics, save=save)
+    line = sim.run()
+    if buy and sim.game is not None:
+        try:
+            line["bought"] = buy_cheapest(sim.game.meta)
+            sim.game.events.flush()
+        except Exception:
+            line["bought_error"] = traceback.format_exc()[-2000:]
+    return line, sim.save_data()
+
+
+__all__ = ["FORMAT", "RESULTS", "STUCK_REASONS", "Sim", "all_bought", "bot_seed",
+           "buy_cheapest", "run_one", "run_with_save", "shop_options"]
 

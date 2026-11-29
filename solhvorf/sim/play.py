@@ -2,8 +2,14 @@
 
     python main.py --play [N] [--runs-per-weapon K] [--skill byrjandi|medal|godur|all]
                    [--weapon <id>|all] [--seed-base 1000] [--biome 1] [--garments none|all]
-                   [--veteran] [--jobs J] [--min-wins K] [--play-report] [--play-out SKRÁ]
-                   [--no-audio]
+                   [--veteran] [--fresh] [--jobs J] [--min-wins K] [--play-report]
+                   [--play-out SKRÁ] [--no-audio]
+
+V27: `--fresh` (sama merking og `--smoke --fresh`): hlið á efni á (`Sim(gating=True)`) og ný
+vistun í minni, eins og nýr leikmaður sér leikinn. `--veteran` fer áfram í `Sim` og
+`tools/balance.py`. Hver JSON-lína fær mælingar runsins (`line["metrics"]`,
+`solhvorf/core/metrics.py`). `run_job(kwargs)` keyrir eitt run í eigin ferli fyrir
+`tools/balance.py` (sömu dummy-reklar).
 
 Allir `--play`-rofar búa hér (main.py fær eina línu), svo V27, V47 og V49 þurfi ekki
 main.py. Run k: vopn `W[k % nW]`, færnistig `S[(k // nW) % nS]`, seed
@@ -27,6 +33,7 @@ ALL = "all"
 FAIL_RESULTS = ("stuck", "error")
 BOSS_ORDER = ("natttroll", "jolakottur", "gryla")
 DEFAULT_MAX_MINUTES = 40
+DEFAULT_JOBS = 2                # V27: samhliða ferli ef --jobs er ekki gefið (lágt álag)
 
 
 def _dummy_drivers():
@@ -63,6 +70,8 @@ def parse_args(argv):
     ap.add_argument("--garments", default="none", choices=("none", "all"),
                     help=C["play_garments"])
     ap.add_argument("--veteran", action="store_true", help=C["play_veteran"])
+    ap.add_argument("--fresh", action="store_true",                  # ── V27 ──
+                    help=C.get("play_fresh") or C.get("fresh"))
     ap.add_argument("--jobs", type=int, default=None, metavar="J", help=C["play_jobs"])
     ap.add_argument("--min-wins", type=int, default=0, metavar="K", help=C["play_min_wins"])
     ap.add_argument("--play-report", action="store_true", help=C["play_report"])
@@ -89,13 +98,36 @@ def plan_runs(n=None, runs_per_weapon=None, weapons=(), skills=(), seed_base=DEF
 
 
 def _job(args):
-    """Eitt run í eigin ferli (ProcessPoolExecutor)."""
+    """Eitt run í eigin ferli (ProcessPoolExecutor). args: dict af rofum `run_one`
+    (V27; áður tuple af átta gildum, sem er enn tekið)."""
+    if not isinstance(args, dict):
+        keys = ("seed", "weapon", "skill", "biome", "garments", "audio", "max_minutes",
+                "veteran", "gating")
+        args = dict(zip(keys, args))
+    return run_job(args)
+
+
+def run_job(kwargs):
+    """V27: eitt run í þessu ferli með dummy-reklum (ProcessPoolExecutor í play.py og
+    tools/balance.py). kwargs: rofar `harness.run_one`; með `"save"` (dict eða None) er
+    `harness.run_with_save` keyrt og (lína, vistun) skilað."""
     _dummy_drivers()
-    seed, weapon, skill, biome, garments, audio, max_minutes, veteran = args
     import pygame                           # noqa: F401  (á eftir dummy-reklunum)
-    from .harness import run_one
-    return run_one(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
-                   max_minutes=max_minutes, veteran=veteran)
+    from .harness import run_one, run_with_save
+    kwargs = dict(kwargs)
+    if "save" in kwargs:
+        return run_with_save(**kwargs)
+    return run_one(**kwargs)
+
+
+def error_line(kwargs, exc):
+    """Lína fyrir run þar sem ferlið dó (sama snið og play.main)."""
+    return {"format": 1, "seed": kwargs.get("seed"), "weapon": kwargs.get("weapon"),
+            "skill": kwargs.get("skill"), "garments": kwargs.get("garments", "none"),
+            "veteran": bool(kwargs.get("veteran", False)),
+            "gating": bool(kwargs.get("gating")), "runes": list(kwargs.get("runes") or ()),
+            "result": "error", "error": repr(exc), "bosses": {}, "sounds": {},
+            "time_s": 0.0, "wall_s": 0.0, "invariants": 0, "watchdog": 0, "debug_calls": 0}
 
 
 def run_failed(line, min_wins_ok=True):
@@ -178,10 +210,13 @@ def main(argv=None):
     weapons = list(WEAPONS) if args.weapon == ALL else [args.weapon]
     skills = list(SKILL_ORDER) if args.skill == ALL else [args.skill]
     runs = plan_runs(args.play, args.runs_per_weapon, weapons, skills, args.seed_base)
-    jobs = args.jobs if args.jobs is not None else max(1, (os.cpu_count() or 1) - 2)
+    jobs = args.jobs if args.jobs is not None else DEFAULT_JOBS
     jobs = max(1, min(int(jobs), len(runs) or 1))
-    payload = [(seed, w, s, args.biome, args.garments, not args.no_audio, args.max_minutes,
-                args.veteran) for (_k, seed, w, s) in runs]
+    payload = [{"seed": seed, "weapon": w, "skill": s, "biome": args.biome,
+                "garments": args.garments, "audio": not args.no_audio,
+                "max_minutes": args.max_minutes, "veteran": args.veteran,
+                "gating": True if args.fresh else None}            # ── V27 ──
+               for (_k, seed, w, s) in runs]
     lines = [None] * len(payload)
     out_fh = open(args.play_out, "w", encoding="utf-8") if args.play_out else None
     try:
@@ -194,11 +229,7 @@ def main(argv=None):
                 try:
                     lines[i] = fut.result()
                 except Exception as exc:     # ferlið dó
-                    seed, w, s = payload[i][0], payload[i][1], payload[i][2]
-                    lines[i] = {"format": 1, "seed": seed, "weapon": w, "skill": s,
-                                "result": "error", "error": repr(exc), "bosses": {},
-                                "sounds": {}, "time_s": 0.0, "wall_s": 0.0,
-                                "invariants": 0, "watchdog": 0, "debug_calls": 0}
+                    lines[i] = error_line(payload[i], exc)
                 while nxt < len(lines) and lines[nxt] is not None:
                     text = json.dumps(lines[nxt], ensure_ascii=False)
                     print(text, flush=True)
@@ -215,4 +246,5 @@ def main(argv=None):
     return exit_code(lines, args.min_wins, weapons)
 
 
-__all__ = ["exit_code", "main", "plan_runs", "report_lines", "run_failed"]
+__all__ = ["error_line", "exit_code", "main", "plan_runs", "report_lines", "run_failed",
+           "run_job"]
