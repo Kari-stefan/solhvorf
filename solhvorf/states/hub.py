@@ -20,6 +20,13 @@ v3 · V21: `HubState(game, features=None)` hýsir einingar `solhvorf/hub_feature
 (HubFeature): hlutir þeirra bætast í props, `room_key()` í HubRoom.progress_key(),
 `bake_room` á kyrrstæðu myndina, ljós, uppfærsla, teiknilögin, `draw_screen` og eigin
 spjald (`hub.open_panel(panel_id)`, Esc lokar). Án eininga er allt óbreytt.
+
+v3 · V28: sjö vopn. Vopnakistan sýnir fjórar línur í sömu hnitum og áður
+(`weapon_row_rect(i)` er rammi SÝNILEGRAR línu i = 0–3) og skrunar (`weapon_scroll`) svo
+fókusinn sjáist; W/S og músarhjólið færa fókusinn, ▲ og ▼ sjást þegar meira er til.
+`weapon_row_at(index)` er rammi vopns númer index á skjánum (None ef það er utan sýnar).
+Rekkinn: fyrstu fjögur vopnin á RACK_Y (RACK_CENTERS), næstu þrjú á RACK_Y + RACK_ROW2_DY
+(RACK_CENTERS_2) á annarri hillu.
 """
 
 import math
@@ -28,7 +35,7 @@ import random
 import pygame
 from pygame.math import Vector2
 
-from .. import hub_features, strings
+from .. import content, hub_features, strings
 from ..config import COLORS, GARMENTS, HUB, LAMP, PALETTE, TILE, UI, WEAPONS, WINDOW
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
@@ -47,10 +54,11 @@ from .achievements import (Chrome, hash01, notched, notched_ring, scaled, silhou
                            trimmed)
 from .base import GameState
 
+content.ensure_loaded()         # ── V28 ── WEAPON_ORDER les vopn efnispakka
 LA = layout.AMMA
 LW = layout.WEAPON_CHEST
 GARMENT_ORDER = tuple(GARMENTS)          # vettlingar, hufa, skor, sokkar, trefill, peysa
-WEAPON_ORDER = tuple(WEAPONS)            # atgeir, sax, slongva, stafur
+WEAPON_ORDER = tuple(WEAPONS)            # atgeir, sax, slongva, stafur (V28: + þrjú)
 WALL_TILES = 1                           # 1 tile af vegg allt í kring
 
 # ── Útlit baðstofunnar (PALETTE, kafli 15; ekki spilunartölur) ──
@@ -93,6 +101,18 @@ PEG_Y = -10
 RACK_X = (221, 279)
 RACK_Y = -12
 RACK_CENTERS = (228, 242, 256, 270)      # vopnin fjögur (miðjur), yfir vopnakistunni
+RACK_ROW2_DY = 14                        # ── V28 ── önnur hilla: vopn 5–7
+RACK_CENTERS_2 = (235, 249, 263)
+
+
+def rack_slot(i):
+    """── V28 ── (miðja x, y efstu brúnar hillu) vopns númer i á rekkanum, eða None."""
+    if i < len(RACK_CENTERS):
+        return RACK_CENTERS[i], RACK_Y
+    j = i - len(RACK_CENTERS)
+    if j < len(RACK_CENTERS_2):
+        return RACK_CENTERS_2[j], RACK_Y + RACK_ROW2_DY
+    return None
 ROKKUR_POS = (19, 17)
 KISTILL_POS = (84, 17)                   # máluð kista undir glugganum (skraut)
 SHOE_SLOTS = (181, 191, 201)
@@ -237,7 +257,8 @@ SOCKET_SIZE = 76
 SOCKET_CUT = 3 * PX
 SOCKET_FILL = mix(UI["panel"], COLORS["bg"], 0.6)
 WEAPON_COLORS = {"atgeir": PALETTE["s"], "sax": PALETTE["Y"], "slongva": PALETTE["o"],
-                 "stafur": PALETTE["c"]}
+                 "stafur": PALETTE["c"],
+                 "rimmugygur": PALETTE["w"], "bogi": PALETTE["e"], "fotbitur": PALETTE["b"]}
 WEAPON_GLOW_RADIUS = 40
 WEAPON_GLOW_ALPHA = 170
 WEAPON_PULSE_MS = 2600
@@ -350,8 +371,11 @@ def amma_buy_rect(i):
     return pygame.Rect(x, y + i * LA["row_pitch"], w, h)
 
 
+CHEST_VISIBLE = LW.get("visible_rows", 4)    # ── V28 ── línur sem sjást í einu
+
+
 def weapon_row_rect(i):
-    """Lína i (0..3) í vopnakistunni: (252, 162 + i × 103), 776 × 85."""
+    """Sýnileg lína i (0..3) í vopnakistunni: (252, 162 + i × 103), 776 × 85."""
     x, y, w, _ = LW["list"]["rect"]
     pad = LW["row_pad"]
     return pygame.Rect(x + pad, y + pad + i * LW["row_pitch"], w - 2 * pad, LW["row_h"])
@@ -735,14 +759,18 @@ class HubRoom:
         for x in PEG_SLOTS:
             self._fill(surf, _rgb("N"), (x + 2, PEG_Y - 1, 2, 2))
             self._fill(surf, _rgb("T"), (x + 2, PEG_Y - 1, 1, 1))
-        # Vopnarekki: fjöl með fjórum hnöllum.
+        # Vopnarekki: fjöl með fjórum hnöllum (V28: og önnur fjöl með þremur).
         ra, rb = RACK_X
-        self._fill(surf, _rgb("N"), (ra - 1, RACK_Y - 1, rb - ra + 2, 5))
-        self._fill(surf, _rgb("n"), (ra, RACK_Y, rb - ra, 3))
-        self._fill(surf, _rgb("T"), (ra, RACK_Y, rb - ra, 1))
-        for c in RACK_CENTERS:
-            self._fill(surf, _rgb("N"), (c - 1, RACK_Y + 3, 3, 2))
-            self._fill(surf, _rgb("t"), (c - 1, RACK_Y + 3, 1, 1))
+        shelves = [(RACK_Y, RACK_CENTERS)]
+        if len(WEAPON_ORDER) > len(RACK_CENTERS):
+            shelves.append((RACK_Y + RACK_ROW2_DY, RACK_CENTERS_2))
+        for y, centers in shelves:
+            self._fill(surf, _rgb("N"), (ra - 1, y - 1, rb - ra + 2, 5))
+            self._fill(surf, _rgb("n"), (ra, y, rb - ra, 3))
+            self._fill(surf, _rgb("T"), (ra, y, rb - ra, 1))
+            for c in centers:
+                self._fill(surf, _rgb("N"), (c - 1, y + 3, 3, 2))
+                self._fill(surf, _rgb("t"), (c - 1, y + 3, 1, 1))
 
     def line_y(self, x):
         xa, xb = LINE_X
@@ -776,10 +804,11 @@ class HubRoom:
         for i in range(levels.get("peysa", 0)):
             self._sprite(surf, assets, PEYSA_SPRITES[i % len(PEYSA_SPRITES)], PEYSA_POS[i])
         for i, wid in enumerate(WEAPON_ORDER):
-            if weapons[i]:
+            slot = rack_slot(i)
+            if weapons[i] and slot is not None:
                 img = assets.sprite("w_" + wid)
-                c = RACK_CENTERS[i]
-                surf.blit(img, self._xy(c - img.get_width() // 2, RACK_Y + 1))
+                c, y = slot
+                surf.blit(img, self._xy(c - img.get_width() // 2, y + 1))
 
     def _hang(self, surf, assets, items, slots, levels, line):
         """Flíkurnar til skiptis (level 1 af báðum, svo level 2 ...)."""
@@ -979,9 +1008,11 @@ class HubRoom:
             _, weapons, selected = key
             if selected in WEAPON_ORDER and weapons[WEAPON_ORDER.index(selected)]:
                 i = WEAPON_ORDER.index(selected)
-                img = self._weapon_glow[(selected, self._pulse_level(1800))]
-                c = RACK_CENTERS[i]
-                surf.blit(img, (c - img.get_width() // 2 - ox, RACK_Y + 1 - oy))
+                slot = rack_slot(i)
+                if slot is not None:
+                    img = self._weapon_glow[(selected, self._pulse_level(1800))]
+                    c, y = slot
+                    surf.blit(img, (c - img.get_width() // 2 - ox, y + 1 - oy))
         # Kertaloginn á borðinu.
         cx, cy = CANDLE_POS
         tall = FLAME_SEQ[int(t // 120) % len(FLAME_SEQ)] % 2
@@ -1012,6 +1043,7 @@ class HubState(GameState):
         self.room = None
         self.panel = NO_PANEL            # None, "amma" eða "weapons"
         self.focus = 0
+        self.weapon_scroll = 0           # ── V28 ── efsta sýnilega lína Vopnakistunnar
         self._mouse = None
         self._sprites = {}
         # P25: myndir spjaldanna (cache) og hreyfingar kaupa (aðeins útlit).
@@ -1100,6 +1132,7 @@ class HubState(GameState):
     def _open_panel(self, panel):
         self.panel = panel
         self.focus = 0
+        self.weapon_scroll = 0           # ── V28 ──
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
         player = self.player
         player.move_input = Vector2(0, 0)
@@ -1211,7 +1244,33 @@ class HubState(GameState):
         return self.choose_weapon(index)
 
     def _row_rect(self, i):
-        return amma_row_rect(i) if self.panel == "amma" else weapon_row_rect(i)
+        if self.panel == "amma":
+            return amma_row_rect(i)
+        rect = self.weapon_row_at(i)
+        return rect if rect is not None else pygame.Rect(0, 0, 0, 0)
+
+    # ── V28 ── skrun Vopnakistunnar ──
+    def weapon_max_scroll(self):
+        return max(0, len(WEAPON_ORDER) - CHEST_VISIBLE)
+
+    def weapon_visible(self, index):
+        return self.weapon_scroll <= index < self.weapon_scroll + CHEST_VISIBLE
+
+    def weapon_row_at(self, index):
+        """Rammi vopns númer index á skjánum, eða None ef línan er utan sýnar."""
+        if not (0 <= index < len(WEAPON_ORDER)) or not self.weapon_visible(index):
+            return None
+        return weapon_row_rect(index - self.weapon_scroll)
+
+    def _scroll_to_focus(self):
+        if self.panel != "weapons":
+            return
+        top = self.weapon_scroll
+        if self.focus < top:
+            top = self.focus
+        elif self.focus >= top + CHEST_VISIBLE:
+            top = self.focus - CHEST_VISIBLE + 1
+        self.weapon_scroll = max(0, min(self.weapon_max_scroll(), top))
 
     def _panel_input(self, inp):
         self._close_button.hover(inp.mouse_pos)                                  # ── V19 ──
@@ -1225,6 +1284,11 @@ class HubState(GameState):
             self.focus = (self.focus - 1) % n
         if inp.pressed("move_down"):
             self.focus = (self.focus + 1) % n
+        wheel = getattr(inp, "wheel", 0)                  # ── V28 ── hjólið færir fókusinn
+        if (self.panel == "weapons" and isinstance(wheel, (int, float))
+                and not isinstance(wheel, bool) and wheel):
+            self.focus = max(0, min(n - 1, self.focus + (-1 if wheel > 0 else 1)))
+        self._scroll_to_focus()
         mouse = tuple(inp.mouse_pos)
         if self._mouse is not None and mouse != self._mouse:
             for i in range(n):
@@ -1656,8 +1720,28 @@ class HubState(GameState):
         for wid in list(self._p25_breaks):
             if fresh or t - self._p25_breaks[wid] >= LOCK_BREAK_MS:
                 del self._p25_breaks[wid]
+        self._scroll_to_focus()                          # ── V28 ──
         for i, wid in enumerate(WEAPON_ORDER):
-            self._draw_weapon_row(surf, i, wid)
+            if self.weapon_visible(i):
+                self._draw_weapon_row(surf, i, wid)
+        self._draw_chest_arrows(surf)
+
+    def _draw_chest_arrows(self, surf):
+        """── V28 ── ▲ ofan við listann ef línur eru fyrir ofan, ▼ neðan við ef fyrir neðan
+        (pixel-örvar á 2 px neti)."""
+        spec = LW.get("arrows")
+        if spec is None:
+            return
+        color = pygame.Color(COLORS["focus"])
+        cell, rows, x = spec["cell"], spec["rows"], spec["x"]
+        if self.weapon_scroll > 0:
+            for r in range(rows):
+                w = (2 * r + 1) * cell
+                surf.fill(color, (x - w // 2, spec["up_y"] + r * cell, w, cell))
+        if self.weapon_scroll < self.weapon_max_scroll():
+            for r in range(rows):
+                w = (2 * (rows - 1 - r) + 1) * cell
+                surf.fill(color, (x - w // 2, spec["down_y"] + r * cell, w, cell))
 
     def _draw_chest_art(self, surf):
         t = self._t
@@ -1694,8 +1778,8 @@ class HubState(GameState):
         return self._p25_img("lock_parts", build)
 
     def weapon_socket_rect(self, i):
-        """Dökka skálin undir vopnamyndinni í línu i."""
-        rect = weapon_row_rect(i)
+        """Dökka skálin undir vopnamyndinni í línu vopns i (V28: með skruni)."""
+        rect = self.weapon_row_at(i) or weapon_row_rect(i)
         ic = LW["icon"]
         iw, ih = ic["size"]
         box = pygame.Rect(rect.x + ic["dx"], rect.centery - ih // 2, iw, ih)
@@ -1706,7 +1790,7 @@ class HubState(GameState):
     def _draw_weapon_row(self, surf, i, wid):
         assets = self.game.assets
         meta = self.meta
-        rect = weapon_row_rect(i)
+        rect = self.weapon_row_at(i) or weapon_row_rect(i)      # ── V28 ── skrun
         t = self._t
         draw_panel(surf, rect, focused=i == self.focus)
         status = self.weapon_status(wid)

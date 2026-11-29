@@ -6,6 +6,13 @@ Allar spilunartölur koma úr PLAYER í config.py. Tímamælar eru í ms.
 v3 · V22 (hljóð): `healed(amount)` þegar heal hækkar hp, `player_step(pos)` á hverjum
 STEP_PX px göngu (ekki í Dash, kyrr né dauð) og `cooldown_ready(slot="flare")` þegar
 Blossi verður tilbúinn eftir bið ≥ COOLDOWN_READY_MIN_MS. Ekkert þeirra notar slembitölur.
+
+v3 · V28: `guard_hook` (fall(player, amount, source) -> bool, við hlið revive_hook): skili hann
+True skilar take_damage False (Fótbítur ber af sér). `slide(direction, distance_px, ms,
+iframes_ms)`: hreyfing eins og Dash (staðan "dash", sama árekstur við veggi og læstar dyr) en
+með eigin vegalengd og tíma; sendir EKKI `dash_used` og breytir ekki Dash-cooldown (Skrið
+Rimmugýgs). `pay_hp(n, source)` (V32): hp = max(1, hp − n) og hp_changed; ekkert player_hit,
+engar i-frames, ekki talið í hearts_lost.
 """
 
 import math
@@ -125,6 +132,9 @@ class Player(Actor):
         self.attack_ms = 0.0        # tími eftir í stöðunni "attack"
         self.stat_source = None     # hlutur með stat(name, base) (RuneManager), eða None
         self.revive_hook = None     # fall(player) -> bool: True = Sunna deyr ekki (rúnin Maður)
+        self.guard_hook = None      # ── V28 ── fall(player, amount, source) -> bool: True = ver
+        self.sliding = False        # ── V28 ── hreyfingin í staðnum "dash" er Skrið
+        self._slide_speed = None    # ── V28 ── px/s Skriðs (None = venjulegt Dash)
         self.slows = []             # [[fraction, ms eftir]] (t.d. Kuldaský); hægir göngu
         self.ice_vel = Vector2(0, 0)    # gönguhraði (px/s) sem svellið ber áfram
         self.hooked_by = None       # vera sem heldur Sunnu í stöðunni "hooked" (Ketkrókur)
@@ -190,6 +200,8 @@ class Player(Actor):
 
     @property
     def dash_speed(self):
+        if self._slide_speed is not None:           # ── V28 ── Skrið
+            return self._slide_speed
         return PLAYER["dash_distance"] / (PLAYER["dash_ms"] / 1000.0)
 
     # ── Aðgerðir ──────────────────────────────────
@@ -210,6 +222,8 @@ class Player(Actor):
             return False
         self.dash_dir = self._dash_direction()
         self.state = "dash"
+        self.sliding = False                # ── V28 ──
+        self._slide_speed = None
         self.dash_left_ms = float(PLAYER["dash_ms"])
         self.dash_elapsed_ms = 0.0
         self.dash_cooldown_ms = float(PLAYER["dash_cooldown_ms"]) * self.stat("dash_cd_mult", 1.0)
@@ -219,6 +233,30 @@ class Player(Actor):
         self._update_facing(self.dash_dir.x)
         self._move_look = Vector2(self.dash_dir)     # ákvörðun C: síðasta hreyfing
         self._emit("dash_used", cooldown_ms=self.dash_cooldown_ms, pos=Vector2(self.pos))
+        return True
+
+    # ── V28 · Skrið (Rimmugýgur) ─────────────────
+    def slide(self, direction, distance_px, ms, iframes_ms):
+        """Rennur distance_px á ms í stefnu direction (staðan "dash": veggir og læstar dyr
+        stöðva eins og í Dash) með i-frames iframes_ms. Sendir ekki dash_used og breytir ekki
+        Dash-cooldown. False ef Sunna getur ekki hreyft sig (dauð, í Dash eða krók)."""
+        if self.dead or self.state in ("dash", "hooked") or ms <= 0:
+            return False
+        d = Vector2(direction)
+        if d.length_squared() <= 0:
+            d = Vector2(self.facing, 0)
+        d = d.normalize()
+        self.dash_dir = d
+        self.state = "dash"
+        self.sliding = True
+        self._slide_speed = float(distance_px) / (float(ms) / 1000.0)
+        self.dash_left_ms = float(ms)
+        self.dash_elapsed_ms = 0.0
+        self.attack_ms = 0.0
+        self.iframes_ms = max(self.iframes_ms, float(iframes_ms))
+        self._afterimages_spawned = 0
+        self._update_facing(d.x)
+        self._move_look = Vector2(d)
         return True
 
     def can_flare(self):
@@ -254,6 +292,8 @@ class Player(Actor):
         self.hooked_by = source
         self.hook_root_ms = None
         self.dash_left_ms = 0.0
+        self.sliding = False            # ── V28 ── Skrið stöðvast í króki
+        self._slide_speed = None
         self.attack_ms = 0.0
         self.velocity = Vector2(0, 0)
         self.ice_vel = Vector2(0, 0)
@@ -306,10 +346,26 @@ class Player(Actor):
 
     def take_damage(self, amount, source=None):
         """False í i-frames (líka Dash) eða dauð; annars hp lækkar, 800 ms i-frames,
-        knockback frá source og atburðirnir player_hit og hp_changed."""
+        knockback frá source og atburðirnir player_hit og hp_changed.
+        V28: guard_hook(player, amount, source) sem skilar True ver höggið (False)."""
         if self.iframes_ms > 0:
             return False
+        hook = self.guard_hook
+        if (hook is not None and not self.dead and amount > 0
+                and hook(self, amount, source)):
+            return False
         return super().take_damage(amount, source)
+
+    def pay_hp(self, n, source=None):
+        """── V28 (fyrir V32) ── Líf greitt (fórn): hp = max(1, hp − n) og hp_changed;
+        ekkert player_hit, engar i-frames, ekki talið í hearts_lost. Skilar því sem var
+        greitt."""
+        if self.dead:
+            return 0
+        before = self.hp
+        self.hp = max(1, self.hp - max(0, int(n)))
+        self._emit("hp_changed", hp=self.hp, max_hp=self.max_hp)
+        return before - self.hp
 
     def on_hurt(self, amount, source):
         self._hurt_total_ms = float(self.stat("iframes_ms", PLAYER["iframes_ms"]))  # ── V23 ── Elgur
@@ -336,6 +392,8 @@ class Player(Actor):
         self.hook_root_ms = None
         self.state = "dead"
         self.dash_left_ms = 0.0
+        self.sliding = False            # ── V28 ──
+        self._slide_speed = None
         self.attack_ms = 0.0
         self._emit("player_died", source_id=source_id_of(source))
 
@@ -352,6 +410,8 @@ class Player(Actor):
         self._kb_left_ms = 0.0
         self.dash_left_ms = 0.0
         self.dash_elapsed_ms = 0.0
+        self.sliding = False                # ── V28 ──
+        self._slide_speed = None
         self.attack_ms = 0.0
         self.afterimages = []
         self.target_prop = None
@@ -515,6 +575,8 @@ class Player(Actor):
             if self.dash_left_ms <= _TIMER_EPS:
                 self.dash_left_ms = 0.0
                 self.state = "move"
+                self.sliding = False        # ── V28 ──
+                self._slide_speed = None
                 # Eftir Dash heldur Sunna gönguhraða í Dash-stefnu (rennur á svelli).
                 self.ice_vel = self.dash_dir * (self.walk_speed * self.slow_mult)
             else:

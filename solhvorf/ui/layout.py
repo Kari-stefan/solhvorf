@@ -112,6 +112,10 @@ WEAPON_CHEST = {
     "style": {"dx": 112, "dy": 60, "size": 18},
     "status": {"dx": 24, "dy": 28, "size": 24},   # hægrijafnað, dx frá hægri brún línu
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+    # ── V28 ── sjö vopn, fjórar línur sýnilegar; ▲ / ▼ (pixel-örvar á 2 px neti, 4 raðir
+    # 1, 3, 5, 7 reita) rétt ofan og neðan við listarammann þegar meira er til
+    "visible_rows": 4,
+    "arrows": {"x": 640, "up_y": 140, "down_y": 568, "cell": 2, "rows": 4},
 }
 
 # ── Stillingar (SettingsState): listarammi Ömmu (kafli 14, „Aðrir skjáir“) ──

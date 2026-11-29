@@ -5,7 +5,7 @@ Vinnur beint á save["meta"] (sama dict og SaveManager vistar). Hlustar á
 `boss_defeated` og `run_ended` ef EventBus er gefinn og sendir `purchase` við kaup.
 """
 
-from ..config import GARMENTS, PLAYER, WEAPONS
+from ..config import BOSSES, GARMENTS, PLAYER, WEAPONS
 from .save import DEFAULT_WEAPON, default_save
 
 MAX_HP_GARMENT = "peysa"        # Lopapeysa: +1 hámarkslíf á level (aðeins í start_max_hp)
@@ -103,8 +103,20 @@ class MetaProgression:
         return wid in self.meta["weapons_unlocked"]
 
     def weapon_requirement_met(self, wid):
+        """v3 · V28: `requires` er Boss-id og les sem „Boss hæðar n“: EINHVER Boss sömu
+        hæðar (BOSSES[b]["biome"] == BOSSES[req]["biome"]) sigraður minnst einu sinni.
+        Óþekkt Boss-id: aðeins sá sjálfur gildir."""
         req = WEAPONS[wid]["requires"]
-        return req is None or self.meta["bosses_defeated"].get(req, 0) >= 1
+        if req is None:
+            return True
+        defeated = self.meta["bosses_defeated"]
+        if int(defeated.get(req, 0) or 0) >= 1:
+            return True
+        biome = BOSSES.get(req, {}).get("biome")
+        if biome is None:
+            return False
+        return any(int(n or 0) >= 1 and BOSSES.get(b, {}).get("biome") == biome
+                   for b, n in defeated.items())
 
     def can_buy_weapon(self, wid):
         return (wid in WEAPONS and not self.weapon_unlocked(wid)
@@ -146,7 +158,7 @@ class MetaProgression:
 
     @staticmethod
     def total_cost():
-        """Allar flíkur og öll vopn (kafli 6: 2460)."""
+        """Allar flíkur og öll vopn (kafli 6: 2460; v3 · V28: 3660 með vopnunum sjö)."""
         return (sum(sum(cfg["costs"]) for cfg in GARMENTS.values())
                 + sum(cfg["cost"] for cfg in WEAPONS.values()))
 
