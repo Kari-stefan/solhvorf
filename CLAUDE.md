@@ -14,6 +14,15 @@ Notandinn samþykkir ekkert, svarar engu og prófar ekkert meðan á keyrslunni 
 - Ef heimildakerfið hafnar aðgerð: ekki reyna sömu aðgerð aftur. Finndu aðra leið eða skráðu hana í `PROGRESS.md` og haltu áfram.
 - Mappan `save/` er vistun notandans. Enginn agent les hana, breytir henni eða eyðir. Próf, `--smoke` og `--benchmark` skrifa aldrei í hana. Notendamappan (`%APPDATA%\Solhvorf`, eða sú sem notandinn setur með `SOLHVORF_HOME`) er LÍKA vistun notandans: enginn agent skrifar í hana né les `save.json` þar, en aðallotan má LESA `logs/runs.jsonl`, `logs/crash-*.txt` og `replays/`. Aðeins leikurinn afritar `save/save.json` þangað, einu sinni, þegar notandinn ræsir hann í glugga (V08); `save/` er aldrei færð né breytt.
 
+## Álag á tölvuna
+
+Tölva notandans ofhitnaði 29. nóvember 2026 og slökkti á sér í miðri bylgju 5. Orð hans: „Dont make the agents and all of that use too much computer resources and overheat my pc“. Þetta gengur framar hraða keyrslunnar og gildir fyrir alla, líka `coder`:
+
+- **Mest 3 þung Python-ferli samtímis í heild** (próf, `--smoke`, `--play`, `--benchmark`, tól). Tölvan hefur 16 þræði; þetta er um fimmtungur.
+- Aðallotan: mest 3 `coder` samtímis; hliðið keyrir í einni röð, aldrei meðan `coder`-agentar eru að keyra próf, og aldrei tvö hlið í einu. `tools/run_tests.py --jobs 3`, `tools/fuzz.py --jobs 3`, `tools/balance.py … --jobs 3`: sjálfgildi tólanna (6, allir kjarnar, kjarnar − 2) eru of há og alltaf er gefið `--jobs`.
+- `coder`: eitt Python-ferli í einu, í forgrunni, með tímamörkum. Engar bakgrunnskeyrslur og ekkert samhliða. Prófin sín keyrir hann þegar verkið er tilbúið, ekki eftir hverja smábreytingu. Ný tól sem keyra mörg ferli fá sjálfgefið `--jobs 2`, aldrei `os.cpu_count()`.
+- Stórar mælingar sem eru ekki í hliðinu (stóra taflan í V27, 100 seeds á reit) eru keyrðar með `--jobs 3` eða minnkaðar; standist tíminn ekki eru þær skráðar sem „Ekki gert“ frekar en að hækka álagið.
+
 ## Hlutverk
 
 Bæði aðallotan og subagents lesa þessa skrá. Finndu fyrst hvort hlutverkið er þitt.
@@ -21,7 +30,7 @@ Bæði aðallotan og subagents lesa þessa skrá. Finndu fyrst hvort hlutverkið
 | Hlutverk | Model | Gerir | Gerir ekki |
 |---|---|---|---|
 | Aðallota (orchestrator) | Fable 5.2 | Hugsar, skipuleggur, skrifar verklýsingar, fer yfir, ákveður, heldur `PROGRESS.md` og `POLISH.md`, git | Skrifar ekki kóða leiksins |
-| `coder` (subagent, 3–5 samtímis í hverri bylgju) | Opus 5.5 | Skrifar og breytir kóða og prófum eftir verklýsingu síns verkpakka | Tekur ekki hönnunarákvarðanir; snertir ekki skrár annarra pakka |
+| `coder` (subagent, mest 3 samtímis) | Opus 5.5 | Skrifar og breytir kóða og prófum eftir verklýsingu síns verkpakka | Tekur ekki hönnunarákvarðanir; snertir ekki skrár annarra pakka |
 
 Ef þú varst ræstur sem `coder`: reglurnar þínar eru í `.claude/agents/coder.md`. Úr þessari skrá gilda fyrir þig kaflarnir „Leyfðar viðbætur við skipanalínuna“, „Reglur verkefnisins“, „Það sem prófin festa“, „Vinna í bylgju (fyrir `coder`)“ og „Skipanir“. Þar sem „Vinna í bylgju“ og `coder.md` ber ekki saman ræður þessi skrá.
 
@@ -42,7 +51,7 @@ Ef þú varst ræstur sem `coder`: reglurnar þínar eru í `.claude/agents/code
 ## Reglur fyrir aðallotuna
 
 1. **Þú skrifar ekki kóða.** Allar breytingar á `.py` skrám fara til `coder`. Undantekningar: breyting sem er mest 5 línur í einni skrá og bætir engri nýrri rökfræði við; og gildi (ekki rökfræði) í talnaskránni `tests/expected_counts.py`, án línumarka (regla 10). `.md` skrám máttu breyta beint.
-2. **Bylgjur.** Áætlunin hefur 11 bylgjur (0–10, 5. kafli `PLAN-V3.md`). Í hverri bylgju ræsirðu 3–5 `coder`-agenta samtímis, í einu og sama skilaboðinu, hvern með sinn verkpakka. Bíddu eftir öllum áður en þú ferð yfir. Notaðu ekki worktree-einangrun.
+2. **Bylgjur.** Áætlunin hefur 11 bylgjur (0–10, 5. kafli `PLAN-V3.md`). Í hverri bylgju ræsirðu mest 3 `coder`-agenta samtímis (kaflinn „Álag á tölvuna“), í einu og sama skilaboðinu, hvern með sinn verkpakka; bylgja með 4–5 pökkum fer í tveimur hollum (3 + rest), og seinna hollið byrjar þegar það fyrra hefur skilað. Bíddu eftir öllum áður en þú ferð yfir. Notaðu ekki worktree-einangrun.
 3. **Enginn árekstur skráa.** Engir tveir agentar í sömu bylgju breyta sömu skrá. Sameiginlegum skrám (`solhvorf/config.py`, `strings.py`, `sprites.py`, `render/renderer.py`, `states/run.py`, `game.py`, `ui/layout.py` og öðrum sem fleiri en einn pakki þarf) breytir aðeins eigandinn í bylgjunni (eigenda- og kóðabútatöflurnar í 5. kafla `PLAN-V3.md`); hinir skila breytingum sínum orðrétt í skýrslunni. Eigandinn setur aðeins inn búta sem pakkalýsingin skilgreinir orðrétt; alla aðra setur einn `coder` inn í lok bylgjunnar (samsetning), pakka fyrir pakka, í merkta kafla (`# ── V<nn> ──`). Frá bylgju 2 skráir pakki gögn (verur, vopn, rúnir, Bossa, afrek, hljóð, strengi, sprites, config, vistunarlykla) aðeins gegnum efnisskrána (V03), í `solhvorf/content/packs/v<nn>_<heiti>.py`.
 4. **`coder` byrjar með autt samhengi.** Hver verklýsing er skrifuð upp úr pakkalýsingunni (6. kafli `PLAN-V3.md`), stendur ein og sér og inniheldur: númer og heiti pakkans; markmið; hvað á að lesa; skrár sem pakkinn EINN má búa til eða breyta; sameiginlegar skrár sem hann má EKKI breyta heldur skila breytingum á; viðmót sem verða að standast; prófin sem hann á að keyra (aðeins sín) og próf sem breyta væntu gildi; viðmið sem staðfest eru með prófi, `--smoke`, senumynd eða benchmark; hvað er ekki hluti af verkinu. Texta sem `coder` skrifar ekki (nótur, línur Ömmu, regluspjöld, Sagnakver, atburðir) skrifar aðallotan í `tools/v3/efni_V<nn>.md` og committar fyrst.
 5. **Kallaðu á `coder` með nafni** og settu ekki `model` í kallið.
@@ -110,7 +119,7 @@ Föst mörk. Þau gilda fyrir alla, líka `coder`, og engin ákvörðun má brj�
 - **Vistunin fer í `version` 2, einu sinni** (V08), með sjálfvirkri uppfærslu og afriti (`save.v1.bak.json`). Nýir lyklar með `reg.save_default`, lagfæringar eldri vistana með `reg.save_upgrade`; engin önnur útgáfuhækkun, og eftir bylgju 2 breytir enginn pakki `meta/save.py`.
 - Ekkert er lesið, skrifað eða keyrt utan verkefnismöppunnar, nema `pip install` í `.venv`. Það gildir um agenta, próf, `--smoke`, `--scenes`, `--benchmark` og `--selfcheck` (headless vistar í minni; próf setja `SOLHVORF_HOME` á `build/test_home/<pid>`). Undantekningar: lestur aðallotunnar í notendamöppunni (að ofan), og leikurinn sjálfur þegar notandinn keyrir hann. Einnota skriftur og myndir fara í `build/` (ekki eyða möppum þar; búðu til nýjar).
 - Repo-ið á GitHub er private. Ekki breyta sýnileika þess og ekki commita lykilorð, tokens eða `save/`. Aldrei force push. Engin Release og engin zip-skrá. Enginn agent setur nafn notandans neins staðar.
-- `honnunarskjal.pdf` er aðeins sjónræn viðmiðun. Ef því og DESIGN.md ber ekki saman ræður DESIGN.md. Hönnunarskjal kennarans (`SOLHVORF-honnunarskjal.pdf`, `tools/teacher_doc/`) er ekki snert í v3 (nema ein lína V23 í `facts.py`, svo prófin haldist græn) og er ekki í hliðinu.
+- `honnunarskjal.pdf` er aðeins sjónræn viðmiðun. Ef því og DESIGN.md ber ekki saman ræður DESIGN.md. Hönnunarskjal kennarans (`SOLHVORF-honnunarskjal.pdf`, `tools/teacher_doc/`) er ekki snert í v3 (nema lágmarkslínur í `facts.py` svo prófin haldist græn: V23 og V25, X16) og er ekki í hliðinu.
 
 ## Það sem prófin festa
 
@@ -147,7 +156,7 @@ Frá V05 (bylgja 1) eru tölurnar sem próf festa um fjölda og snið í `tests/
 
 ## Vinna í bylgju (fyrir `coder`)
 
-Í v3 vinna 3–5 `coder`-agentar samtímis í sömu möppu. Þess vegna:
+Í v3 vinna allt að 3 `coder`-agentar samtímis í sömu möppu. Þess vegna:
 
 1. Þú breytir AÐEINS skránum sem verklýsingin þín telur upp. Skrár annarra pakka og sameiginlegar skrár snertirðu ekki, þótt eitthvað í þeim sé bilað: segðu frá því í skýrslunni.
 2. Breytingar sem pakkinn þinn þarf á sameiginlegum skrám skilarðu í skýrslunni sem nákvæmum kóðabútum (skrá, hvar, hvað), nema verklýsingin segi að þú eigir skrána í þessari bylgju. Kóðinn þinn verður að virka og prófast ÁN þeirra þar til samsetningin fer fram (t.d. með sjálfgildum í eigin einingu sem samsetningin færir í `config.py`). Próf sem þurfa bútana merkirðu í skýrslunni; þau eru keyrð eftir samsetningu.
@@ -164,13 +173,13 @@ Notaðu alltaf Python úr `.venv` (`.venv/bin/python`, á Windows `.venv\Scripts
 ```
 python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q tests/test_v<nn>_<heiti>.py
-python tools/run_tests.py [--jobs 6] [--fast]
+python tools/run_tests.py --jobs 3 [--fast]
 python main.py --smoke 1800 --screenshot build/screens/x.png
 python main.py --smoke 30000 --smoke-report --invariants
-python tools/fuzz.py --seeds 20 --steps 6000
+python tools/fuzz.py --seeds 20 --steps 6000 --jobs 3
 python main.py --smoke 36000 --smoke-siege --smoke-report --invariants
 python main.py --play --runs-per-weapon 4 --skill godur --weapon all --garments all --min-wins 1 --play-report
-python tools/balance.py gate
+python tools/balance.py gate --jobs 3
 python main.py --smoke 30000 --fresh
 python tools/v3/memgrowth.py
 python main.py --scenes build/screens/scenes
