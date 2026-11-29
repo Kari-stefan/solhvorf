@@ -29,7 +29,8 @@ import math
 import pygame
 
 from ..combat.collision import circle_hits_wall, has_los, move_circle
-from ..config import ENEMIES, FIXED_DT, FLARE, KEYS, LAMP, PLAYER, SCALE, TILE, WEAPONS, WINDOW
+from ..config import (ENEMIES, FIXED_DT, FLARE, KEYS, LAMP, PLAYER, RUNES, SCALE, TILE, WEAPONS,
+                      WINDOW)
 from ..world.floor import T_CRACK, T_ICE
 from .perception import hits
 
@@ -88,6 +89,19 @@ STUCK_JIGGLE_S = 0.6
 PATH_STALL_S = 4.0              # engin framvinda eftir leið svona lengi: hnikað
 CRACK_STEP_PENALTY = 0.05       # skref inn á sprungu (meiðir aðeins ef staðið er á henni)
 BRAZIER_COST = float(LAMP["brazier_cost"])
+
+
+def brazier_cost(snap):
+    """── V23 ── D: virkur kostnaður eldstæðis eftir rúnunum sem HUD sýnir (snap.runes):
+    rún með `stat == "brazier_cost"` og `set` (Dagur) ræður; annars BRAZIER_COST."""
+    cost = BRAZIER_COST
+    for rid in getattr(snap, "runes", ()) or ():
+        cfg = RUNES.get(rid) or {}
+        if cfg.get("stat") == "brazier_cost" and "set" in cfg:
+            cost = float(cfg["set"])
+    return cost
+
+
 DIRS8 = tuple((math.cos(math.radians(a)), math.sin(math.radians(a))) for a in range(0, 360, 45))
 DIRS16 = tuple((math.cos(math.radians(a)), math.sin(math.radians(a)))
                for a in range(0, 360, 22))
@@ -840,7 +854,7 @@ class Bot:
             self.blocked_prop = None
         if goal_prop is not None and snap.prompt == goal_prop.key \
                 and snap.step - self.interact_step >= INTERACT_COOLDOWN_STEPS:
-            if goal_prop.kind != "brazier" or p.oil >= BRAZIER_COST + 1:
+            if goal_prop.kind != "brazier" or p.oil >= brazier_cost(snap) + 1:
                 taps.append("interact")
                 self.interact_step = snap.step
                 if goal_prop.kind == "merchant":
@@ -1196,19 +1210,20 @@ class Bot:
             return None, None
         bd = math.hypot(boss.x - p.x, boss.y - p.y)
         mode = self.cfg["brazier"]
+        cost = brazier_cost(snap)          # ── V23 ── D
         want_light = False
         if mode != "never" and unlit:
             if boss.boss_id == "gryla" and boss.shielded:
                 want_light = True
             elif boss.boss_id == "jolakottur" and mode in ("boss", "worth"):
-                want_light = p.oil >= BRAZIER_COST + 30.0
+                want_light = p.oil >= cost + 30.0
             elif boss.boss_id == "natttroll" and boss.phase >= 3 and mode in ("boss", "worth"):
-                want_light = p.oil >= BRAZIER_COST + 30.0
+                want_light = p.oil >= cost + 30.0
             elif mode == "worth" and boss.boss_id == "natttroll":
-                want_light = p.oil >= BRAZIER_COST + 60.0
+                want_light = p.oil >= cost + 60.0
         # Lýsi: tunna í salnum
         barrel = None
-        if p.oil < OIL_BARREL_AT or (want_light and p.oil < BRAZIER_COST + 2):
+        if p.oil < OIL_BARREL_AT or (want_light and p.oil < cost + 2):
             barrel = self._nearest_prop(snap, "barrel", hall_only=True)
         # Synir Grýlu og aðrar verur fyrst ef nærri
         if tgt is not None and not hasattr(tgt, "boss_id"):
@@ -1218,7 +1233,7 @@ class Bot:
         if barrel is not None:
             if boss.state != "telegraph" or bd > 90.0:
                 return self._go_prop(snap, barrel)
-        if want_light and p.oil >= BRAZIER_COST + 1:
+        if want_light and p.oil >= cost + 1:
             best = min(unlit, key=lambda b: math.hypot(b.x - p.x, b.y - p.y))
             safe = boss.boss_id == "gryla" or bd > 50.0 or boss.state in ("recover", "dazed")
             if safe:

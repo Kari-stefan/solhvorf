@@ -520,8 +520,8 @@ class VfxAddon(Addon):
 
     # ── Atburðir ──────────────────────────────────
     def _on_damage(self, amount=0, crit=False, source=None, pos=None, target=None,
-                   melee=False, **_):
-        if pos is None:
+                   melee=False, dot=False, **_):
+        if pos is None or dot:      # ── V23 ── Sólbruni: engar agnir
             return
         player = self._player()
         origin = getattr(player, "pos", None)

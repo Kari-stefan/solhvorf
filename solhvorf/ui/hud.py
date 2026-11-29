@@ -705,8 +705,10 @@ class HUD:
 
     def _on_brazier_denied(self, cost=None, **_):
         cost = LAMP["brazier_cost"] if cost is None else cost
+        if float(cost).is_integer():        # ── V23 ── D: virki kostnaðurinn (Dagur: 5)
+            cost = int(cost)
         self._prompt_deny = [0.0, strings.PROMPTS["brazier_poor"].format(cost=cost),
-                             strings.PROMPTS["brazier"].format(cost=LAMP["brazier_cost"])]
+                             strings.PROMPTS["brazier"].format(cost=cost)]
 
     def _on_shadow_appeared(self, **_):
         self.shadow_active = True

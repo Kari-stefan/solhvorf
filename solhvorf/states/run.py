@@ -92,6 +92,13 @@ from .run_feel import RunFeelMixin
 from .run_parts import *  # noqa: F401,F403  (endurútflutt: run_parts.__all__)
 from .run_rooms import RoomFightMixin
 
+# ── V23 ── D: virkur kostnaður eldstæðis (Dagur setur 5) í ábendingu og [E]-texta
+def brazier_cost_shown(player):
+    """Brazier.cost_for(player) sem heiltala ef hún er heil (texti eins og áður án Dags)."""
+    cost = Brazier.cost_for(player) if player is not None else LAMP["brazier_cost"]
+    return int(cost) if float(cost).is_integer() else cost
+
+
 # ── V20 · gögn lokaskjásins ──
 V20_HITS = 5                        # summary["hits"]: síðustu 5 player_hit
 
@@ -628,7 +635,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if not self.can_open_overlay():
             return None
         if offer is None:
-            offer = self.ctx.rune_manager.offer(count, self.rng)
+            offer = self.ctx.rune_manager.offer(count, self.rng, source=source)   # ── V23 ──
         offer = list(offer)
         if not offer:
             return None
@@ -821,7 +828,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             return False
         meta.mark_hint_seen(hint_id)
         if cost is None:
-            cost = FLARE["cost"] if hint_id == "flare" else LAMP["brazier_cost"]
+            cost = (FLARE["cost"] if hint_id == "flare"
+                    else brazier_cost_shown(self.player))      # ── V23 ── D
         text = strings.HINTS[hint_id].format(cost=cost)
         self.hud.hint(text, urgent=urgent)
         if self.guide is not None:
@@ -1341,7 +1349,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         text = strings.PROMPTS.get(prop.prompt_key)
         if not text:
             return None
-        return text.format(cost=LAMP["brazier_cost"])
+        return text.format(cost=brazier_cost_shown(self.player))   # ── V23 ── D
 
     def _draw_room_labels(self, surf, alpha):
         ox, oy = self.camera.offset(alpha)

@@ -115,8 +115,11 @@ class CamFeelAddon(Addon):
         return player.pos - Vector2(best.pos)
 
     # ── Atburðir ──────────────────────────────────
-    def _on_damage_dealt(self, amount=0, crit=False, source=None, pos=None, target=None, **_):
+    def _on_damage_dealt(self, amount=0, crit=False, source=None, pos=None, target=None,
+                         dot=False, **_):
         player = getattr(self.run, "player", None)
+        if dot:          # ── V23 ── Sólbruni hristir ekki
+            return
         if player is None or target is player or pos is None:
             return
         self._kick(Vector2(pos) - player.pos, KICK_CRIT_PX if crit else KICK_HIT_PX)

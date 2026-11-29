@@ -100,12 +100,15 @@ class RunFeelMixin:
         self._apply_feel("elite_die" if elite else "enemy_die", pos, color=colors,
                          enemy_id=enemy_id)                      # ── V22 ──
 
-    def _on_damage_dealt(self, amount, crit=False, source=None, pos=None, target=None, **_):
+    def _on_damage_dealt(self, amount, crit=False, source=None, pos=None, target=None,
+                         dot=False, **_):
         self.ctx.damage_dealt += amount
         if pos is None or (target is not None and target is self.player):
             return                  # damage sem Sunna tekur sýnir enga tölu
         if self._setting("damage_numbers", True):
             self.damage_numbers.spawn(amount, pos, crit)
+        if dot:          # ── V23 ── Sólbruni: aðeins tala, ekkert hit stop, hristingur, agnir né hljóð
+            return
         if crit:
             self._apply_feel("crit", pos, target=target)       # ── V22 ──
             return

@@ -295,7 +295,8 @@ class GnaegdRune(_V23Rune):
 
 class SolbruniRune(_V23Rune):
     """Sólbruni (Sól + Kaun): óvinir innan lantern.radius() taka damage á interval_ms
-    fresti (án bónusa og crit; hvorki Skuggabaldur né ósæranlegir)."""
+    fresti (án bónusa og crit; hvorki Skuggabaldur né ósæranlegir). Aðeins upplýstir
+    óvinir (`lit`) brenna, svo bruninn fer ekki gegnum veggi (ákvörðun V23 B)."""
 
     def __init__(self, rune_id):
         super().__init__(rune_id)
@@ -320,6 +321,8 @@ class SolbruniRune(_V23Rune):
         n = 0
         for e in _near(world, player.pos, player.lantern.radius()):
             if getattr(e, "enemy_id", None) == SHADOW_ID or getattr(e, "invulnerable", False):
+                continue
+            if not getattr(e, "lit", True):     # ── V23 B ── aðeins það sem lampinn lýsir
                 continue
             if collision.deal_damage(e, self.cfg["damage"], source=player, dot=True) > 0:
                 n += 1

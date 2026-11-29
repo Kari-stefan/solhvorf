@@ -260,7 +260,7 @@ class RoomFightMixin:
         """Með líkum WAVES["reward_chance"]: einn pickup í miðju herbergis (lýsi,
         hjarta eða silfur = budget, jafnar líkur). Skilar pickup eða None."""
         rng = self.rng
-        if rng.random() >= WAVES["reward_chance"]:
+        if rng.random() >= self.stat("reward_chance", WAVES["reward_chance"]):   # ── V23 ──
             return None
         kind = rng.choice(REWARD_KINDS)
         amount = {"oil": LAMP["drop_oil"], "heart": HEART_HP, "silver": int(budget)}[kind]
@@ -280,7 +280,8 @@ class RoomFightMixin:
         if self._shadow_ms is None or self.shadow is not None or self.player.dead:
             return
         self._shadow_ms += dt * 1000.0
-        if self._shadow_ms >= LAMP["shadow_delay_ms"] - _TIMER_EPS_MS:
+        delay_ms = self.stat("shadow_delay_ms", LAMP["shadow_delay_ms"])   # ── V23 ── V24 ──
+        if self._shadow_ms >= delay_ms - _TIMER_EPS_MS:
             self._shadow_ms = None
             self.shadow = self.spawn_enemy(SHADOW_ID, self._shadow_spawn_pos())
             self._emit("shadow_appeared")

@@ -55,7 +55,8 @@ RUNE_CHOICE = {
     "title": {"pos": (640, 110), "size": 44, "align": "center"},
     "card_size": (300, 380),
     "card_y": 180,
-    "card_x": {1: (490,), 2: (330, 650), 3: (170, 490, 810)},
+    "card_x": {1: (490,), 2: (330, 650), 3: (170, 490, 810),
+               4: (10, 330, 650, 970)},          # ── V23 ── fjögur spjöld (Gjöf og Boss)
     "glyph": {"y": 215, "size": (100, 140), "unit": 20, "width": 4},
     "name": {"y": 385, "size": 28},
     "meaning": {"y": 410, "size": 18},

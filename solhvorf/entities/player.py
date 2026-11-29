@@ -100,6 +100,7 @@ class Player(Actor):
         super().__init__(pos, radius=PLAYER["radius"], sprite="sunna",
                          max_hp=PLAYER["max_hp"], floor=floor, bus=bus)
         self.hurt_ms = 0.0          # i-frames eftir högg (blikka); Dash-i-frames blikka ekki
+        self._hurt_total_ms = float(PLAYER["iframes_ms"])   # ── V23 ── i-frames síðasta höggs
         self.flare_cooldown_ms = 0.0
         self.lantern = Lantern(bus)
         self.move_input = Vector2(0, 0)
@@ -146,7 +147,7 @@ class Player(Actor):
         """True þá ramma sem sprite-ið er falið meðan i-frames eftir högg líða."""
         if self.hurt_ms <= 0 or self.dead:
             return False
-        elapsed = PLAYER["iframes_ms"] - self.hurt_ms
+        elapsed = self._hurt_total_ms - self.hurt_ms        # ── V23 ── Elgur
         half_period = 1000.0 / (2 * HURT_BLINK_HZ)
         return int(elapsed // half_period) % 2 == 1
 
@@ -311,8 +312,9 @@ class Player(Actor):
         return super().take_damage(amount, source)
 
     def on_hurt(self, amount, source):
-        self.iframes_ms = float(PLAYER["iframes_ms"])
-        self.hurt_ms = float(PLAYER["iframes_ms"])
+        self._hurt_total_ms = float(self.stat("iframes_ms", PLAYER["iframes_ms"]))  # ── V23 ── Elgur
+        self.iframes_ms = self._hurt_total_ms
+        self.hurt_ms = self._hurt_total_ms
         src_pos = getattr(source, "pos", None) if not isinstance(source, str) else None
         if src_pos is not None:
             away = self.pos - Vector2(src_pos)
