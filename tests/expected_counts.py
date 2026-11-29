@@ -20,7 +20,7 @@ EXPECTED = {
     "runes_half": 18,
     "staves": 6,
     # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
-    "achievements": 31,           # V21: 15 ný afrek opna efni
+    "achievements": 33,           # V21: 15 ný afrek; V26: 2 (Skammdegi)
     "stat_keys": 20,
     "history_keys": 11,
     "settings": 9,
@@ -67,6 +67,8 @@ EXPECTED = {
         "first_night", "draugar10", "flares10", "weather", "treasure", "dodge25", "fylgja5",
         "near_death", "rooms40", "sling", "floor3", "flikur8", "boli_slain", "braziers50",
         "natttroll2",
+        # V26
+        "skammdegi3", "threttandinn",
     },
     "stat_key_names": {
         "runs_started", "runs_won", "total_kills", "kills_by_enemy", "bosses_defeated",
@@ -97,6 +99,6 @@ EXPECTED = {
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
-                    "show_jolakottur", "show_natttroll", "staves",
+                    "show_jolakottur", "show_natttroll", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "vfx"),
 }
