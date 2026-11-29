@@ -35,6 +35,7 @@ import math
 import pygame
 from pygame.math import Vector2
 
+from .. import config
 from ..config import COLORS, ELITE, TILE, VIEW
 from ..entities.entity import Entity
 from ..entities.props import Prop
@@ -550,13 +551,25 @@ class StavesAddon(Addon):
         if not elite or not st.STAVES["elite_page"]:
             return
         names = ELITE["names"].get(run.ctx.biome_index)
-        if names is not None and enemy_id != names[0]:
+        if names is not None and enemy_id != names[0] \
+                and enemy_id != self._variant_base(run):     # ── V25 ──
             return
         floor_key = (id(run.floor), run.ctx.biome_index)
         if self._elite_floor == floor_key:
             return
         self._elite_floor = floor_key
         self.drop_page(pos)
+
+    @staticmethod
+    def _variant_base(run):
+        """── V25 ── Grunnvera Elite-afbrigðis hæðarinnar (ELITE_VARIANTS[floor_elite()]
+        ["base"]), eða None (enginn floor_elite eða afbrigði)."""
+        floor_elite = getattr(run, "floor_elite", None)
+        if not callable(floor_elite):
+            return None
+        variant = floor_elite()
+        entry = getattr(config, "ELITE_VARIANTS", {}).get(variant) if variant else None
+        return entry.get("base") if entry else None
 
     def _on_fight_start(self, **_):
         self._in_fight = True

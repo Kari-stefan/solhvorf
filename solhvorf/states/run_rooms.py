@@ -12,6 +12,7 @@ from pygame.math import Vector2
 from ..combat.collision import circle_hits_wall
 from ..config import ELITE, ENEMIES, LAMP, TILE, TIMING, WAVES
 from ..entities.enemies.base import HEART_HP
+from ..entities.enemies.v25_elites import choose_floor_elite     # ── V25 ──
 from ..world.confinement import EXEMPT_IDS as GATE_EXEMPT_IDS
 from ..world.run_context import SEALS_REQUIRED
 from .run_parts import GATED_ROOM_TYPES, REWARD_KINDS, SHADOW_ID, GATE_CLEAR_EPS, _TIMER_EPS_MS
@@ -19,6 +20,14 @@ from .run_parts import GATED_ROOM_TYPES, REWARD_KINDS, SHADOW_ID, GATE_CLEAR_EPS
 # Samsetning bylgju 3 (V17, F): vera utan bardagans sem lokast í dyrum fer á laust tile
 # utan herbergisins, mest þetta mörg tiles frá dyra-tile-inu (annars inn í herbergið).
 GATE_FREE_SEARCH_TILES = 4
+
+
+def _spawns_variants(run):
+    """── V25 ── True þegar RunState.spawn_enemy velur ELITE_CLASSES (kóðabútur V25 í
+    states/run.py). Fram að samsetningu spawnar Elite-herbergið grunnveru afbrigðisins,
+    svo leikurinn rekst aldrei á auðkenni sem spawn_enemy þekkir ekki."""
+    code = getattr(getattr(type(run), "spawn_enemy", None), "__code__", None)
+    return code is not None and "ELITE_CLASSES" in code.co_names
 
 
 class RoomFightMixin:
@@ -173,6 +182,33 @@ class RoomFightMixin:
         """Pool biome óbreytt úr config (allar tegundir eru til sem klasar)."""
         return self.ctx.biome.pool
 
+    # ── V25 ── Elite-afbrigði hæðarinnar
+    def floor_elite(self):
+        """Elite-afbrigði hæðarinnar (variant_id, t.d. "mori"), reiknað einu sinni á hæð
+        og geymt í ctx.floor_elites[hæð] (load_floor kallar á þetta). Sjálfgildið (Móri,
+        Vatnanykur, Leppalúði) nema vistunin eigi lokið run (world/variety.py); próf
+        þvinga afbrigði með ctx.floor_elites."""
+        ctx = self.ctx
+        table = getattr(ctx, "floor_elites", None)
+        if table is None:
+            table = ctx.floor_elites = {}
+        floor = ctx.biome_index
+        if floor not in table:
+            table[floor] = choose_floor_elite(self.game, ctx.seed, floor)
+        return table[floor]
+
+    def _elite_spawn_id(self):
+        """Auðkennið sem WaveDirector spawnar sem Elite: afbrigði hæðarinnar (í
+        ctx.fight_elite), eða grunnvera ELITE["names"] ef afbrigðið vantar eða spawn_enemy
+        þekkir ekki afbrigði enn (ctx.fight_elite = None)."""
+        ctx = self.ctx
+        variant = self.floor_elite()
+        if variant is not None and _spawns_variants(self):
+            ctx.fight_elite = variant
+            return variant
+        ctx.fight_elite = None
+        return ELITE["names"][ctx.biome_index][0]
+
     def _start_fight(self, room):
         self._close_gates(room, self.room_gates.get(room.index, ()))
         self._gates_changed()
@@ -186,7 +222,7 @@ class RoomFightMixin:
         elite_id = None
         if room.type == "elite":
             budget = biome.elite_budget
-            elite_id = ELITE["names"][ctx.biome_index][0]
+            elite_id = self._elite_spawn_id()           # ── V25 ──
         else:
             budgets = biome.budgets
             budget = budgets[min(ctx.fights_started, len(budgets) - 1)]
