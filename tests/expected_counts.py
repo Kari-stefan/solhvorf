@@ -106,5 +106,5 @@ EXPECTED = {
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
                     "show_jolakottur", "show_natttroll", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
-                    "v29_verur", "vfx"),
+                    "v29_verur", "v32_herbergi", "vfx"),
 }
