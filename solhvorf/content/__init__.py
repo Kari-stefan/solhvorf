@@ -47,11 +47,26 @@ skráningarfall (`variant`, `kvod`, `system`, `look`, `decor`, …); nafnið fer
 
 Þessi eining flytur aðeins inn staðalsafnið. Raunverulegu töflueiningarnar eru fluttar
 inn letilega, við fyrstu skráningu sem skrifar í þær (`_RealTargets`).
+
+Klasar sem strengir (X17, samsetning bylgju 5): efnispakkar mega EKKI flytja inn pygame
+(`audio/sounds.py` og greiningartólin kalla á `ensure_loaded()` án pygame). `cls` í
+`reg.enemy`, `reg.rune`, `reg.weapon` og `reg.boss` er því annaðhvort klasinn sjálfur
+eða STRENGUR `"eining:Klasi"`, afstætt við `solhvorf`, t.d.
+`reg.enemy("gattathefur", "entities.enemies.gattathefur:Gattathefur", …)`. Með streng
+skráir efnisskráin gögnin strax (config, strengi, sprites, spjöld, opnanir; nafn
+klasans fyrir `config["cls"]` er lesið úr strengnum), en klasinn sjálfur er sóttur og
+settur í klasatöfluna (`ENEMY_CLASSES`, `RUNE_CLASSES`, `WEAPON_CLASSES`,
+`BOSS_CLASSES`) fyrst þegar eining töflunnar hefur verið flutt inn: hún kallar á
+`bind_classes(heiti, tafla)` neðst, og sé hún þegar flutt inn er klasinn sóttur strax.
+Allir sem lesa töfluna sjá því klasann eins og áður. Pakki flytur þá hvorki efst í
+einingunni né í `register` inn neitt sem dregur inn pygame. `pending_classes()` sýnir
+klasa sem bíða. Pakkar bylgna 6–10 (vopn, verur, Bossar, rúnir) fylgja þessu mynstri.
 """
 
 import importlib
 import json
 import pkgutil
+import sys
 
 _ROOT = __name__.rpartition(".")[0]          # "solhvorf"
 PACKS_PACKAGE = f"{__name__}.packs"
@@ -82,6 +97,50 @@ EVENT_PARTS = 2                              # hljóðatburður = (atburður, s�
 OWN_KINDS = frozenset((ENEMY, WEAPON, RUNE, BOSS, ACHIEVEMENT, SOUND, SPRITE, STRING, CONFIG,
                        SAVE_DEFAULT, SAVE_UPGRADE))
 ICON_KINDS = frozenset(("sprite", "combo", "rune", "stave"))   # V21: tákn afreks (tegund, …)
+
+# ── X17 ── klasatöflur: tegund -> (eiginleiki markahlutarins, heiti töflunnar)
+CLASS_TABLES = {ENEMY: ("enemies", "ENEMY_CLASSES"), WEAPON: ("weapons", "WEAPON_CLASSES"),
+                RUNE: ("runes", "RUNE_CLASSES"), BOSS: ("bosses", "BOSS_CLASSES")}
+_BOUND = {}                 # eiginleiki ("enemies", …) -> klasataflan (bind_classes)
+_PENDING = []               # [[eiginleiki, lykill, "eining:Klasi"]] sem bíða töflunnar
+
+
+def class_name(kind, ident, cls):
+    """Nafn klasans: cls.__name__, eða Klasi úr strengnum "eining:Klasi"."""
+    if isinstance(cls, str):
+        module, sep, name = cls.partition(":")
+        if not sep or not module or not name.isidentifier():
+            raise ValueError(f"{kind} {ident!r}: cls sem strengur verður að vera "
+                             f"eining:Klasi, fékk {cls!r}")
+        return name
+    return cls.__name__
+
+
+def load_class(spec):
+    """Klasinn sem strengurinn "eining:Klasi" (afstætt við solhvorf) nefnir."""
+    module, _, name = spec.partition(":")
+    return getattr(importlib.import_module(f"{_ROOT}.{module}"), name)
+
+
+def bind_classes(attr, table):
+    """Kallað neðst í einingu klasatöflu (`entities/enemies`, `runes`, `combat/weapons`,
+    `entities/bosses`): taflan er tilbúin, og klasar sem bíða hennar eru sóttir og
+    settir í hana."""
+    _BOUND[attr] = table
+    waiting = [p for p in _PENDING if p[0] == attr]
+    for item in waiting:
+        _, key, spec = item
+        cls = load_class(spec)
+        current = table.get(key)
+        if current is not None and current is not cls:
+            raise ValueError(f"{key!r} er þegar annar klasi í {attr}")
+        table[key] = cls
+        _PENDING.remove(item)
+
+
+def pending_classes():
+    """[(eiginleiki, lykill, "eining:Klasi")] sem bíða þess að tafla þeirra sé flutt inn."""
+    return [tuple(p) for p in _PENDING]
 
 
 class _RealTargets:
@@ -206,6 +265,40 @@ class Registry:
             self.unlocks[(kind, ident)] = unlock
             self.entries.append((kind, ident, self._pack))
 
+    def _class_write(self, kind, key, cls):
+        """── X17 ── (writes, after) fyrir klasa í klasatöflu tegundarinnar. Klasi, eða
+        strengur ef taflan er tilbúin (eða markahluturinn er ekki raunverulegur): skrifað
+        strax eins og áður. Annars bíður strengurinn (`_PENDING`) eftir bind_classes;
+        tvítekning er þá athuguð við biðröðina."""
+        attr, tname = CLASS_TABLES[kind]
+        label = tname
+        if isinstance(cls, str):
+            class_name(kind, key, cls)
+            real = isinstance(self.targets, _RealTargets)
+            if real and attr not in _BOUND:
+                mod = sys.modules.get(f"{_ROOT}.{TARGET_MODULES[attr]}")
+                table = getattr(mod, tname, None) if mod is not None else None
+                if isinstance(table, dict):
+                    bind_classes(attr, table)      # eining flutt inn á undan bind-línunni
+            if real and attr not in _BOUND:
+                for p in _PENDING:
+                    if p[0] == attr and p[1] == key:
+                        if p[2] == cls and kind == RUNE:
+                            return [], None        # sami klasi, önnur rún
+                        raise ValueError(f"{key!r} er þegar til í {label}")
+                item = [attr, key, cls]
+                return [], (lambda: _PENDING.append(item))
+            cls = load_class(cls)
+        table = getattr(getattr(self.targets, attr), tname)
+        if kind == RUNE:
+            existing = table.get(key)
+            if existing is None:
+                return [(table, key, cls, label)], None
+            if existing is not cls:
+                raise ValueError(f"rune: annar klasi heitir þegar {key} í RUNE_CLASSES")
+            return [], None
+        return [(table, key, cls, label)], None
+
     def _sprite_writes(self, entries):
         """(checks, writes) fyrir sprites: nafnið má hvorki vera í SPRITES né
         EXTRA_SPRITES."""
@@ -242,9 +335,10 @@ class Registry:
         _check_id(ENEMY, id)
         card = _check_card(ENEMY, id, card)
         t = self.targets
+        class_writes, after = self._class_write(ENEMY, id, cls)      # ── X17 ──
         writes = [
             (t.config.ENEMIES, id, config, "config.ENEMIES"),
-            (t.enemies.ENEMY_CLASSES, id, cls, "ENEMY_CLASSES"),
+            *class_writes,
             (t.strings.ENEMY_NAMES, id, name, "strings.ENEMY_NAMES"),
         ]
         checks, sprite_writes = self._sprite_writes(sprites or {})
@@ -260,7 +354,7 @@ class Registry:
                 writes.append((all_pools[floor], id, weight,
                                f"config.WAVES['pools'][{floor!r}]"))
         self._commit([(ENEMY, id)], writes, unlock, checks=checks,
-                     cards=[((ENEMY, id), card)])
+                     cards=[((ENEMY, id), card)], after=after)
 
     def weapon(self, id, cls, config, name, style, requirement, unlock=None):
         """config.WEAPONS[id], WEAPON_CLASSES[id], strings.WEAPON_NAMES[id],
@@ -268,23 +362,24 @@ class Registry:
         _check_id(WEAPON, id)
         t = self.targets
         s = t.strings
+        class_writes, after = self._class_write(WEAPON, id, cls)     # ── X17 ──
         writes = [
             (t.config.WEAPONS, id, config, "config.WEAPONS"),
-            (t.weapons.WEAPON_CLASSES, id, cls, "WEAPON_CLASSES"),
+            *class_writes,
             (s.WEAPON_NAMES, id, name, "strings.WEAPON_NAMES"),
             (s.WEAPON_STYLES, id, style, "strings.WEAPON_STYLES"),
         ]
         if requirement is not None:
             writes.append((s.WEAPON_REQUIREMENTS, id, requirement,
                            "strings.WEAPON_REQUIREMENTS"))
-        self._commit([(WEAPON, id)], writes, unlock)
+        self._commit([(WEAPON, id)], writes, unlock, after=after)
 
     def rune(self, id, cls, config, glyph, name, text, unlock=None):
         """config.RUNES[id] (með "cls" = cls.__name__), RUNE_CLASSES[cls.__name__] (ef
         ekki til), config.RUNE_GLYPHS[id], strings.RUNES[id] = {"name": name, **text}
         (text = {"meaning", "effect"})."""
         _check_id(RUNE, id)
-        cls_name = cls.__name__
+        cls_name = class_name(RUNE, id, cls)          # ── X17 ── klasi eða "eining:Klasi"
         if config.get("cls", cls_name) != cls_name:
             raise ValueError(f"rune {id!r}: config['cls'] = {config['cls']!r} en klasinn "
                              f"heitir {cls_name}")
@@ -297,14 +392,13 @@ class Registry:
             (t.config.RUNE_GLYPHS, id, glyph, "config.RUNE_GLYPHS"),
             (t.strings.RUNES, id, {"name": name, **text}, "strings.RUNES"),
         ]
-        classes = t.runes.RUNE_CLASSES
-        existing = classes.get(cls_name)
-        if existing is None:
-            writes.append((classes, cls_name, cls, "RUNE_CLASSES"))
-        elif existing is not cls:
+        try:
+            class_writes, after = self._class_write(RUNE, cls_name, cls)   # ── X17 ──
+        except ValueError:
             raise ValueError(f"rune {id!r}: annar klasi heitir þegar {cls_name} í "
-                             f"RUNE_CLASSES")
-        self._commit([(RUNE, id)], writes, unlock)
+                             f"RUNE_CLASSES") from None
+        writes += class_writes
+        self._commit([(RUNE, id)], writes, unlock, after=after)
 
     def boss(self, id, cls, config, lines, card=None, unlock=None):
         """config.BOSSES[id], BOSS_CLASSES[id], strings.BOSS_LINES[id]; card í
@@ -313,12 +407,14 @@ class Registry:
         _check_id(BOSS, id)
         card = _check_card(BOSS, id, card)
         t = self.targets
+        class_writes, after = self._class_write(BOSS, id, cls)       # ── X17 ──
         writes = [
             (t.config.BOSSES, id, config, "config.BOSSES"),
-            (t.bosses.BOSS_CLASSES, id, cls, "BOSS_CLASSES"),
+            *class_writes,
             (t.strings.BOSS_LINES, id, lines, "strings.BOSS_LINES"),
         ]
-        self._commit([(BOSS, id)], writes, unlock, cards=[((BOSS, id), card)])
+        self._commit([(BOSS, id)], writes, unlock, cards=[((BOSS, id), card)],
+                     after=after)
 
     def achievement(self, id, name, text, check=None, target=None, icon=None, unlock=None):
         """strings.ACHIEVEMENTS[id] = {"name": name, "condition": text}; check í

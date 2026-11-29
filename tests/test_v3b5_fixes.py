@@ -201,7 +201,7 @@ from solhvorf.config import ENEMIES, RUNES
 pending = content.pending_classes()
 import solhvorf.entities.enemies as E
 import solhvorf.runes as R
-missing = [eid for eid, c in ENEMIES.items() if c.get("cls") and c["cls"] not in E.ENEMY_CLASSES]
+missing = [eid for eid in ENEMIES if eid not in E.ENEMY_CLASSES]
 assert not missing, missing
 missing = [rid for rid, c in RUNES.items() if c.get("cls") and c["cls"] not in R.RUNE_CLASSES]
 assert not missing, missing
@@ -215,8 +215,9 @@ def test_content_packs_load_without_pygame():
     out = subprocess.run([sys.executable, "-c", _PROBE], cwd=str(ROOT), env=env,
                          capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr
-    assert out.stdout.startswith("OK")
-    assert int(out.stdout.split()[1]) > 0           # einhverjir klasar skráðir sem strengir
+    last = out.stdout.strip().splitlines()[-1]      # (pygame-borðinn kemur á undan)
+    assert last.startswith("OK")
+    assert int(last.split()[1]) > 0                 # klasar biðu (skráðir sem strengir)
 
 
 def test_string_classes_resolve_in_tables():
@@ -226,7 +227,7 @@ def test_string_classes_resolve_in_tables():
     from solhvorf.runes import RUNE_CLASSES
     content.ensure_loaded()
     for eid in ("tilberamodir", "gattathefur"):
-        cls = ENEMY_CLASSES[ENEMIES[eid]["cls"]]
+        cls = ENEMY_CLASSES[eid]
         assert isinstance(cls, type) and cls.__name__ == ENEMIES[eid]["cls"]
     for rid in ("solbruni", "dagur", "jor"):
         cls = RUNE_CLASSES[RUNES[rid]["cls"]]

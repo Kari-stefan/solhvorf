@@ -421,3 +421,7 @@ class Galdrastafur(Weapon):
 
 
 WEAPON_CLASSES = {"atgeir": Atgeir, "sax": Sax, "slongva": Slongva, "stafur": Galdrastafur}
+
+# ── X17 (samsetning b5) ── klasar efnispakka sem skráðir voru sem strengir
+from ..content import bind_classes as _bind_classes   # noqa: E402
+_bind_classes("weapons", WEAPON_CLASSES)

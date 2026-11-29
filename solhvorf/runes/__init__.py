@@ -20,3 +20,7 @@ RUNE_CLASSES = {
 __all__ = ["Rune", "StatRune", "CritRune", "HailRune", "NeedRune", "FrostRune",
            "HarvestRune", "ReviveRune", "TerrorRune", "WayfinderRune", "RuneManager",
            "RUNE_CLASSES"]
+
+# ── X17 (samsetning b5) ── klasar efnispakka sem skráðir voru sem strengir
+from ..content import bind_classes as _bind_classes   # noqa: E402
+_bind_classes("runes", RUNE_CLASSES)

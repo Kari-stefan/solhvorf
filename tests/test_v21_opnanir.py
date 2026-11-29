@@ -45,23 +45,30 @@ NEW_IDS = ("first_night", "draugar10", "flares10", "weather", "treasure", "dodge
 OPENS_TODAY = {
     "daybreak": [("enemy", "thorgeirsboli")],
     "new_clothes": [("encounter", "oskasteinn")],
-    "untouched": [("stave", "rosahringur")],
-    "in_the_dark": [("rune", "aegishjalmur")],
-    "thief_caught": [("stave", "thjofastafur")],
+    "untouched": [("stave", "rosahringur"), ("elite", "finngalkn")],          # X15: V25
+    "in_the_dark": [("rune", "aegishjalmur"), ("rune", "perd")],             # X15: V23
+    "thief_caught": [("stave", "thjofastafur"), ("elite", "tilberamodir")],  # X15: V25
     "perseverance": [("rune", "madur")],
-    "first_night": [("enemy", "utburdur")],
+    "first_night": [("enemy", "utburdur"), ("elite", "eyvindur")],           # X15: V25
     "draugar10": [("stave", "ginfaxi")],
     "flares10": [("event", "draugaljos")],
     "weather": [("mood", "hrun"), ("mood", "skafrenningur"), ("mood", "glodagos")],
     "treasure": [("event", "haugaeldur"), ("haunt", "haugbui")],
-    "dodge25": [("rune", "hagall")],
+    "dodge25": [("rune", "hagall"), ("rune", "jor")],                        # X15: V23
     "fylgja5": [("encounter", "fylgja")],
-    "near_death": [("rune", "naud")],
+    "near_death": [("rune", "naud"), ("rune", "elgur")],                     # X15: V23
     "rooms40": [("stave", "draumstafur")],
     "sling": [("rune", "yr")],
-    "floor3": [("rune", "vegvisir")],
+    "floor3": [("rune", "vegvisir"), ("elite", "giljagaur")],                # X15: V25
+    # X15 (samsetning b5): opnanir V23 (rúnir), V25 (afbrigði) og V26 (Skammdegi)
+    "rune_master": [("rune", "vend"), ("rune", "gjof")],
+    "braziers50": [("rune", "ing")],
+    "flikur8": [("rune", "odal")],
+    "knitting": [("elite", "myvatnsskotta")],
+    "solstice": [("rune", "dagur"), ("elite", "gattathefur"), ("system", "skammdegi")],
 }
-LOCKED_RUNES = {i for (k, i) in U.BASE_UNLOCKS if k == "rune"}
+# X15 (b5, V23 F2): BASE_UNLOCKS og rúnir efnisskrárinnar sem eru læstar með unlock=
+LOCKED_RUNES = {i for (k, i) in U.unlock_table() if k == "rune"}
 
 
 # ── Hjálp ─────────────────────────────────────────
@@ -142,7 +149,9 @@ def test_new_save_never_offers_locked_rune():
     seen = set()
     for i in range(400):
         seen.update(RuneManager(SimpleNamespace(game=game)).offer(3, random.Random(i)))
-    assert "hagall" in seen and not (seen & (LOCKED_RUNES - {"hagall"}))
+    dodge25 = {i for k, i in OPENS_TODAY["dodge25"] if k == "rune"}   # X15: Hagall og Jór
+    assert dodge25 == {"hagall", "jor"}
+    assert "hagall" in seen and not (seen & (LOCKED_RUNES - dodge25))
 
 
 def test_new_save_opens_nothing():
@@ -323,8 +332,8 @@ def test_gating_off_real_run_matches_reference():
 
 # ══ Afrekin og opnanirnar ═════════════════════════
 def test_registered_achievements_and_table():
-    assert tuple(ACHIEVEMENTS)[16:] == NEW_IDS
-    assert len(ACHIEVEMENTS) == 31
+    assert tuple(ACHIEVEMENTS)[16:31] == NEW_IDS                 # X15: V26 skráir 2 til
+    assert len(ACHIEVEMENTS) == EXPECTED["achievements"]
     targets = {"first_night": 1, "draugar10": 10, "flares10": 10, "weather": 3,
                "treasure": 250, "dodge25": 25, "fylgja5": 5, "near_death": 40,
                "rooms40": 40, "sling": 1, "floor3": 3, "flikur8": 8, "boli_slain": 1,
@@ -352,7 +361,8 @@ def test_each_achievement_opens_its_items():
         assert U.items_of(aid) == items, aid
     assert U.unlock_of("weather") == "Hrunhætta, Skafrenningur, Glóðagos"
     assert U.unlock_of("treasure") == "Haugaeldur, Haugbúi"
-    assert U.unlock_of("solstice") == "" and U.unlock_of("braziers50") == ""
+    assert U.unlock_of("solstice") == "Dagur, Gáttaþefur, Skammdegi"    # X15: V23, V25, V26
+    assert U.unlock_of("braziers50") == "Ing"                           # X15: V23
     for aid, items in OPENS_TODAY.items():
         env = Env()
         gate = env.um.gate
@@ -384,7 +394,8 @@ def test_at_most_two_announcements_per_run():
     assert env.end() == [] and env.data["meta"]["unlocks_new"] == []
     assert len(env.toasts) == 6
     kind, title, line = env.toasts[0]
-    assert (kind, title, line) == ("unlock", "Nýtt í fjallinu", "Útburður")
+    assert (kind, title, line) == ("unlock", "Nýtt í fjallinu",
+                                   "Útburður, Fjalla-Eyvindur")         # X15: V25
     assert env.toasts[3][2] == "Hrunhætta, Skafrenningur, Glóðagos"
     # Hlið af: ekkert gerist
     off = Env(gating=False)
@@ -651,6 +662,9 @@ def full_save():
     data["meta"]["weapons_unlocked"] = list(WEAPONS)
     data["meta"]["garments"] = {g: len(c["costs"]) for g, c in GARMENTS.items()}
     data["run_history"] = [{"rooms_cleared": 10, "result": "victory"} for _ in range(20)]
+    # X15 (b5, V26 C5): Skammdegi allt opið og 13 á hverju vopni
+    data["meta"]["skammdegi"] = {"open": 13, "selected": 13,
+                                 "best": {w: 13 for w in WEAPONS}}
     return data
 
 
@@ -730,8 +744,9 @@ def test_pacing_beginner_path():
     # Það sem opnast er tilkynnt í lok sama runs (eða næsta, mest tvö í senn): röðin með
     # efni V21 eingöngu (síðari pakkar fylla „opnar síðar“). Sjá skýrslu V21: „minnst 1 í
     # hverju runi 1–15“ stenst ekki í runum 7, 8, 13 og 15 án efnis síðari pakka.
-    assert counts == [1, 1, 1, 1, 2, 2, 0, 0, 1, 1, 2, 1, 0, 1, 0], counts
-    assert sum(counts) == 14
+    # X15 (samsetning b5): opnanir V23 (rúnir) og V25 (afbrigði) bætast við
+    assert counts == [1, 1, 1, 1, 2, 2, 1, 0, 1, 1, 2, 2, 0, 1, 1], counts
+    assert sum(counts) == 17
     assert env.data["meta"]["unlocks_new"] == []
     opened = set(env.data["meta"]["unlocks"])
     assert {"enemy:utburdur", "stave:ginfaxi", "event:draugaljos", "rune:yr"} <= opened
@@ -822,19 +837,20 @@ def test_screen_scroll_and_opens_line():
     game.stack.push(state)
     for _ in range(2):
         game.step_frame(FIXED_DT, [])
-    assert state.row_count() == 8 and state.max_scroll() == 4 and state.scroll == 0
+    assert state.row_count() == 9 and state.max_scroll() == 5 and state.scroll == 0   # X15
     assert not state.visible(16) and state.visible(15)
     for _ in range(9):
         tap(game, "s")
-    assert state.scroll == 4 and state.visible(30) and not state.visible(15)
+    assert state.scroll == 5 and state.visible(30) and not state.visible(15)   # X15
     tap(game, "w")
-    assert state.scroll == 3
+    assert state.scroll == 4                                                   # X15
     for _ in range(9):
         tap(game, "w")
     assert state.scroll == 0
     # Hlið af (headless): læst → „Opnar“, opið → „Opnaði“, ekkert án verðlauna
     assert state.opens_text("daybreak") == "Opnar: Þorgeirsboli"
-    assert state.opens_text("solstice") == "" and state.opens_text("braziers50") == ""
+    assert state.opens_text("solstice") == "Opnar: Dagur, Gáttaþefur, Skammdegi"   # X15
+    assert state.opens_text("braziers50") == "Opnar: Ing"                       # X15
     game.save_data["achievements"]["weather"].update(unlocked=True, date="2026-12-21T10:00:00")
     assert state.opens_text("weather") == "Opnaði: Hrunhætta, Skafrenningur, Glóðagos"
     # Hlið á: bíður og opnaði

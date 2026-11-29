@@ -159,10 +159,10 @@ SPRITES = {
 
 
 def _classes():
-    """Klasar nýju veranna (letilega: flytja inn pygame)."""
-    from ...entities.enemies.gattathefur import Gattathefur
-    from ...entities.enemies.tilberamodir import Tilberamodir
-    return {"tilberamodir": Tilberamodir, "gattathefur": Gattathefur}
+    """Klasar nýju veranna sem strengir "eining:Klasi" (X17: pakkinn flytur ekki inn
+    pygame; ENEMY_CLASSES fær klasana þegar entities.enemies er flutt inn)."""
+    return {"tilberamodir": "entities.enemies.tilberamodir:Tilberamodir",
+            "gattathefur": "entities.enemies.gattathefur:Gattathefur"}
 
 
 def register(reg):

@@ -108,7 +108,7 @@ def test_calc():
     assert facts.resolve("= cfg.LAMP.max_oil / cfg.LAMP.drain_per_s") == \
         facts.fmt_num(config.LAMP["max_oil"] / config.LAMP["drain_per_s"])
     assert facts.resolve("= cfg.WAVES.budgets.1.0 + 1") == str(config.WAVES["budgets"][1][0] + 1)
-    assert facts.resolve("= -n.runes + 20") == str(20 - len(config.RUNES))
+    assert facts.resolve("= -n.runes + 20") == facts.fmt_num(20 - len(config.RUNES))   # X15
 
 
 @pytest.mark.parametrize("expr", [

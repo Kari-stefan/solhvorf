@@ -39,7 +39,7 @@ WALL_EXEMPT_IDS = ("sending", "skuggabaldur")
 GATED_ROOM_TYPES = ("combat", "elite")          # herbergi sem læsast (sama og í RunState)
 
 MODES = {
-    "I01": "raise", "I02": "raise", "I03": "collect", "I04": "collect", "I05": "raise",
+    "I01": "raise", "I02": "raise", "I03": "raise", "I04": "collect", "I05": "raise",
     "I06": "raise", "I07": "collect", "I08": "collect", "I09": "raise", "I10": "raise",
     "I11": "collect", "I12": "collect", "I13": "collect", "I14": "raise", "I15": "raise",
     "I16": "collect", "I17": "raise", "I18": "raise", "I19": "collect", "I20": "raise",

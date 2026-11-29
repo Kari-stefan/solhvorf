@@ -114,6 +114,14 @@ FILE_SECONDS = {
     "test_v07_audio.py": 8.7,
     "test_v12_fixes.py": 2.2,
     "test_v15_music.py": 55.0,         # samsetning bylgju 3 (V15)
+    # ── bylgja 5 (samsetning b5): mælt einu sinni hver, eitt ferli ──
+    "test_v23_runir.py": 9.0,
+    "test_v24_krossgotur.py": 30.0,
+    "test_v25_elite.py": 15.0,
+    "test_v26_skammdegi.py": 9.0,
+    "test_v27_metrics.py": 17.0,
+    "test_v27_playlog.py": 30.0,
+    "test_v3b5_fixes.py": 4.0,
     "test_weapons.py": 0.1,
 }
 
@@ -191,6 +199,14 @@ FAST_SECONDS = {
     "test_v07_analysis.py": 5.5,
     "test_v07_audio.py": 7.5,
     "test_v12_fixes.py": 2.1,
+    # ── bylgja 5 (samsetning b5): mælt einu sinni hver, eitt ferli ──
+    "test_v23_runir.py": 9.0,
+    "test_v24_krossgotur.py": 30.0,
+    "test_v25_elite.py": 15.0,
+    "test_v26_skammdegi.py": 9.0,
+    "test_v27_metrics.py": 17.0,
+    "test_v27_playlog.py": 30.0,
+    "test_v3b5_fixes.py": 4.0,
     "test_weapons.py": 0.2,
 }
 

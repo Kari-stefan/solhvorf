@@ -41,3 +41,7 @@ __all__ = ["Enemy", "Draugur", "Tilberi", "Utilegumadur", "Nykur", "Skoffin", "S
            "Stufur", "Hurdaskellir", "Ketkrokur", "Kertasnikir", "Skuggabaldur",
            "Utburdur", "Sending", "Haugbui", "Gluggagaegir", "Thorgeirsboli",
            "ENEMY_CLASSES"]
+
+# ── X17 (samsetning b5) ── klasar efnispakka sem skráðir voru sem strengir
+from ...content import bind_classes as _bind_classes   # noqa: E402
+_bind_classes("enemies", ENEMY_CLASSES)

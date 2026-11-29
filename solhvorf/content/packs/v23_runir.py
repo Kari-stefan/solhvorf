@@ -120,9 +120,13 @@ def _name_of(strings, ident, own):
     return strings.RUNES[ident]["name"]
 
 
-def register(reg):
-    from ...runes.v23_runir import BANDRUNE_CLASSES, FORNRUNE_CLASSES
+def rune_class(rid):
+    """── X17 ── klasi rúnarinnar sem strengur (runes/v23_runir.py: <Id>Rune); pakkinn
+    flytur ekki inn pygame (content/__init__.py)."""
+    return f"runes.v23_runir:{rid.capitalize()}Rune"
 
+
+def register(reg):
     cfg = reg.targets.config
     s = reg.targets.strings
     own_names = {rid: name for rid, name, *_ in FORNRUNES}
@@ -145,11 +149,11 @@ def register(reg):
         meaning = BANDRUNE_TEXT["meaning"].format(a=_name_of(s, a, own_names),
                                                   b=_name_of(s, b, own_names))
         entry = {"rarity": BAND, "parents": tuple(parents), **conf}
-        reg.rune(rid, BANDRUNE_CLASSES[rid], entry, band_glyph(glyph_of(a), glyph_of(b)),
+        reg.rune(rid, rune_class(rid), entry, band_glyph(glyph_of(a), glyph_of(b)),
                  name, {"meaning": meaning, "effect": effect}, unlock=None)
 
     # Fornrúnirnar átta
     for rid, name, meaning, rarity, conf, effect, glyph, unlock in FORNRUNES:
         entry = {"rarity": rarity, **conf}
-        reg.rune(rid, FORNRUNE_CLASSES[rid], entry, [tuple(g) for g in glyph], name,
+        reg.rune(rid, rune_class(rid), entry, [tuple(g) for g in glyph], name,
                  {"meaning": meaning, "effect": effect}, unlock=unlock)

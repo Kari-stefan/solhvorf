@@ -115,13 +115,16 @@ def _hub(features, garments=None, weapons=None, selected=None):
 
 
 def test_discover_finds_no_features_in_package():
-    assert hub_features.discover() == []
+    # X15 (samsetning b5, V26 C1): pakkinn á nú nákvæmlega Kertin (V26)
+    found = hub_features.discover()
+    assert [hub_features.feature_name(c) for c in found] == ["kertin"]
     fake = type("M", (), {"FEATURE": ProbeFeature})
     other = type("M2", (), {"FEATURE": NullFeature})
     assert hub_features.discover([("b", other), ("a", fake), ("_x", fake)]) == [
         ProbeFeature, NullFeature]                      # (order, nafn): 10 á undan 100
     from solhvorf.states.hub import HubState
-    assert HubState(None).features == []
+    assert [hub_features.feature_name(type(f)) for f in HubState(None).features] == [
+        "kertin"]                                       # X15 (b5): Kertin
 
 
 def test_feature_prop_panel_and_hooks():
