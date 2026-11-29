@@ -16,8 +16,8 @@ EXPECTED = {
     "garment_levels": 17,
     "garment_cost": 1710,
     # ── Rúnir og galdrastafir ────────────────────────
-    "runes": 18,
-    "runes_half": 9,
+    "runes": 36,                  # V23: 8 fornrúnir og 10 bandrúnir
+    "runes_half": 18,
     "staves": 6,
     # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
     "achievements": 31,           # V21: 15 ný afrek opna efni
@@ -97,5 +97,6 @@ EXPECTED = {
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
-                    "show_jolakottur", "show_natttroll", "staves", "vfx"),
+                    "show_jolakottur", "show_natttroll", "staves",
+                    "v23_runir", "vfx"),
 }
