@@ -11,8 +11,8 @@ Tala og listi sem lýsa því sama breytast saman (`sounds` og `sound_ids`, `loo
 
 EXPECTED = {
     # ── Vopn og flíkur (kafli 6) ─────────────────────
-    "weapons": 4,
-    "total_cost": 2460,
+    "weapons": 7,                 # V28: Rimmugýgur, Bogi, Fótbítur
+    "total_cost": 3660,
     "garment_levels": 17,
     "garment_cost": 1710,
     # ── Rúnir og galdrastafir ────────────────────────
@@ -100,5 +100,6 @@ EXPECTED = {
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
                     "show_jolakottur", "show_natttroll", "skammdegi", "staves",
-                    "v23_runir", "v24_krossgotur", "v25_elite", "vfx"),
+                    "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
+                    "vfx"),
 }
