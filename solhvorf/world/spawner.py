@@ -29,6 +29,27 @@ from ..config import ENEMIES, TILE, WAVES
 _TIMER_EPS_MS = 1e-6
 
 
+def enemy_radius(enemy_id):
+    """Radíus veru (config.ENEMIES; afbrigði Elite eftir grunnveru sinni), 0 ef óþekkt."""
+    cfg = ENEMIES.get(enemy_id)
+    if cfg is None:
+        from .. import config
+        base = (getattr(config, "ELITE_VARIANTS", None) or {}).get(enemy_id, {}).get("base")
+        cfg = ENEMIES.get(base) or {}
+    return float(cfg.get("radius", 0) or 0)
+
+
+def _fitting_tiles(floor, tiles, radius):
+    """── v3-b6 ── tiles þar sem vera með `radius` situr ekki föst: fyrir radíus > TILE / 2
+    ekki tile með vegg á báðum andstæðum hliðum (lárétt eða lóðrétt)."""
+    if radius <= TILE / 2.0 or floor is None:
+        return list(tiles)
+    wall = floor.is_wall
+    return [(tx, ty) for tx, ty in tiles
+            if not (wall(tx - 1, ty) and wall(tx + 1, ty))
+            and not (wall(tx, ty - 1) and wall(tx, ty + 1))]
+
+
 def threat_of(enemy_id):
     return int(ENEMIES[enemy_id].get("threat", 0) or 0)
 
@@ -206,14 +227,23 @@ class WaveDirector:
         return sum(1 for e in self.enemies if self._is_alive(e))
 
     # ── Spawn ─────────────────────────────────────
-    def choose_spawn(self):
+    def choose_spawn(self, enemy_id=None):
         """Gólf-tile í herberginu minnst min_spawn_dist frá Sunnu (miðja tile í px).
 
         Tile sem önnur vera bíður á eru notuð síðast. Ef ekkert tile er nógu
-        langt frá: það tile sem er fjærst Sunnu."""
+        langt frá: það tile sem er fjærst Sunnu.
+
+        v3-b6: í herbergi með sniðmáti (V32, `room.template`) fær vera sem er breiðari en
+        tile (radíus > TILE / 2) aldrei tile í eins tile breiðri rás (veggur báðum megin,
+        t.d. milli súlu Súlnaganga og veggjar): þar kemst hún hvorki fram né aftur. Án
+        sniðmáts er valið óbreytt."""
         tiles = self._tiles
         if not tiles:
             return Vector2(self.room.center_px())
+        if enemy_id is not None and getattr(self.room, "template", None) is not None:
+            fit = _fitting_tiles(self.world.floor, tiles, enemy_radius(enemy_id))
+            if fit:
+                tiles = fit
         player = getattr(self.world, "player", None)
         ppos = Vector2(player.pos) if player is not None else Vector2(self.room.center_px())
         min_d2 = WAVES["min_spawn_dist"] ** 2
@@ -233,9 +263,9 @@ class WaveDirector:
     def _launch(self, wave, elite_id=None):
         ms = float(WAVES["telegraph_ms"])
         if elite_id is not None:
-            self.pending.append([elite_id, self.choose_spawn(), ms, True])
+            self.pending.append([elite_id, self.choose_spawn(elite_id), ms, True])
         for enemy_id in wave:
-            self.pending.append([enemy_id, self.choose_spawn(), ms, False])
+            self.pending.append([enemy_id, self.choose_spawn(enemy_id), ms, False])
         self._since_wave_ms = 0.0
 
     # ── Uppfærsla ─────────────────────────────────

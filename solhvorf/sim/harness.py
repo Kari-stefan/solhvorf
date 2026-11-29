@@ -15,8 +15,8 @@ max_minutes=40, veteran=False, runes=(), gating=None, metrics=True, save=None)`:
 - Invariants V06 í collect-ham á 10 skrefa fresti; `watchdog`- og `enemy_returned`-atburðir
   taldir; `events_sha1` yfir (skref, heiti, gögn) allra atburða á EventBus, sama snið og
   `tools/v3/trace_hash.py`.
-- Festa: 60 s án framvindu (damage gefið, nýtt herbergi, herbergi hreinsað, pickup, ný hæð,
-  eldstæði kveikt) endar runið sem `stuck` með `stuck_reason`; sama yfirlag efst í 10 s:
+- Festa: 60 s án framvindu (damage gefið, nýtt herbergi, herbergi hreinsað, pickup, tunna
+  opnuð, ný hæð, eldstæði kveikt) endar runið sem `stuck` með `stuck_reason`; sama yfirlag efst í 10 s:
   `yfirlag`. Yfir `max_minutes`: `timeout`. Exception: `error`.
 
 `Sim.run() -> dict` (JSON-línan, `format` 1). Botinn breytir engu í leiknum: hann les aðeins
@@ -54,7 +54,10 @@ END_GRACE_STEPS = 400           # skref eftir dauða/sigur þar til run_ended be
 BOT_SEED_BASE = 97
 BOT_SEED_SKILL = 16
 SOUND_KEYS = ("snuff", "petrify", "boss_phase", "crit")
-PROGRESS = ("room_cleared", "pickup_taken", "floor_entered", "boss_phase", "boss_defeated")
+# ── v3-b6 ── barrel_opened: lýsistunna gefur lýsi beint (enginn pickup_taken), og botinn
+# sem gengur hæðina á enda að tunnum taldist fastur (herferð 11000, run 10)
+PROGRESS = ("room_cleared", "pickup_taken", "floor_entered", "boss_phase", "boss_defeated",
+            "barrel_opened")
 RESULTS = ("victory", "death", "stuck", "timeout", "error")
 STUCK_REASONS = ("vera_utan_herbergis", "boss_utan_salar", "engin_leid", "yfirlag", "botinn")
 BOSS_MARGIN_PX = 16

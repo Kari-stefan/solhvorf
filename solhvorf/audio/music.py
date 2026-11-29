@@ -214,6 +214,7 @@ def _stem_steps(track_id, name):
         acc = yield from snark_steps(n / SR, spec.get("seed", SNARK_SEED))
     else:
         acc = zeros(n)
+        yield                                           # stofninn allur: eitt skref
         bar_n = bar_samples(track_id)
         step_n = step_samples(track_id)
         for b, bar in enumerate(spec["bars"]):

@@ -22,8 +22,9 @@ def _forbidden():
 
 
 def test_siege_constants():
-    assert sg.SIEGE_RANGE_PX == {"atgeir": 26, "sax": 18, "slongva": 140, "stafur": 30}
-    assert sg.SIEGE_RELEASE_MS == {}
+    assert sg.SIEGE_RANGE_PX == {"atgeir": 26, "sax": 18, "slongva": 140, "stafur": 30,
+                                 "rimmugygur": 28, "bogi": 140, "fotbitur": 22}
+    assert sg.SIEGE_RELEASE_MS == {"rimmugygur": 600, "bogi": 720}
     assert sg.SIEGE_MAX_S == 180 and sg.SIEGE_PHASE_S == 60 and sg.SIEGE_BRAZIER_S == 30
     assert sg.SIEGE_IFRAMES_MS >= 1000 and sg.SIEGE_MIN_OIL == 50
 

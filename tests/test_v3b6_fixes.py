@@ -343,3 +343,81 @@ def test_rotation_banner_worst_case_fits_648():
                 assert font.size(text)[0] <= BANNER_MAX_W, text
     finally:
         game.close()
+
+
+# ══ Leiðrétting bylgju 6: lokahópur tools/run_tests.py (SERIAL_FILES) ═════════════════
+def _tool(name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"v3b6_{name}", ROOT / "tools" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_serial_files_in_no_parallel_group_and_each_file_in_one_group():
+    rt = _tool("run_tests")
+    files = rt.list_test_files()
+    assert set(rt.SERIAL_FILES) <= set(files)                   # engin úrelt nöfn
+    assert len(rt.SERIAL_FILES) == len(set(rt.SERIAL_FILES))
+    for name in ("test_v15_music.py", "test_v30_music.py", "test_v18_villur.py"):
+        assert name in rt.SERIAL_FILES
+    for fast in (False, True):
+        seconds = rt.file_seconds(fast)
+        for jobs in (1, 2, 3, 6):
+            groups, loads, serial = rt.plan(files, jobs, seconds)
+            assert serial == sorted(rt.SERIAL_FILES)
+            parallel = [f for g in groups for f in g]
+            assert not set(parallel) & set(rt.SERIAL_FILES)
+            every = parallel + serial
+            assert sorted(every) == files and len(every) == len(set(every))
+            assert 1 <= len(groups) <= jobs and len(loads) == len(groups)
+            assert rt.plan(files, jobs, seconds) == (groups, loads, serial)
+
+
+def test_serial_group_runs_last_and_alone(monkeypatch, tmp_path):
+    rt = _tool("run_tests")
+    monkeypatch.setattr(rt, "OUT", tmp_path / "run_tests")
+    monkeypatch.setattr(rt, "list_test_files",
+                        lambda: ["test_a.py", "test_b.py", "test_c.py", "test_v15_music.py"])
+    monkeypatch.setattr(rt, "collect_count", lambda extra, timeout=600: (0, None))
+    events = []
+
+    class FakeProc:
+        def __init__(self, cmd, cwd=None, env=None, stdout=None, stderr=None):
+            self.files = [c for c in cmd if c.startswith("tests/")]
+            self.done = False
+            events.append(("start", tuple(self.files)))
+
+        def wait(self, timeout=None):
+            if not self.done:
+                self.done = True
+                events.append(("end", tuple(self.files)))
+            return 0
+
+        def poll(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(rt.subprocess, "Popen", FakeProc)
+    rt.main(["--jobs", "2"])                 # (falsk ferli skrifa engan junit)
+    serial = ("tests/test_v15_music.py",)
+    starts = [f for kind, f in events if kind == "start"]
+    assert len(starts) == 3 and starts[-1] == serial
+    assert sorted(x for f in starts for x in f) == [
+        "tests/test_a.py", "tests/test_b.py", "tests/test_c.py", "tests/test_v15_music.py"]
+    i = events.index(("start", serial))
+    assert [k for k, _ in events[:i]] == ["start", "start", "end", "end"]   # hinir búnir
+
+
+# ══ Leiðrétting bylgju 6: fuzz hliðrar vopnahringnum um seed-ið ═════════════════
+def test_fuzz_command_offsets_weapons_by_seed():
+    fz = _tool("fuzz")
+    cmd = fz.command(8, 1500)
+    assert cmd[1:] == [fz.MAIN, "--smoke", "1500", "--smoke-seed", "8",
+                       "--smoke-weapon-offset", "8", "--invariants", "--smoke-report",
+                       "--smoke-nodraw"]
+    assert fz.command(9, 10, draw=True)[1:] == [
+        fz.MAIN, "--smoke", "10", "--smoke-seed", "9", "--smoke-weapon-offset", "9",
+        "--invariants", "--smoke-report"]

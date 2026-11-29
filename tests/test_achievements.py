@@ -6,7 +6,7 @@ import pytest
 
 from solhvorf.config import GARMENTS, WEAPONS
 from solhvorf.core.events import EventBus
-from solhvorf.meta.achievements import ACHIEVEMENTS, AchievementManager
+from solhvorf.meta.achievements import ACHIEVEMENTS, RUNS_FINISHED, AchievementManager
 from solhvorf.meta.progression import MetaProgression
 from solhvorf.meta.save import _ACHIEVEMENT_IDS, default_save
 from solhvorf.meta.stats import StatsTracker
@@ -254,8 +254,15 @@ def test_master_four_weapons_any_listener_order(stats_first):
     env.run(weapon=weapons[N - 1])
     env.end("victory")
     assert env.am.progress("master") == N
-    assert_unlocked_once(env, "master", lambda: (env.run(weapon=weapons[1]),
-                                                 env.end("victory")))
+    assert env.am.unlocked("master") and env.unlocked.count("master") == 1
+    assert env.data["achievements"]["master"]["date"] == NOW_ISO
+    before = list(env.unlocked)
+    env.run(weapon=weapons[1])
+    env.end("victory")                               # opnar master ekki aftur
+    # Með sjö vopnum er þetta tíunda lokna runið og þrautseigjan opnast réttilega (V28)
+    extra = ["perseverance"] if N + 3 == RUNS_FINISHED else []
+    assert env.unlocked == before + extra
+    assert env.data["achievements"]["master"]["date"] == NOW_ISO
 
 
 def test_master_without_stats_tracker_uses_run_weapon():

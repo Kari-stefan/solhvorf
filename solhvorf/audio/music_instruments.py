@@ -139,20 +139,32 @@ def zeros(n):
 
 
 # ── Bylgjutöflur ────────────────────────────────
-def table(f, harmonics, periods=TABLE_PERIODS):
-    """Bylgjutafla: `periods` sveiflur tónsins f, lengd heil tala sýna, toppur 1."""
+def table_steps(f, harmonics, periods=TABLE_PERIODS):
+    """Bylgjutafla (generator): `periods` sveiflur tónsins f, lengd heil tala sýna,
+    toppur 1. Skilar sér þegar CHUNK sýni yfirtóna hafa safnast (lágar nótur með blæ
+    `djup` hafa langar töflur og allt að 24 yfirtóna)."""
     n = max(TABLE_MIN, int(round(SR * periods / f)))
     w = TWO_PI * periods / n
     sin = math.sin
     out = [0.0] * n
     limit = SR * NYQUIST_FRACTION
+    work = 0
     for k, amp in harmonics:
         if k * f >= limit:
             break
         wk = w * k
         out = [o + amp * sin(wk * i) for i, o in enumerate(out)]
+        work += n
+        if work >= CHUNK:
+            work = 0
+            yield
     top = max(abs(v) for v in out) or 1.0
     return [v / top for v in out]
+
+
+def table(f, harmonics, periods=TABLE_PERIODS):
+    """Bylgjutafla: `periods` sveiflur tónsins f, lengd heil tala sýna, toppur 1."""
+    return run_steps(table_steps(f, harmonics, periods))
 
 
 def tile(tab, n):
@@ -178,8 +190,9 @@ def langspil_steps(midi, seconds, tone=None):
     f = midi_hz(midi)
     n = int(SR * (seconds + LANGSPIL_TAIL_S))
     harm = TONES[LANGSPIL].get(tone, LANGSPIL_H)
-    a = tile(table(f, harm), n)
-    b = tile(table(f * LANGSPIL_DETUNE, harm), n)
+    a = tile((yield from table_steps(f, harm)), n)
+    yield
+    b = tile((yield from table_steps(f * LANGSPIL_DETUNE, harm)), n)
     yield
     k = 1.0 / ((LANGSPIL_TAU_S + LANGSPIL_TAU_PER_S * seconds) * SR)
     exp = math.exp
@@ -198,7 +211,7 @@ def kvaedarodd_steps(midi, seconds, tone=None):
     tremolo 5 Hz með dýpt 0,12, útslökkvun 120 ms."""
     f = midi_hz(midi)
     n = int(SR * (seconds + VOICE_TAIL_S))
-    a = tile(table(f, TONES[KVAEDARODD].get(tone, VOICE_H)), n)
+    a = tile((yield from table_steps(f, TONES[KVAEDARODD].get(tone, VOICE_H))), n)
     yield
     w = TWO_PI * VOICE_TREM_HZ / SR
     h = VOICE_TREM_DEPTH * 0.5
@@ -288,6 +301,7 @@ def bordun_steps(seconds, midis, swells=BORDUN_SWELLS, depth=BORDUN_SWELL_DEPTH)
     eftir hvern yfirtón í hverri sneið."""
     n = int(round(SR * seconds))
     out = zeros(n)
+    yield
     sin, cos = math.sin, math.cos
     passes = []
     for m in midis:
@@ -342,6 +356,7 @@ def bergmal_steps(samples, delay_s, feedback, wet):
     g2 = wet * feedback
     g3 = wet * feedback * feedback
     out = zeros(n)
+    yield
     for lo in range(0, n, CHUNK):
         hi = min(n, lo + CHUNK)
         ln = hi - lo

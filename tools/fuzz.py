@@ -3,11 +3,14 @@
     .venv/Scripts/python tools/fuzz.py --seeds 20 --steps 6000 --jobs N [--seed-base 1]
                                        [--draw] [--timeout S]
 
-Keyrir `main.py --smoke STEPS --smoke-seed S --invariants --smoke-nodraw --smoke-report`
-í undirferlum, eitt seed per ferli (S = seed-base, seed-base + 1, ...), mest N í einu.
+Keyrir `main.py --smoke STEPS --smoke-seed S --smoke-weapon-offset S --invariants
+--smoke-nodraw --smoke-report` í undirferlum, eitt seed per ferli (S = seed-base,
+seed-base + 1, ...), mest N í einu.
 Prentar eina línu per seed: fyrsta brot þess (í raise-ham), villu (traceback eða annar
 skilakóði), eða „í lagi“ með fjölda safnaðra brota. Skilar 1 ef eitthvert seed brást,
-annars 0. `--draw` sleppir --smoke-nodraw (teiknað, um 4 × hægar). Skrifar ekkert á disk.
+annars 0. Vopnahringur smoke hliðrast um seed-ið (leiðrétting bylgju 6), svo seeds 8, 9 og 10
+(og 19, 20) byrja á nýju vopnunum (Rimmugýgi, Boga, Fótbít). `--draw` sleppir
+--smoke-nodraw (teiknað, um 4 × hægar). Skrifar ekkert á disk.
 """
 
 import argparse
@@ -40,7 +43,7 @@ def parse_args(argv=None):
 
 def command(seed, steps, draw=False):
     cmd = [sys.executable, MAIN, "--smoke", str(steps), "--smoke-seed", str(seed),
-           "--invariants", "--smoke-report"]
+           "--smoke-weapon-offset", str(seed), "--invariants", "--smoke-report"]
     if not draw:
         cmd.append("--smoke-nodraw")
     return cmd

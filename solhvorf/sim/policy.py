@@ -48,6 +48,9 @@ WEAPON_PROFILES = {
                  "parry_s": 0.2, "parry_near_px": 40.0},
 }
 OIL_RESERVE = 15.0                  # sama varasjóður og bot.OIL_RESERVE
+# v3-b6: verur sem eru aðeins stutt í færi (Hverafugl er uppi í um 1,2 s): Bogi skýtur
+# strax (short_ms) í stað þess að draga að fullu (draw_ms 700 + viðbragð byrjanda 450 ms)
+QUICK_SHOT = ("hverafugl",)
 
 # Rúnir í forgangsröð (godur/medal/byrjandi sama tafla; vopnið hliðrar tveimur)
 RUNE_PRIORITY = ("madur", "thurs", "tyr", "kaun", "ar", "ur", "naud", "bjarkan",
@@ -273,7 +276,8 @@ class WeaponTactics:
                 self._bow_lane(snap, tgt, act)
             return
         if act.lmb and p.primary_cd_ms <= 0:
-            self._begin_hold(snap, act, prof["short_ms"] if close else prof["draw_ms"])
+            quick = close or getattr(tgt, "kind", None) in QUICK_SHOT
+            self._begin_hold(snap, act, prof["short_ms"] if quick else prof["draw_ms"])
             return
         act.lmb = False
         if (tgt is not None and p.secondary_cd_ms <= 0

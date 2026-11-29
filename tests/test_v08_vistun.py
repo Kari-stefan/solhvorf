@@ -739,6 +739,7 @@ def test_tests_never_read_project_save(monkeypatch):
     finally:
         monkeypatch.undo()
         pygame.display.set_mode((1, 1))
+        pygame.event.clear()        # atburðir gluggans (WindowFocusLost) leka ekki í næsta próf
         # Skrár sem prófið bjó til í build/test_home/<pid> eru fjarlægðar (önnur próf
         # sömu keyrslu sjá notendamöppuna eins og hún var).
         if os.path.isdir(home):

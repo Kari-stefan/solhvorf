@@ -21,6 +21,10 @@ fjöldi prófa er annar en `pytest --collect-only -q` gefur (með sömu rofum).
   --timeout   hámarkstími hvers hóps í sekúndum (sjálfgefið 1800); hópur sem fer yfir
               er stöðvaður og telst fallinn.
 
+Lokahópur í röð (leiðrétting bylgju 6): skrárnar í `SERIAL_FILES` (próf sem mæla veggtíma)
+eru teknar úr samhliða hópunum og keyrðar í einum lokahópi (síðasta númerið) eftir að allir
+samhliða hóparnir eru búnir, svo ekkert annað prófaferli sé í gangi á meðan.
+
 Fjöldi og tímar hvers hóps eru lesnir úr `build/run_tests/<pid>/g<i>.xml` (`--junitxml`).
 Ekkert nýtt safn: aðeins pytest og staðalsafn Python.
 """
@@ -226,6 +230,33 @@ FAST_SECONDS = {
     "test_weapons.py": 0.2,
 }
 
+# Prófunarskrár sem keyrðar eru EINAR, í lokahópi á eftir samhliða hópunum (leiðrétting
+# bylgju 6). Viðmið: skráin mælir veggtíma (`time.perf_counter`) og fullyrðir um hann með
+# föstum mörkum (ms á ramma, ms á skref, s á smíði); undir álagi samhliða hópa fóru slík
+# próf yfir mörkin (test_builder_steps í v15/v30: 7,0–8,6 ms á móti 5 ms) þótt þau standist
+# ein. test_p26_perf.py mælir ekki tíma (telur úthlutanir og cache) og er ekki hér.
+# test_v18_villur.py mælir ekki tíma en féll vegna atburða (WINDOWFOCUSLOST) sem
+# test_v08_vistun.py::test_tests_never_read_project_save skilur eftir í biðröð pygame í sama
+# ferli (röðunarháð, ekki álag): lokahópurinn keyrir hana án test_v08_vistun.py.
+SERIAL_FILES = (
+    "test_audio.py",                 # smíði allra hljóða < 3 s
+    "test_p03_detail.py",            # bökun < BAKE_MS_MAX
+    "test_p04_menu.py",              # rammi valmyndar < 2,5 ms
+    "test_p05_hub.py",               # rammi baðstofu < 3 ms
+    "test_p14_bossframe.py",         # rammi Boss-salar < 3 ms
+    "test_p15_screens.py",           # rammi skjáa < FRAME_BUDGET_MS
+    "test_p21_events.py",            # < 0,5 ms á kall
+    "test_p25_screens.py",           # rammi skjáa < 3 ms
+    "test_teacher_doc_creatures.py", # < 50 ms á mynd
+    "test_v07_audio.py",             # < 0,1 ms á spilun
+    "test_v15_music.py",             # test_builder_steps: skref ≤ 5 ms; p95 ≤ 2,5 ms
+    "test_v16_remix.py",             # smíði allra hljóða ≤ BUILD_ALL_MAX_S
+    "test_v18_villur.py",            # biðröð atburða (ekki tími), sjá að ofan
+    "test_v21_hub_features.py",      # rammi < 3 ms
+    "test_v30_music.py",             # test_builder_steps: skref ≤ 5 ms; stingers ≤ 1,5 s
+    "test_v32_templates.py",         # versta smíði < 30 ms
+)
+
 _COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")
 _NONE_COLLECTED = re.compile(r"no tests collected")
 _ERRORS = re.compile(r"(\d+) errors?\b")
@@ -263,6 +294,17 @@ def split(files, jobs, seconds=None, default=DEFAULT_SECONDS):
         loads[i] += seconds.get(name, default)
     pairs = [(sorted(g), load) for g, load in zip(groups, loads) if g]
     return [g for g, _ in pairs], [load for _, load in pairs]
+
+
+def plan(files, jobs, seconds=None, default=DEFAULT_SECONDS, serial=SERIAL_FILES):
+    """(hópar, álag, lokahópur): skrárnar utan `serial` skiptast með `split` í mest `jobs`
+    samhliða hópa; skrárnar í `serial` (sem eru í `files`) mynda lokahópinn, í stafrófsröð
+    (tómur listi ef engin). Hver skrá er í nákvæmlega einum hópi."""
+    seconds = FILE_SECONDS if seconds is None else seconds
+    names = sorted(set(files))
+    serial_set = set(serial)
+    groups, loads = split([f for f in names if f not in serial_set], jobs, seconds, default)
+    return groups, loads, [f for f in names if f in serial_set]
 
 
 def run_dir(pid=None):
@@ -367,40 +409,57 @@ def main(argv=None):
         extra = ["-m", "not slow", *extra]
 
     files = list_test_files()
-    groups, loads = split(files, args.jobs, file_seconds(args.fast))
+    seconds = file_seconds(args.fast)
+    groups, loads, serial = plan(files, args.jobs, seconds)
     out = run_dir()                                 # ── ákvörðun N ── eigin mappa
     out.mkdir(parents=True, exist_ok=True)
     mode = " (--fast)" if args.fast else ""
-    print(f"{len(files)} prófunarskrár í {len(groups)} hópum{mode}")
+    n_groups = len(groups) + (1 if serial else 0)
+    print(f"{len(files)} prófunarskrár í {n_groups} hópum{mode}")
     for i, (g, load) in enumerate(zip(groups, loads), start=1):
         print(f"  hópur {i} (~{load:.0f} s): {', '.join(g)}")
+    if serial:
+        load = sum(seconds.get(f, DEFAULT_SECONDS) for f in serial)
+        print(f"  hópur {len(groups) + 1} (einn, á eftir hinum, ~{load:.0f} s): "
+              f"{', '.join(serial)}")
     sys.stdout.flush()
 
-    t0 = time.perf_counter()
     procs, results = [], []
+
+    def launch(i, g):
+        log = open(out / f"g{i}.log", "w", encoding="utf-8", errors="replace")
+        junit = out / f"g{i}.xml"
+        if junit.exists():
+            junit.unlink()
+        cmd = _pytest_cmd([f"--basetemp={out / f'tmp{i}'}", f"--junitxml={junit}",
+                           *extra, *[f"tests/{f}" for f in g]])
+        p = subprocess.Popen(cmd, cwd=ROOT, env=_env(), stdout=log,
+                             stderr=subprocess.STDOUT)
+        entry = (i, p, log, time.perf_counter(), junit)
+        procs.append(entry)
+        return entry
+
+    def wait(entry):
+        i, p, log, start, junit = entry
+        remaining = max(1.0, args.timeout - (time.perf_counter() - start))
+        timed_out = False
+        try:
+            rc = p.wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            rc = p.wait()
+            timed_out = True
+        results.append((i, rc, timed_out, time.perf_counter() - start, junit))
+        log.close()
+
+    t0 = time.perf_counter()
     try:
-        for i, g in enumerate(groups, start=1):
-            log = open(out / f"g{i}.log", "w", encoding="utf-8", errors="replace")
-            junit = out / f"g{i}.xml"
-            if junit.exists():
-                junit.unlink()
-            cmd = _pytest_cmd([f"--basetemp={out / f'tmp{i}'}", f"--junitxml={junit}",
-                               *extra, *[f"tests/{f}" for f in g]])
-            p = subprocess.Popen(cmd, cwd=ROOT, env=_env(), stdout=log,
-                                 stderr=subprocess.STDOUT)
-            procs.append((i, p, log, time.perf_counter(), junit))
+        started = [launch(i, g) for i, g in enumerate(groups, start=1)]
         expected, collect_problem = collect_count(extra)
-        for i, p, log, start, junit in procs:
-            remaining = max(1.0, args.timeout - (time.perf_counter() - start))
-            timed_out = False
-            try:
-                rc = p.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                rc = p.wait()
-                timed_out = True
-            results.append((i, rc, timed_out, time.perf_counter() - start, junit))
-            log.close()
+        for entry in started:
+            wait(entry)
+        if serial:                  # lokahópurinn: einn, eftir að hinir eru búnir
+            wait(launch(len(groups) + 1, serial))
     finally:
         for _, p, log, _, _ in procs:
             if p.poll() is None:

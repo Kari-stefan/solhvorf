@@ -14,6 +14,7 @@ gildir, rúnin Íss) og `fear(ms)` lætur óvininn flýja frá Sunnu (Ægishjál
 import pygame
 from pygame.math import Vector2
 
+from ...combat.collision import circle_hits_wall as _circle_hits_wall
 from ...combat.collision import has_los as _has_los, telegraph_blink_on
 from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, TILE, TIMING, WORLD
 from ...core.fsm import StateMachine
@@ -24,6 +25,23 @@ from ..entity import Entity
 HEART_HP = 2                # hjarta sem Elite sleppir: 2 líf (kafli 8: „hvert hjarta er 2 líf“)
 OUTLINE_BLINK_OFFSETS = ((1, 0), (-1, 0), (0, 1), (0, -1))   # hvít útlína í Windup
 _MOVE_EPS = 1e-9
+UNSTICK_MAX_PX = 3.0            # v3-b6: mest svona langt út úr vegg (skörun er ≤ 1 px)
+UNSTICK_STEP_PX = 0.25
+_UNSTICK_DIRS = tuple(Vector2(dx, dy).normalize() for dx, dy in
+                      ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, 1), (1, -1), (-1, -1)))
+
+
+def _unstick(is_wall, pos, radius):
+    """Næsti staður (styst fyrst, svo í röð _UNSTICK_DIRS) þar sem hringurinn snertir
+    engan vegg, eða None."""
+    n = int(round(UNSTICK_MAX_PX / UNSTICK_STEP_PX))
+    for k in range(1, n + 1):
+        r = k * UNSTICK_STEP_PX
+        for d in _UNSTICK_DIRS:
+            q = pos + d * r
+            if not _circle_hits_wall(is_wall, q.x, q.y, radius):
+                return Vector2(q)
+    return None
 _TIMER_EPS_MS = 1e-6         # 12 × (1000 / 60) má ná 200 þótt summan verði 199.999…
 _NEIGHBOURS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 
@@ -167,6 +185,20 @@ class Enemy(Actor):
             return False
         p = self.player
         return (self.dist_to(p) <= WORLD["fov_tiles"] * TILE) and self.has_los(p)
+
+    def _move_by(self, delta):
+        """── v3-b6 ── Vera sem skarast við vegg þar sem hún stendur (breiðari en tile,
+        radíus 9, fædd á miðju tile við vegg) gat ekki hreyft sig: move_circle hreyfir ekki
+        hring sem byrjar inni í vegg nema skrefið losi hann alveg, og skref hægra vera
+        (< 1 px á ramma) er styttra en skörunin. Þá er hún fyrst færð út á næsta lausa stað
+        (mest UNSTICK_MAX_PX, föst röð átta, engin slembitala); annars er ekkert breytt."""
+        floor = self.floor
+        if floor is not None and _circle_hits_wall(floor.is_wall, self.pos.x, self.pos.y,
+                                                   self.radius):
+            free = _unstick(floor.is_wall, self.pos, self.radius)
+            if free is not None:
+                self.pos = free
+        super()._move_by(delta)
 
     def move_toward(self, goal, dt, speed):
         """Færir í átt að goal um mest speed × slow_mult × dt (fer ekki fram hjá)."""
