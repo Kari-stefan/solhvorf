@@ -98,5 +98,5 @@ EXPECTED = {
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
                     "show_jolakottur", "show_natttroll", "staves",
-                    "v23_runir", "vfx"),
+                    "v23_runir", "v24_krossgotur", "vfx"),
 }
