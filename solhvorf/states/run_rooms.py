@@ -233,6 +233,8 @@ class RoomFightMixin:
 
     def _finish_fight(self):
         room = self._fight_room
+        if room is not None and room.state == "cursed":
+            return self._finish_curse_fight(room)       # ── V32 (samsetning b6) ──
         self._fight_room = None
         if room is None:
             return
@@ -255,6 +257,20 @@ class RoomFightMixin:
         if room.type == "combat":
             self._banner("gate_open" if opened else "seal_broken")
         self.roll_reward(room, self._fight_budget)
+
+    def _finish_curse_fight(self, room):
+        """── V32 ── Bölvuð bylgja (Álagablettur): hurðir opnast, room_cleared(cursed=True)
+        og room.state = "cleared" (ekkert innsigli, engin venjuleg verðlaun). Flutt úr
+        RunState._finish_fight í samsetningu bylgju 6."""
+        self._fight_room = None
+        for gate in self.room_gates.get(room.index, ()):
+            gate.open()
+        room.state = "cleared"
+        self.curse = None
+        self._gates_changed()
+        self._emit("room_cleared", index=room.index, seals=self.ctx.seals, seal=False,
+                   gate=False, cursed=True)
+        return None
 
     def roll_reward(self, room, budget):
         """Með líkum WAVES["reward_chance"]: einn pickup í miðju herbergis (lýsi,

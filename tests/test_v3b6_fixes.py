@@ -51,8 +51,10 @@ def _smoke_weapons(offset, n):
 
 def test_smoke_weapon_cycle_old_four_twice_then_new_three():
     from solhvorf import game as G
-    assert G.SMOKE_WEAPON_CYCLE == ("atgeir", "sax", "slongva", "stafur") * 2 + (
+    assert G.SMOKE_WEAPON_ORDER == ("atgeir", "sax", "slongva", "stafur") * 2 + (
         "rimmugygur", "bogi", "fotbitur")
+    assert G.SMOKE_WEAPON_CYCLE == ("atgeir", "sax", "slongva", "stafur", "rimmugygur", "bogi",
+                                    "fotbitur")                 # hvert vopn einu sinni
 
 
 def test_smoke_weapon_offset_8_starts_with_new_weapons():
@@ -290,5 +292,54 @@ def test_pause_rotation_with_curse_shares_room():
                 assert text.endswith(" o.fl.") or text.endswith(" og Skyrgámur"), curse
             else:
                 assert rot == [], curse
+    finally:
+        game.close()
+
+
+# ══ V29 A2: allir borðar nýs efnis mest 648 px ════
+BANNER_MAX_W = 648
+
+
+def test_elite_and_curse_banners_fit_648():
+    from solhvorf import strings
+    from solhvorf.ui.layout import HUD
+    from solhvorf.world import crossroads as cw
+    game = _new_game()
+    try:
+        font = game.assets.font(HUD["banner"]["size"])
+        banners = [v["banner"] for v in strings.ELITE_VARIANTS.values()]
+        assert len(banners) == 9
+        assert strings.ELITE_VARIANTS["mori"]["banner"] == "Móri · draugar rísa uns hann fellur"
+        assert strings.ELITE_VARIANTS["tilberamodir"]["banner"] == \
+            "Tilberamóðir · þýfið læknar hana"
+        assert strings.ELITE_VARIANTS["vatnanykur"]["banner"] == \
+            "Vatnanykur · sá sem snertir festist"
+        banners += [cw.banner_text(c) for c in cw.curse_ids()]
+        for text in banners:
+            assert font.size(text)[0] <= BANNER_MAX_W, (text, font.size(text)[0])
+    finally:
+        game.close()
+
+
+def test_rotation_banner_worst_case_fits_648():
+    """Lengstu nöfn hverrar hæðar (utan einkennisverunnar): borðinn styttist í 648 px."""
+    import itertools
+    from solhvorf import config, strings
+    from solhvorf.addons import v29_verur as A
+    from solhvorf.ui.layout import HUD
+    from solhvorf.world import rotation as R
+    game = _new_game()
+    try:
+        font = game.assets.font(HUD["banner"]["size"])
+        fits = lambda t: font.size(t)[0] <= A.BANNER_MAX_W      # noqa: E731
+        assert A.BANNER_MAX_W == BANNER_MAX_W
+        cfg = R.cfg()
+        for fl in (1, 2, 3):
+            pool = [e for e in config.WAVES["pools"][fl] if e != cfg["signature"][fl]]
+            for combo in itertools.combinations(pool, cfg["others"][fl]):
+                names = [strings.ENEMY_NAMES[e] for e in combo]
+                text = R.banner_text(names, strings.ROTATION, fits=fits)
+                assert text.startswith("Á kreiki: ")
+                assert font.size(text)[0] <= BANNER_MAX_W, text
     finally:
         game.close()

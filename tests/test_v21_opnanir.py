@@ -43,29 +43,34 @@ NEW_IDS = ("first_night", "draugar10", "flares10", "weather", "treasure", "dodge
            "braziers50", "natttroll2")
 # Taflan „Opnar: til í dag“ í pakkalýsingunni (afrek → hlutir í röð).
 OPENS_TODAY = {
-    "daybreak": [("enemy", "thorgeirsboli")],
+    "daybreak": [("enemy", "thorgeirsboli"), ("enemy", "hverafugl")],       # X21: V29
     "new_clothes": [("encounter", "oskasteinn")],
     "untouched": [("stave", "rosahringur"), ("elite", "finngalkn")],          # X15: V25
     "in_the_dark": [("rune", "aegishjalmur"), ("rune", "perd")],             # X15: V23
     "thief_caught": [("stave", "thjofastafur"), ("elite", "tilberamodir")],  # X15: V25
     "perseverance": [("rune", "madur")],
     "first_night": [("enemy", "utburdur"), ("elite", "eyvindur")],           # X15: V25
-    "draugar10": [("stave", "ginfaxi")],
-    "flares10": [("event", "draugaljos")],
-    "weather": [("mood", "hrun"), ("mood", "skafrenningur"), ("mood", "glodagos")],
+    "draugar10": [("stave", "ginfaxi"), ("enemy", "afturganga")],           # X21: V29
+    "flares10": [("event", "draugaljos"), ("variant", "leyniherbergi")],    # X21: V32
+    "weather": [("mood", "hrun"), ("mood", "skafrenningur"), ("mood", "glodagos"),
+                ("variant", "alagablettur")],                                 # X21: V32
     "treasure": [("event", "haugaeldur"), ("haunt", "haugbui")],
     "dodge25": [("rune", "hagall"), ("rune", "jor")],                        # X15: V23
-    "fylgja5": [("encounter", "fylgja")],
+    "fylgja5": [("encounter", "fylgja"), ("variant", "blotsteinn")],        # X21: V32
     "near_death": [("rune", "naud"), ("rune", "elgur")],                     # X15: V23
     "rooms40": [("stave", "draumstafur")],
     "sling": [("rune", "yr")],
-    "floor3": [("rune", "vegvisir"), ("elite", "giljagaur")],                # X15: V25
+    "floor3": [("rune", "vegvisir"), ("elite", "giljagaur"),                 # X15: V25
+               ("enemy", "bjugnakraekir")],                                  # X21: V29
     # X15 (samsetning b5): opnanir V23 (rúnir), V25 (afbrigði) og V26 (Skammdegi)
     "rune_master": [("rune", "vend"), ("rune", "gjof")],
     "braziers50": [("rune", "ing")],
     "flikur8": [("rune", "odal")],
-    "knitting": [("elite", "myvatnsskotta")],
+    "knitting": [("elite", "myvatnsskotta"), ("enemy", "skeljaskrimsli")],  # X21: V29
     "solstice": [("rune", "dagur"), ("elite", "gattathefur"), ("system", "skammdegi")],
+    # X21 (samsetning b6): V29 (verur); kvaðirnar tvær (V24) fylgja svo mengið sé nákvæmt
+    "boli_slain": [("kvod", "brothaett"), ("kvod", "gustur"), ("enemy", "svipur")],
+    "dancer": [("enemy", "skyrgamur")],
 }
 # X15 (b5, V23 F2): BASE_UNLOCKS og rúnir efnisskrárinnar sem eru læstar með unlock=
 LOCKED_RUNES = {i for (k, i) in U.unlock_table() if k == "rune"}
@@ -359,7 +364,7 @@ def test_registered_achievements_and_table():
 def test_each_achievement_opens_its_items():
     for aid, items in OPENS_TODAY.items():
         assert U.items_of(aid) == items, aid
-    assert U.unlock_of("weather") == "Hrunhætta, Skafrenningur, Glóðagos"
+    assert U.unlock_of("weather") == "Hrunhætta, Skafrenningur, Glóðagos, Álagablettur"  # X21: V32
     assert U.unlock_of("treasure") == "Haugaeldur, Haugbúi"
     assert U.unlock_of("solstice") == "Dagur, Gáttaþefur, Skammdegi"    # X15: V23, V25, V26
     assert U.unlock_of("braziers50") == "Ing"                           # X15: V23
@@ -396,7 +401,7 @@ def test_at_most_two_announcements_per_run():
     kind, title, line = env.toasts[0]
     assert (kind, title, line) == ("unlock", "Nýtt í fjallinu",
                                    "Útburður, Fjalla-Eyvindur")         # X15: V25
-    assert env.toasts[3][2] == "Hrunhætta, Skafrenningur, Glóðagos"
+    assert env.toasts[3][2] == "Hrunhætta, Skafrenningur, Glóðagos, Álagablettur"  # X21: V32
     # Hlið af: ekkert gerist
     off = Env(gating=False)
     off.data["achievements"]["first_night"].update(unlocked=True)
@@ -597,7 +602,9 @@ def test_old_save_gets_v22_content_open():
     assert all(env.um.gate.is_open(k, i) for k, i in U.BASE_UNLOCKS)
     assert env.um.gate.fresh("rune") == ()
     assert env.end() == [{"aid": "first_night",             # v3-efni afreks sem vistunin á (X15)
-                          "items": [("elite", "eyvindur", "Fjalla-Eyvindur")]}]
+                          "items": [("elite", "eyvindur", "Fjalla-Eyvindur")]},
+                         {"aid": "draugar10",               # X21 (samsetning b6): V29
+                          "items": [("enemy", "afturganga", "Afturganga")]}]
     # Sama gegnum SaveManager á diski (notendamappa prófanna, build/test_home/<pid>)
     home = os.environ["SOLHVORF_HOME"]
     folder = os.path.join(home, "v21_old_save")
@@ -609,7 +616,8 @@ def test_old_save_gets_v22_content_open():
     assert loaded["meta"]["unlocks"] == keys and loaded["achievements"]["first_night"]["unlocked"]
     # Keyrir aðeins einu sinni
     again, _ = apply_upgrades(copy.deepcopy(data))
-    assert again["meta"]["unlocks"] == keys + [U.key_of("elite", "eyvindur")]   # opnað í env.end()
+    assert again["meta"]["unlocks"] == keys + [U.key_of("elite", "eyvindur"),
+                                               U.key_of("enemy", "afturganga")]  # í env.end()
 
 
 def test_old_save_v3_items_queue_two_by_two(monkeypatch):
@@ -849,11 +857,11 @@ def test_screen_scroll_and_opens_line():
         tap(game, "w")
     assert state.scroll == 0
     # Hlið af (headless): læst → „Opnar“, opið → „Opnaði“, ekkert án verðlauna
-    assert state.opens_text("daybreak") == "Opnar: Þorgeirsboli"
+    assert state.opens_text("daybreak") == "Opnar: Þorgeirsboli, Hverafugl"   # X21: V29
     assert state.opens_text("solstice") == "Opnar: Dagur, Gáttaþefur, Skammdegi"   # X15
     assert state.opens_text("braziers50") == "Opnar: Ing"                       # X15
     game.save_data["achievements"]["weather"].update(unlocked=True, date="2026-12-21T10:00:00")
-    assert state.opens_text("weather") == "Opnaði: Hrunhætta, Skafrenningur, Glóðagos"
+    assert state.opens_text("weather") == "Opnaði: Hrunhætta, Skafrenningur, Glóðagos, Álagablettur"  # X21: V32
     # Hlið á: bíður og opnaði
     gated(game)
     assert state.opens_text("weather").startswith("Bíður: ")

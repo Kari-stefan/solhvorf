@@ -67,10 +67,10 @@ ELITE_VARIANTS = {
 
 # ── Nöfn og borðar (borðarnir orðréttir úr pakkalýsingunni) ──
 TEXT = {
-    "mori": ("Móri", "Móri · draugarnir rísa uns hann fellur"),
+    "mori": ("Móri", "Móri · draugar rísa uns hann fellur"),   # ── b6 (V29 A2) ── mest 648 px
     "eyvindur": ("Fjalla-Eyvindur", "Fjalla-Eyvindur · fóthvatastur allra"),
-    "tilberamodir": ("Tilberamóðir", "Tilberamóðir · tilberar færa henni þýfið"),
-    "vatnanykur": ("Vatnanykur", "Vatnanykur · sá sem snertir hann festist"),
+    "tilberamodir": ("Tilberamóðir", "Tilberamóðir · þýfið læknar hana"),   # ── b6 (V29 A2) ──
+    "vatnanykur": ("Vatnanykur", "Vatnanykur · sá sem snertir festist"),   # ── b6 (V29 A2) ──
     "myvatnsskotta": ("Mývatns-Skotta", "Mývatns-Skotta · kuldinn eltir þig"),
     "finngalkn": ("Finngálkn", "Finngálkn · þolir ekki spegilmynd sína"),
     "leppaludi": ("Leppalúði", "Leppalúði · latur eftir tvö skelli"),

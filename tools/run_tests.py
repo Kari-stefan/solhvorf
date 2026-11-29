@@ -123,6 +123,13 @@ FILE_SECONDS = {
     "test_v27_metrics.py": 17.0,
     "test_v27_playlog.py": 30.0,
     "test_v3b5_fixes.py": 4.0,
+    # ── bylgja 6 (samsetning b6): mælt einu sinni hver, eitt ferli ──
+    "test_v28_vopn.py": 2.0,
+    "test_v29_verur.py": 12.0,
+    "test_v31_pakkun.py": 5.0,
+    "test_v32_templates.py": 20.0,
+    "test_v32_variants.py": 17.0,
+    "test_v3b6_fixes.py": 3.0,
     "test_weapons.py": 0.1,
 }
 
@@ -208,6 +215,14 @@ FAST_SECONDS = {
     "test_v27_metrics.py": 17.0,
     "test_v27_playlog.py": 30.0,
     "test_v3b5_fixes.py": 4.0,
+    # ── bylgja 6 (samsetning b6): mælt einu sinni hver, eitt ferli ──
+    "test_v28_vopn.py": 2.0,
+    "test_v29_verur.py": 12.0,
+    "test_v31_pakkun.py": 5.0,
+    "test_v32_templates.py": 20.0,
+    "test_v32_variants.py": 17.0,
+    "test_v3b6_fixes.py": 3.0,
+    "test_v30_music.py": 95.0,          # (slow-prófið eitt; mælt án -m)
     "test_weapons.py": 0.2,
 }
 

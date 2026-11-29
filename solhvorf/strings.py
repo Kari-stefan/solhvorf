@@ -851,4 +851,4 @@ CLI["fresh"] = ("með --smoke: hlið á efni eru á og vistunin er ný (í minni
 SMOKE_REPORT["sound_line"] = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"
 # ── V28 (ákvörðun A, samsetning bylgju 6) ── --smoke-weapon-offset K
 CLI["smoke_weapon_offset"] = ("með --smoke: vopnahringurinn hliðrast um K (vopn runs n er "
-                              "SMOKE_WEAPON_CYCLE[(n + K) mod 11]; 8 gefur nýju vopnin þrjú fyrst)")
+                              "SMOKE_WEAPON_ORDER[(n + K) mod 11]; 8 gefur nýju vopnin þrjú fyrst)")

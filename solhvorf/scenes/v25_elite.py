@@ -4,7 +4,7 @@ elite_sheet: öll níu afbrigðin hlið við hlið í Boss-sal 1. hæðar (Bossi
     enginn bardagi hefst): efri röðin í lampaljósi, neðri röðin í myrkri (aðeins augu).
     Hver vera stendur kyrr („hold“) með `lit` sett eins og röðin segir.
 elite_banner: Elite-herbergi 1. hæðar læsist: Móri og fylgdarmenn hans, borði reglunnar
-    „Móri · draugarnir rísa uns hann fellur“.
+    „Móri · draugar rísa uns hann fellur“.
 elite_card: Elite-herbergi 3. hæðar með Gáttaþef (afbrigðið þvingað): innsogið og
     regluspjald nýju verunnar (vistun þar sem allt annað hefur sést).
 

@@ -681,22 +681,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                 director._launch(director.waves.pop(0))
         return True
 
-    def _finish_fight(self):
-        """── V32 ── Bölvuð bylgja: hurðir opnast, room_cleared(cursed=True) og
-        room.state = "cleared" (ekkert innsigli, engin venjuleg verðlaun); annars eins og
-        áður (RoomFightMixin._finish_fight)."""
-        room = self._fight_room
-        if room is None or room.state != "cursed":
-            return RoomFightMixin._finish_fight(self)
-        self._fight_room = None
-        for gate in self.room_gates.get(room.index, ()):
-            gate.open()
-        room.state = "cleared"
-        self.curse = None
-        self._gates_changed()
-        self._emit("room_cleared", index=room.index, seals=self.ctx.seals, seal=False,
-                   gate=False, cursed=True)
-        return None
+    # ── V32 ── bölvuð bylgja lýkur í RoomFightMixin._finish_fight (run_rooms.py;
+    # samsetning bylgju 6: aðferðir mixin-klasanna eru ekki yfirskrifaðar, test_v04_split)
 
     def _special_props(self, floor):
         """Kista, rúnasteinn og Huldukonan, hvert í miðju síns herbergis (kafli 13).

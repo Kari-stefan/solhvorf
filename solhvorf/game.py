@@ -44,9 +44,12 @@ MS_PER_S = 1000.0
 SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
 SMOKE_SKIP_STEPS = 450                  # --smoke: skiptitikk á 450 skrefa fresti (smoke_tick)
 SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs fer í hring
-# ── V28 ── --smoke: vopn hvers nýs runs fer í hring; gömlu fjögur tvisvar, svo nýju vopnin
+# ── V28 ── --smoke: vopn hvers nýs runs fer í hring (SMOKE_WEAPON_ORDER): gömlu fjögur
+# tvisvar, svo nýju vopnin. SMOKE_WEAPON_CYCLE er hvert vopn einu sinni í sömu röð (lyklar
+# --smoke-report; test_v03_content: eitt sæti á vopn). Samsetning bylgju 6.
 SMOKE_BASE_WEAPONS = ("atgeir", "sax", "slongva", "stafur") * 2   # ── V28 ── gömlu fjögur tvisvar
-SMOKE_WEAPON_CYCLE = SMOKE_BASE_WEAPONS + tuple(w for w in WEAPONS if w not in SMOKE_BASE_WEAPONS)
+SMOKE_WEAPON_ORDER = SMOKE_BASE_WEAPONS + tuple(w for w in WEAPONS if w not in SMOKE_BASE_WEAPONS)
+SMOKE_WEAPON_CYCLE = tuple(dict.fromkeys(SMOKE_WEAPON_ORDER))
 SMOKE_BOSSES = ("natttroll", "jolakottur", "gryla")   # röð í --smoke-report
 SMOKE_MODES = ("boss", "explore")      # --smoke: hamur runs n (oddatala Boss, slétt könnun)
 SMOKE_CROSSROADS_SALT = 0xC0DE          # ── V24 B ── val smoke á Krossgötum (eigið slembi)
@@ -801,7 +804,7 @@ class Game:
 
         Venjulegur leikur: nýtt seed og 1. hæð. --smoke: fallback_seed og upphafshæðin
         fer í hring (SMOKE_BIOME_CYCLE) eftir fjölda runa sem smoke hefur byrjað, og
-        vopnið líka (SMOKE_WEAPON_CYCLE); venjulegur leikur notar vistaða vopnið."""
+        vopnið líka (SMOKE_WEAPON_ORDER); venjulegur leikur notar vistaða vopnið."""
         from .states.run import RunState
         if biome_index is None:
             biome_index = 1
@@ -809,8 +812,8 @@ class Game:
                 biome_index = SMOKE_BIOME_CYCLE[self.smoke_runs % len(SMOKE_BIOME_CYCLE)]
         kwargs = {}
         if self.smoke:
-            kwargs["weapon"] = SMOKE_WEAPON_CYCLE[(self.smoke_runs + self.smoke_weapon_offset)
-                                                % len(SMOKE_WEAPON_CYCLE)]     # ── V28 ──
+            kwargs["weapon"] = SMOKE_WEAPON_ORDER[(self.smoke_runs + self.smoke_weapon_offset)
+                                                % len(SMOKE_WEAPON_ORDER)]     # ── V28 ──
             self.smoke_runs += 1
             if self.smoke_stats is not None:
                 self.smoke_stats["mode_runs"][self.smoke_mode()] += 1
