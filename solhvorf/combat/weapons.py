@@ -9,6 +9,11 @@ v3 · V22 (hljóð): `weapon_swing` ber `weapon=` (og Sax `combo=`), Slöngvan s
 `weapon_shot` við hvert skot (`attack_used` er óbreytt), og `cooldown_ready(slot="rmb")`
 er sent þegar sérárás verður tilbúin eftir bið ≥ COOLDOWN_READY_MIN_MS. Atburðirnir
 nota ekki world.rng.
+
+v3 · V23 (rúnir): bil melee-sveiflu er `interval_ms × stat("melee_interval_mult", 1.0)`
+(Berserksgangur), og `crit(special=True)` í öllum fjórum sérárásum les
+`stat("special_crit_chance", crit_chance)` (Banaskot). Sjálfgildin gefa sömu tölur og
+sama fjölda slembikalla og áður.
 """
 
 import math
@@ -111,9 +116,12 @@ class Weapon:
             bonus += self.stat("melee_bonus", 0.0)
         return bonus
 
-    def crit(self):
-        """Crit (rúnin Kaun): eitt kast á world.rng; ekkert kast ef líkurnar eru 0."""
+    def crit(self, special=False):
+        """Crit (rúnin Kaun): eitt kast á world.rng; ekkert kast ef líkurnar eru 0.
+        V23: sérárás (special=True) les special_crit_chance með crit_chance sem grunn."""
         chance = self.stat("crit_chance", 0.0)
+        if special:
+            chance = self.stat("special_crit_chance", chance)
         if chance <= 0:
             return False
         rng = getattr(self.world, "rng", None)
@@ -185,7 +193,7 @@ class Weapon:
                     and has_los(self._is_wall, origin, prop.pos)):
                 prop.interact(owner)
 
-        self.primary_cd_ms = float(interval_ms)
+        self.primary_cd_ms = float(interval_ms) * self.stat("melee_interval_mult", 1.0)  # V23
         self.swing_ms = 0.0
         self.swing_angle = angle
         self._begin_attack()
@@ -277,7 +285,7 @@ class Atgeir(Weapon):
         if not pressed or not self._begin_special():
             return False
         self._spawn(self.aim_dir(), self.cfg["rmb"], sprite="w_atgeir",
-                    bonus=self.damage_bonus(False), crit=self.crit())
+                    bonus=self.damage_bonus(False), crit=self.crit(special=True))
         self._end_special()
         return True
 
@@ -335,7 +343,7 @@ class Sax(Weapon):
             offset = spread * (i / (count - 1) - 0.5) if count > 1 else 0.0
             a = math.radians(base + offset)
             self._spawn(Vector2(math.cos(a), math.sin(a)), rmb, sprite="w_sax",
-                        bonus=bonus, crit=self.crit())
+                        bonus=bonus, crit=self.crit(special=True))
         self._end_special()
         return True
 
@@ -374,7 +382,7 @@ class Slongva(Weapon):
         rmb = self.cfg["rmb"]
         self._spawn(self.aim_dir(), rmb, color=EMBER_STONE_COLOR,
                     blast_radius=rmb["blast_radius"], light_ms=rmb["light_ms"],
-                    bonus=self.damage_bonus(False), crit=self.crit())
+                    bonus=self.damage_bonus(False), crit=self.crit(special=True))
         self._end_special()
         return True
 
@@ -407,7 +415,7 @@ class Galdrastafur(Weapon):
         rmb = self.cfg["rmb"]
         self._spawn(self.aim_dir(), rmb, color=LIGHT_COLOR,
                     light_radius=rmb["light_radius"], streak=LIGHT_ARROW_STREAK_PX,
-                    bonus=self.damage_bonus(False), crit=self.crit())
+                    bonus=self.damage_bonus(False), crit=self.crit(special=True))
         self._end_special()
         return True
 

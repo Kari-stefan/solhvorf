@@ -1024,7 +1024,7 @@ def _t_runes(**opts):
     for rid, r in c.RUNES.items():
         t = s.RUNES[rid]
         rows.append([_img(f"rune={rid}", opts), f"**{t['name']}** *({t['meaning']})*",
-                     s.RARITY_NAMES[r["rarity"]], t["effect"]])
+                     s.RARITY_NAMES.get(r["rarity"]) or s.BANDRUNE["rarity"], t["effect"]])
     res = _result(["", "Rún", "Rarity", "Áhrif"], _half(opts, rows), ["c", "l", "l", "l"],
                   [7, 22, 13, 58], icons=_icons(opts))
     if not _flag(opts, "rarity"):

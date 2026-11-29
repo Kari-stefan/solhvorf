@@ -3,6 +3,10 @@
 M2: Prop (grunnklasi), Stairs (stigi niður) og Gate (hlið Boss-salar og
 hurðir bardagaherbergja). M3: Brazier (eldstæði) og Barrel (lýsistunna).
 M5: Chest (kista), RuneStone (rúnasteinn) og Npc (Huldukonan og Amma).
+
+v3 · V23: Brazier.interact les kostnaðinn úr `player.stat("brazier_cost", …)` (rúnin Dagur);
+leikmaður án stat greiðir LAMP["brazier_cost"]. V24 (kóðabútur, settur inn af V23):
+Chest.interact margfaldar silfrið með `player.stat("chest_silver_mult", 1.0)`.
 """
 
 import math
@@ -143,14 +147,23 @@ class Brazier(Prop):
         tx, ty = self.floor.tile_at(self.pos)
         self.light_tiles = frozenset(Fov.compute(self.floor, tx, ty, self.sight_tiles()))
 
+    @staticmethod
+    def cost_for(player):
+        """V23: kostnaður eldstæðis fyrir player (stat brazier_cost; Dagur setur 5)."""
+        stat = getattr(player, "stat", None)
+        if stat is None:
+            return LAMP["brazier_cost"]
+        return stat("brazier_cost", LAMP["brazier_cost"])
+
     def interact(self, player):
         if self.lit:
             return
-        if player.lantern.spend(LAMP["brazier_cost"], "brazier"):
+        cost = self.cost_for(player)                    # V23
+        if player.lantern.spend(cost, "brazier"):
             self.ignite()
         elif self.bus is not None:
             # v3 · V10: of lítið lýsi; HUD sýnir „Of lítið lýsi (10)“ í stað [E]-ábendingar
-            self.bus.emit("brazier_denied", pos=Vector2(self.pos), cost=LAMP["brazier_cost"])
+            self.bus.emit("brazier_denied", pos=Vector2(self.pos), cost=cost)
 
     def _emit(self, lit):
         if self.bus is not None:
@@ -232,6 +245,8 @@ class Chest(Prop):
             return
         self.alive = False
         silver = self.rng.randint(*CHEST["silver"])
+        if player is not None and hasattr(player, "stat"):     # ── V24 ── (V23 setur inn)
+            silver = round(silver * player.stat("chest_silver_mult", 1.0))
         if self.bus is not None:
             self.bus.emit("chest_opened", pos=Vector2(self.pos), silver=silver,
                           oil=CHEST["oil"])

@@ -8,6 +8,10 @@ Atburðir (ef `bus` er gefinn):
   bruna í hvert sinn sem heiltöluhluti lýsisins breytist (reason "burn").
 - `oil_low()`: einu sinni þegar lýsið fer undir low_oil.
 - `oil_empty()`: einu sinni þegar lýsið nær 0.
+
+v3 · V23: `min_radius_frac` (0.0 sjálfgefið; bandrúnin Miðnætursól setur 0.6): meðan lýsi
+er eftir fer lýsisradíusinn ekki undir min_radius_frac × radius_max (á undan light_mult,
+dim og dofnunum). Með 0.0 er radíusinn nákvæmlega sá sami og áður.
 """
 
 import math
@@ -48,6 +52,7 @@ class Lantern:
         self.oil = float(LAMP["start_oil"])
         self.drain_mult = 1.0
         self.light_mult = 1.0
+        self.min_radius_frac = 0.0      # V23: Miðnætursól (lágmark lýsisradíus meðan lýsi > 0)
         self.dim = 1.0                  # tímabundinn margfaldari (Myrkrið Grýlu), óháður rúnum
         self.boosts = []                # [[margfaldari, ms eftir]] (boost_drain)
         self.dims = []                  # [[margfaldari, ms eftir]] (dim_for, áfangi 2 P17)
@@ -67,8 +72,12 @@ class Lantern:
         return self.oil <= 0
 
     def radius(self):
-        """Spilunarradíus (ekkert flökt): light_radius(oil) × light_mult × dim × dim_mult."""
-        r = light_radius(self.oil) * self.light_mult * self.dim
+        """Spilunarradíus (ekkert flökt): light_radius(oil) × light_mult × dim × dim_mult.
+        V23: light_radius(oil) fer ekki undir min_radius_frac × radius_max meðan lýsi > 0."""
+        base = light_radius(self.oil)
+        if self.min_radius_frac > 0 and self.oil > 0:
+            base = max(base, self.min_radius_frac * LAMP["radius_max"])
+        r = base * self.light_mult * self.dim
         if self.dims:
             r *= self.dim_mult
         return r

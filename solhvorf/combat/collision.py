@@ -432,7 +432,12 @@ def _is_down(obj):
 
 
 class CollisionSystem:
-    """Allir árekstrar hvers skrefs: óvinir hver á móti öðrum, árásir og skot."""
+    """Allir árekstrar hvers skrefs: óvinir hver á móti öðrum, árásir og skot.
+
+    v3 · V23: `damage_mods` er listi falla `fn(target) -> margfaldari` (tómur sjálfgefið)
+    sem margfaldast við `vulnerable_mult` í deal_damage (rúnin Skelfir; ný hæð fær nýtt
+    CollisionSystem, svo sá sem bætir við tengir sig aftur). `deal_damage(..., dot=True)`
+    (Sólbruni) sendir `dot=True` í damage_dealt; annars eru gögnin óbreytt."""
 
     def __init__(self, floor, bus=None):
         self.floor = floor
@@ -440,6 +445,7 @@ class CollisionSystem:
         self.hash = SpatialHash()
         self.attacks = []
         self._max_radius = 0.0
+        self.damage_mods = []           # V23: [fn(target) -> margfaldari]
 
     def _emit(self, event, **data):
         if self.bus is not None:
@@ -512,11 +518,13 @@ class CollisionSystem:
         return out
 
     def deal_damage(self, target, base, bonus=0.0, crit=False, source=None, knockback=None,
-                    melee=False):
+                    melee=False, dot=False):
         if _is_down(target):
             return 0
-        amount = compute_damage(base, bonus=bonus, crit=crit,
-                                vulnerable=getattr(target, "vulnerable_mult", 1.0),
+        vulnerable = getattr(target, "vulnerable_mult", 1.0)
+        for mod in self.damage_mods:                # V23: tómt sjálfgefið (sama tala)
+            vulnerable *= mod(target)
+        amount = compute_damage(base, bonus=bonus, crit=crit, vulnerable=vulnerable,
                                 dark_draugur=getattr(target, "dark_halved", False))
         if not target.take_damage(amount, source):
             # v3 · V10: höggið hafði engin áhrif (Skuggabaldur, skjöldur, …); damage_dealt
@@ -526,8 +534,11 @@ class CollisionSystem:
             return 0
         if knockback is not None and hasattr(target, "apply_knockback"):
             target.apply_knockback(knockback)
-        self._emit("damage_dealt", amount=amount, crit=bool(crit), source=source,
-                   pos=Vector2(target.pos), target=target, melee=bool(melee))
+        data = {"amount": amount, "crit": bool(crit), "source": source,
+                "pos": Vector2(target.pos), "target": target, "melee": bool(melee)}
+        if dot:
+            data["dot"] = True                      # V23: Sólbruni (sjá docstring)
+        self._emit("damage_dealt", **data)
         return amount
 
     # ── Árásarform óvina á móti Sunnu ─────────────

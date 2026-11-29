@@ -1,4 +1,4 @@
-"""RuneChoiceState: val á rún af 1–3 spjöldum (kafli 14, „Skjár: Rúnaval“; kafli 21).
+"""RuneChoiceState: val á rún af 1–4 spjöldum (kafli 14, „Skjár: Rúnaval“; kafli 21).
 
 Overlay sem frystir RunState. `enter(run=..., offer=[id, ...], can_skip=True,
 on_done=None)`. Val: `run.take_rune(id)`, pop og svo `on_done(id)` (None ef sleppt).
@@ -17,6 +17,11 @@ uppsöfnuðum `dt` (age_ms), svo sama skrefafjöldi gefur sömu mynd.
 v3 · V20: `enter(source="rune_stone")`. Við `source == "boss"` gera Bil og vinstri
 smellur ekkert fyrstu `ENDSCREEN["rune_guard_ms"]` (500) ms og fókusinn (lyfting, bjarmi,
 neistar) kviknar fyrst þá; Enter, 1/2/3 og A/D virka frá fyrsta ramma.
+
+v3 · V23: allt að fjögur spjöld (rúnin Gjöf bætir einu við Boss-tilboðið): x spjaldanna úr
+`layout.RUNE_CHOICE["card_x"][n]` (CARD_X_FALLBACK þar til línan fyrir n = 4 er í
+layout.py) og [4] velur fjórða. Bandrún (rarity "band", ekki í strings.RARITY_NAMES)
+fær heitið strings.BANDRUNE["rarity"] („Bandrún“) í fótinn.
 """
 
 import math
@@ -33,7 +38,10 @@ from ..ui.widgets import (KNOT_CELLS, KNOT_CENTER, PX, UI_BACK, UI_MOVE, UI_SELE
 from .base import GameState
 
 L = layout.RUNE_CHOICE
-PICK_ACTIONS = ("pick_1", "pick_2", "pick_3")
+PICK_ACTIONS = ("pick_1", "pick_2", "pick_3", "pick_4")    # V23: pick_4 (Gjöf og Boss)
+MAX_CARDS = len(PICK_ACTIONS)
+# V23: x spjaldanna fjögurra ef layout.RUNE_CHOICE["card_x"] hefur ekki enn lykilinn 4
+CARD_X_FALLBACK = {4: (10, 330, 650, 970)}
 
 # ── Spjöldin renna upp (kafli 14): fastar sem ekki eru í config.py ──
 CARD_SLIDE_PX = 40          # spjald byrjar 40 px neðar
@@ -131,8 +139,16 @@ def wrap_text(font, text, max_w):
 
 
 def card_xs(n):
-    """x efri vinstri horna n spjalda (1–3)."""
-    return L["card_x"][max(1, min(3, n))][:n]
+    """x efri vinstri horna n spjalda (1–4)."""
+    k = max(1, min(MAX_CARDS, n))
+    xs = L["card_x"].get(k) or CARD_X_FALLBACK.get(k) or L["card_x"][3]
+    return tuple(xs)[:n]
+
+
+def rarity_name(rarity):
+    """Heiti sjaldgæfninnar á spjaldi; bandrún: strings.BANDRUNE["rarity"] (V23)."""
+    band = getattr(strings, "BANDRUNE", {}).get("rarity", rarity)
+    return strings.RARITY_NAMES.get(rarity, band)
 
 
 def ease_out(t):
@@ -174,7 +190,7 @@ def card_text_lines(assets, rune_id):
     font = assets.font(e["size"])
     for n, line in enumerate(wrap_text(font, info["effect"], e["wrap"])):
         out.append((line, (cx, e["y"] - y0 + n * e["line_h"]), e["size"], UI["text"]))
-    out.append((strings.RARITY_NAMES[rarity], (cx, L["rarity"]["y"] - y0),
+    out.append((rarity_name(rarity), (cx, L["rarity"]["y"] - y0),
                 L["rarity"]["size"], RARITY_COLORS[rarity]))
     return out
 
@@ -269,7 +285,7 @@ def build_card(assets, rune_id):
     # Texti.
     for text, pos, size, color in card_text_lines(assets, rune_id):
         r = _text(card, assets, text, pos, size, color)
-        if text == strings.RARITY_NAMES[rarity]:
+        if text == rarity_name(rarity):
             for x in (r.left - RARITY_DIAMOND_GAP, r.right + RARITY_DIAMOND_GAP):
                 _diamond(card, rc, (x, r.centery))
     return card

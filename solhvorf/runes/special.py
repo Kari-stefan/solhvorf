@@ -2,12 +2,22 @@
 
 Þær sem hlusta á EventBus skrá sig í on_acquire með owner=self og afskrá sig
 í on_remove. Allar tölur koma úr RUNES[id] í config.py.
+
+v3 · V23: HailRune, NeedRune og HarvestRune lesa `hail_radius`, `need_hp`, `harvest_heal`
+og `harvest_oil` gegnum `world.stat` (bandrúnirnar Hrímhagl, Berserksgangur og
+Jötunmóður breyta þeim); gerviheimur án `stat` fær grunngildið úr RUNES.
 """
 
 from pygame.math import Vector2
 
 from ..config import FLARE, SLOWMO
 from .base import Rune
+
+
+def _world_stat(world, name, base):
+    """V23: world.stat(name, base), eða base ef heimurinn hefur ekkert stat."""
+    stat = getattr(world, "stat", None) if world is not None else None
+    return stat(name, base) if stat is not None else base
 
 
 def _alive_enemies(world):
@@ -64,7 +74,7 @@ class HailRune(_ListeningRune):
         if collision is None:
             return
         center = Vector2(pos)
-        r2 = float(self.cfg["radius"]) ** 2
+        r2 = float(_world_stat(world, "hail_radius", self.cfg["radius"])) ** 2     # V23
         player = self._player(world)
         for e in _alive_enemies(world):
             if (e.pos - center).length_squared() <= r2:
@@ -76,7 +86,9 @@ class NeedRune(Rune):
 
     def _active(self, world):
         player = self._player(world)
-        return player is not None and player.hp <= self.cfg["hp"]
+        if player is None:
+            return False
+        return player.hp <= _world_stat(world, "need_hp", self.cfg["hp"])     # V23
 
     def modify(self, name, value, world):
         if name == "damage_bonus" and self._active(world):
@@ -110,7 +122,11 @@ class HarvestRune(_ListeningRune):
     def _on_floor_entered(self, **_):
         player = self._player(self.world)
         if player is not None and not getattr(player, "dead", False):
-            player.heal(self.cfg["heal"])
+            world = self.world
+            player.heal(int(round(_world_stat(world, "harvest_heal", self.cfg["heal"]))))
+            oil = _world_stat(world, "harvest_oil", self.cfg.get("oil", 0))     # V23
+            if oil > 0:
+                player.lantern.gain(oil, "harvest")
 
 
 class ReviveRune(Rune):
