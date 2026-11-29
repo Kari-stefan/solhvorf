@@ -61,6 +61,11 @@ class Boss(Enemy):
         self._tele_started = False
         self.boss_attacks = []          # Attack sem Bossinn bjó til (í CollisionSystem)
         super().__init__(world, pos)
+        # ── V26 ── Skammdegi 8 (Skyrgámur): HP × boss_hp_mult (1,0 á stigi < 8)
+        stat = getattr(world, "stat", None)
+        mult = stat("boss_hp_mult", 1.0) if stat is not None else 1.0
+        if mult != 1.0:
+            self.max_hp = self.hp = int(round(self.cfg["hp"] * mult))
         self.source_id = self.boss_id
         self.patterns = self.cfg["patterns"]
         bus = self.bus

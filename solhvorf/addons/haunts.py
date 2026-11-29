@@ -134,12 +134,13 @@ def near_objects(tx, ty, avoid, gap=GLUGG_OBJECT_GAP):
     return any(max(abs(tx - x), abs(ty - y)) < gap for x, y in avoid)
 
 
-def plan_glugg(floor, seed, biome_index, avoid=()):
+def plan_glugg(floor, seed, biome_index, avoid=(), all_floors=False):
     """Staður Gluggagægis (Vector2, miðja tile) eða None: aðeins á HAUNTS["glugg_biome"],
     með líkum HAUNTS["glugg_chance"]; í horni bardagaherbergis eða á gangi, minnst
-    GLUGG_OBJECT_GAP tiles (Chebyshev) frá öllum tiles í `avoid` (hlutir hæðarinnar)."""
+    GLUGG_OBJECT_GAP tiles (Chebyshev) frá öllum tiles í `avoid` (hlutir hæðarinnar).
+    ── V26 ── all_floors (Skammdegi 10, Gluggagægir): hæðarskilyrðinu sleppt."""
     h = HAUNTS
-    if int(biome_index) != h["glugg_biome"]:
+    if not all_floors and int(biome_index) != h["glugg_biome"]:
         return None
     rng = haunt_rng(seed, biome_index, h["salt_glugg"])
     if rng.random() >= h["glugg_chance"]:
@@ -250,8 +251,10 @@ class Haunts(Addon):
         run = self.run
         if run.floor is None:
             return None
+        from ..world import skammdegi                  # ── V26 ── Skammdegi 10
         pos = plan_glugg(run.floor, run.ctx.seed, run.ctx.biome_index,
-                         avoid=self.object_tiles())
+                         avoid=self.object_tiles(),
+                         all_floors=skammdegi.glugg_all_floors(skammdegi.run_level(run)))
         if pos is not None:
             self.gluggagaegir = run.spawn_enemy(GLUGG_ID, pos)
         return self.gluggagaegir

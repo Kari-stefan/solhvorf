@@ -314,6 +314,9 @@ class PauseState(GameState):
         floor_n = ctx.biome_index if ctx is not None else DEFAULT_FLOOR_NUMBER
         info = strings.PAUSE["run_info"].format(
             floor=floor_n, time=format_time(time_s), seed=seed)
+        level = getattr(run, "skammdegi_level", 0)                 # ── V26 ──
+        if isinstance(level, int) and level >= 1:
+            info += strings.PAUSE["run_info_skammdegi"].format(n=level)
         ri = L["run_info"]
         curse = self.curse_lines(run)                    # ── V24 ── [] án kvaðar
         info_y = ri["pos"][1] - CURSE_LINE_H * max(0, len(curse) - 1)

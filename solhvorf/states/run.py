@@ -86,6 +86,7 @@ from ..world.generator import FloorGenerator
 from ..world.run_context import SEALS_REQUIRED, RunContext
 from ..world.spawner import WaveDirector
 from ..world.watchdog import FightWatchdog
+from ..world import skammdegi                      # ── V26 ──
 from .base import GameState
 from .run_boss import BossHallMixin
 from .run_debug import RunDebugMixin
@@ -181,6 +182,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._pending_game_over = False
         self._ended_sent = False        # run_ended sent fyrir runið (dauði, sigur, abandon)
         self.garments = None            # GarmentStats: afrit af flíkunum í byrjun runs (M8)
+        self.skammdegi_level = 0        # ── V26 ── stig Skammdegis (reiknað í enter)
         # Boss-salur (M6)
         self._intro_skippable = False   # Bil sleppir innkomunni (Bossinn hefur sést áður)
         self._intro_rock_ms = 0.0
@@ -237,6 +239,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.addons = AddonHost(self, classes=())
         meta = getattr(self.game, "meta", None)
         self.garments = meta.snapshot() if meta is not None else None
+        # ── V26 ── Skammdegi: stig runsins reiknað einu sinni við upphaf runs
+        self.skammdegi_level = skammdegi.level(getattr(self.game, "save_data", None))
         self.ctx = RunContext(seed, rune_manager=RuneManager(self, self._bus))
         if meta is not None:
             self.ctx.weapon = meta.selected_weapon      # vopnið úr vopnakistunni (vistun)
@@ -362,7 +366,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
     # ── Rúnir (kafli 10) ──────────────────────────
     def base_stat(self, name, base):
         """Flíkur Ömmu fyrst, rúnir runsins ofan á og svo viðbætur (án vopnsins;
-        Player.stat notar þetta)."""
+        Player.stat notar þetta). ── V26 ── Skammdegi breytir grunngildinu fyrst."""
+        base = skammdegi.value(self.skammdegi_level, name, base)    # ── V26 ──
         if self.garments is not None:
             base = self.garments.stat(name, base)
         base = self.ctx.rune_manager.stat(name, base)

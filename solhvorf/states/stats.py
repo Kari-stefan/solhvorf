@@ -235,11 +235,15 @@ class StatsState(GameState):
 
     def _cells(self, entry):
         result = entry.get("result", "abandoned")
+        result_text = S["results"].get(result, str(result))
+        level = entry.get("skammdegi")                            # ── V26 ──
+        if isinstance(level, int) and not isinstance(level, bool) and level >= 1:
+            result_text += strings.SKAMMDEGI_UI["history"].format(n=level)
         return ({
             "date": format_history_date(entry.get("date")),
             "weapon": strings.WEAPON_NAMES.get(entry.get("weapon"),
                                                str(entry.get("weapon") or S["none"])),
-            "result": S["results"].get(result, str(result)),
+            "result": result_text,
             "floor": S["floor"].format(n=entry.get("biome_reached", 1)),
             "time": format_time(entry.get("time_s", 0) or 0),
             "silver": S["silver"].format(n=entry.get("silver", 0)),

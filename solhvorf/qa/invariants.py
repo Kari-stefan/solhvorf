@@ -456,7 +456,8 @@ def check_I10(game, run, st):
     pool = getattr(director, "pool", None)
     if pool is not None:
         for e in living:
-            if not e.elite and e.enemy_id not in pool:
+            # ── V26 ── Elite og verur utan pools (extra = True) eru undanskildar
+            if not e.elite and not getattr(e, "extra", False) and e.enemy_id not in pool:
                 bad = bad or {}
                 bad[id(e)] = _msg("I10_pool", enemy=_who(e), pool=", ".join(pool))
     return _report(st, "I10", bad)

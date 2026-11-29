@@ -6,6 +6,7 @@ python main.py [--headless] [--smoke N [--smoke-report]] [--benchmark [--audio]]
                [--no-addons | --addons A,B]
                [--invariants] [--smoke-seed S] [--smoke-siege] [--smoke-nodraw]   (með --smoke)
                [--fresh]   (V21, með --smoke: hlið á efni á og ný vistun í minni)
+               [--skammdegi N]   (V26, með --smoke: Skammdegi N opið og valið)
                [--play [N] ...]   (V17: heiðarlegi botinn; rofarnir í solhvorf/sim/play.py)
 """
 
@@ -44,6 +45,8 @@ def parse_args(argv=None):
     parser.add_argument("--smoke-nodraw", action="store_true", help=CLI["smoke_nodraw"])
     parser.add_argument("--fresh", action="store_true",              # ── V21 ──
                         help=CLI.get("fresh"))
+    parser.add_argument("--skammdegi", type=int, metavar="N", default=None,  # ── V26 ──
+                        help=CLI.get("skammdegi"))
     return parser.parse_args(argv)
 
 
@@ -121,6 +124,10 @@ def main(argv=None):
             if headless:                # --smoke og --headless: traceback og 1 eins og áður
                 raise
             return startup_crash(exc)   # ── V18 ── gluggi: skýrsla og villugluggi
+        # ── V26 ── --skammdegi N (aðeins með --smoke): open = selected = N í minni
+        if args.skammdegi is not None and args.smoke is not None:
+            from solhvorf.world import skammdegi
+            skammdegi.force(game.save_data, args.skammdegi)
         code = game.run(smoke_steps=args.smoke, screenshot=args.screenshot,
                         invariants=args.invariants, siege=args.smoke_siege,
                         seed=args.smoke_seed, draw=not args.smoke_nodraw)

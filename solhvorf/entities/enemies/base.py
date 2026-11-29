@@ -113,7 +113,12 @@ class Enemy(Actor):
     # ── Eiginleikar ───────────────────────────────
     @property
     def dark_mult(self):
-        return 1.0 if self.lit else LAMP["dark_speed_mult"]
+        if self.lit:
+            return 1.0
+        stat = getattr(self.world, "stat", None)          # ── V26 ── Skammdegi 11
+        if stat is None:
+            return LAMP["dark_speed_mult"]
+        return stat("dark_speed_mult", LAMP["dark_speed_mult"])
 
     @property
     def speed(self):

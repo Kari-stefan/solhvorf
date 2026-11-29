@@ -214,6 +214,6 @@ class RunFeelMixin:
             if self._bus is not None:
                 self._bus.emit("silver_changed", silver=self.ctx.silver)
         elif kind == "heart":
-            player.heal(amount)
+            player.heal(int(self.stat("heart_heal", amount)))     # ── V26 ── Askasleikir
         self.particles.emit("pickup", pos, color=PICKUP_PARTICLE_COLORS.get(kind),
                             target=player.pos)
