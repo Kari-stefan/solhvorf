@@ -596,7 +596,8 @@ def test_old_save_gets_v22_content_open():
     assert env.events == [] and env.toasts == []
     assert all(env.um.gate.is_open(k, i) for k, i in U.BASE_UNLOCKS)
     assert env.um.gate.fresh("rune") == ()
-    assert env.end() == []                                 # ekkert að tilkynna
+    assert env.end() == [{"aid": "first_night",             # v3-efni afreks sem vistunin á (X15)
+                          "items": [("elite", "eyvindur", "Fjalla-Eyvindur")]}]
     # Sama gegnum SaveManager á diski (notendamappa prófanna, build/test_home/<pid>)
     home = os.environ["SOLHVORF_HOME"]
     folder = os.path.join(home, "v21_old_save")
@@ -608,7 +609,7 @@ def test_old_save_gets_v22_content_open():
     assert loaded["meta"]["unlocks"] == keys and loaded["achievements"]["first_night"]["unlocked"]
     # Keyrir aðeins einu sinni
     again, _ = apply_upgrades(copy.deepcopy(data))
-    assert again["meta"]["unlocks"] == keys
+    assert again["meta"]["unlocks"] == keys + [U.key_of("elite", "eyvindur")]   # opnað í env.end()
 
 
 def test_old_save_v3_items_queue_two_by_two(monkeypatch):

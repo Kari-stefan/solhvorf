@@ -84,6 +84,7 @@ PICKUP_NEAR_TILES = 10.0
 ENGAGE_PX = 110.0               # vera utan bardaga sem kemur svona nærri er barin
 DEFAULT_ENEMY_REACH = 16.0      # radíus árásar óvinar sem ekki hefur hit_range
 WINDUP_BACKOFF_PX = 46.0
+BLIND_SIGHT_MARGIN_PX = 10.0    # v3-b5: eyes "none" + skotvopn: hörfar ekki nær ljósjaðri
 JOLA_WAIT_BAND = (105.0, 135.0)     # melee gegn Jólakettinum meðan hann miðar
 STUCK_JIGGLE_S = 0.6
 PATH_STALL_S = 4.0              # engin framvinda eftir leið svona lengi: hnikað
@@ -948,7 +949,16 @@ class Bot:
         prof = self.profile
         rad = tgt.radius
         if prof["kind"] == "ranged":
-            return prof["lo"], prof["hi"]
+            lo, hi = prof["lo"], prof["hi"]
+            if self.cfg["eyes"] == "none" and not hasattr(tgt, "boss_id"):
+                # v3-b5: sér ekki augu í myrkri (byrjandi), svo hörfar ekki með veruna út úr
+                # eigin ljóshring (lamp_radius, sem leikmaðurinn sér á skjánum): annars
+                # hverfur hún, botinn gengur að síðasta stað, lýsir hana og hörfar aftur.
+                sight = snap.player.lamp_radius - BLIND_SIGHT_MARGIN_PX
+                danger = self._enemy_reach(tgt.kind) + PR + 1.5
+                lo = max(min(lo, sight), danger)
+                hi = max(hi, lo + 3.0)
+            return lo, hi
         reach = self.reach + rad - 2.0
         if hasattr(tgt, "boss_id"):
             lo, hi = reach - 10.0, reach - 2.0

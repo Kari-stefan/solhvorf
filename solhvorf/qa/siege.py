@@ -12,6 +12,11 @@ og 7 af 13 mynstrum höfðu aldrei keyrt. Í umsátri:
   SIEGE_PHASE_S er HP sett á þröskuld næsta fasa + 1, svo næsta högg botsins klári
   fasaskiptin eftir venjulegu leiðinni. Mynstrin eru lesin af `run.boss.pattern` í hverju
   skrefi.
+- Þekja mynstra (v3-b5): meðan Boss hefur ekki sýnt ÖLL mynstur sín (sammengi lykla í
+  `BOSSES[id]["weights"]`, talið yfir alla bardaga umsátursins) fellur hann ekki: í
+  síðasta fasa er HP haldið í gólfi (SIEGE_HOLD_FRAC af hámarki) þar til síðasta
+  mynstrið hefur sést eða bardaginn hefur staðið SIEGE_MAX_S. Fasaskipti verða áfram af
+  damage botsins, og eftir að öll mynstur hafa sést fellur Bossinn af höggum hans.
 - `SiegeBot(seed)` býr til inntakið: músin á Bossinum, LMB haldið, RMB á
   SIEGE_RMB_STEPS skrefa fresti, Dash með líkum SIEGE_DASH_CHANCE úr eigin Random, og
   heldur fjarlægð eftir vopni (SIEGE_RANGE_PX ± SIEGE_RANGE_TOL_PX). Esc aðeins á
@@ -40,6 +45,7 @@ SIEGE_PHASE_S = 60                  # fasi óbreyttur svona lengi: HP á þrösk
 SIEGE_BRAZIER_S = 30                # eldstæði salarins kveikt á þessum fresti
 SIEGE_IFRAMES_MS = 1000
 SIEGE_MIN_OIL = 50
+SIEGE_HOLD_FRAC = 0.1               # HP-gólf í síðasta fasa meðan mynstur vantar
 SIEGE_WAIT_STEPS = 60               # skref sem yfirlag (eða skjár án runs) fær að standa
 SIEGE_HALL_STEPS = 30               # skref milli debug_boss_step() utan bardaga
 OVERLAY_ESC_CHANCE = 0.01           # yfirlag efst: líkur á Esc í hverju skrefi
@@ -196,9 +202,25 @@ class BossRecord:
         self.killed = 0                 # drepinn af stýringunni eftir SIEGE_MAX_S
         self.longest_s = 0.0
         self.forced = 0                 # HP sett á þröskuld + 1
+        self.held = 0                   # HP lyft í gólf (mynstur vantaði)
+        self.weighted = all_patterns(boss_id)
 
     def unused(self):
         return [p for p in BOSSES[self.boss_id]["patterns"] if p not in self.patterns]
+
+    def missing(self):
+        """Mynstur úr vægjum Bossins sem umsátrið hefur ekki enn séð."""
+        return [p for p in self.weighted if p not in self.patterns]
+
+
+def all_patterns(boss_id):
+    """Sammengi lykla í BOSSES[boss_id]["weights"] (öllum fösum), í röð fyrstu komu."""
+    out = []
+    for weights in BOSSES[boss_id]["weights"]:
+        for k in weights:
+            if k not in out:
+                out.append(k)
+    return out
 
 
 class _Fight:
@@ -305,6 +327,9 @@ class SiegeDirector:
             f.phase_at = now
             if self._force_phase(boss):
                 rec.forced += 1
+        if elapsed < SIEGE_MAX_S - 1e-9 and boss.phase >= LAST_PHASE and rec.missing():
+            if self._hold(boss):
+                rec.held += 1
         if elapsed >= SIEGE_MAX_S - 1e-9 and not f.killed:
             f.killed = True
             rec.killed += 1
@@ -323,6 +348,23 @@ class SiegeDirector:
         boss._emit("boss_hp", boss_id=boss.boss_id, hp=boss.hp, max_hp=boss.max_hp)
         return True
 
+    @staticmethod
+    def hold_floor(boss):
+        """HP-gólf síðasta fasa: SIEGE_HOLD_FRAC af hámarki, minnst 1, aldrei yfir
+        þröskuldi síðasta fasa (fasinn breytist ekki)."""
+        _t2, t3 = boss.thresholds()
+        return max(1, min(int(boss.max_hp * SIEGE_HOLD_FRAC), t3))
+
+    @classmethod
+    def _hold(cls, boss):
+        """HP lyft í gólfið ef það er undir því; skilar True ef HP hækkaði."""
+        floor_hp = cls.hold_floor(boss)
+        if boss.hp >= floor_hp:
+            return False
+        boss.hp = floor_hp
+        boss._emit("boss_hp", boss_id=boss.boss_id, hp=boss.hp, max_hp=boss.max_hp)
+        return True
+
     # ── Skýrsla ───────────────────────────────────
     def report_lines(self):
         R = strings.SMOKE_REPORT
@@ -338,5 +380,5 @@ class SiegeDirector:
         return lines
 
 
-__all__ = ["BossRecord", "SIEGE_MAX_S", "SIEGE_RANGE_PX", "SIEGE_RELEASE_MS",
-           "SiegeBot", "SiegeDirector", "fighting_boss"]
+__all__ = ["BossRecord", "SIEGE_HOLD_FRAC", "SIEGE_MAX_S", "SIEGE_RANGE_PX",
+           "SIEGE_RELEASE_MS", "SiegeBot", "SiegeDirector", "all_patterns", "fighting_boss"]

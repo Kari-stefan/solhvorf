@@ -984,7 +984,7 @@ def test_mori_banner_once_and_gone_before_clear():
         protect(run)
         put_player(run, open_tile_center(run, room.center_px(), room))
         text = strings.ELITE_VARIANTS["mori"]["banner"]
-        assert text == "Móri · draugarnir rísa meðan hann stendur"
+        assert text == "Móri · draugarnir rísa uns hann fellur"
         _until(game, run, lambda: run.hud.banner_text == text, 30)
         assert run.hud.banner_text == text and addon.shown == [text]
         mori = None

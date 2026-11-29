@@ -323,3 +323,125 @@ def test_pause_unchanged_without_curse_and_line_with_it():
             assert all(font.size(line)[0] <= max_w for line in lines), curse
     finally:
         game.close()
+
+
+# ── Umsátur: Boss fellur ekki fyrr en öll mynstur hafa sést (hlið bylgju 5) ──
+def test_siege_union_of_weight_keys():
+    from solhvorf.config import BOSSES
+    from solhvorf.qa import siege as sg
+    for bid, cfg in BOSSES.items():
+        keys = set().union(*(set(w) for w in cfg["weights"]))
+        assert sg.all_patterns(bid) and set(sg.all_patterns(bid)) == keys, bid
+        assert len(sg.all_patterns(bid)) == len(keys)
+
+
+def test_siege_boss_missing_patterns_survives_last_phase_then_falls():
+    from solhvorf.qa import siege as sg
+    from solhvorf.scenes.base import boss_hall, protect
+    game = _new_game()
+    try:
+        run, troll = boss_hall(game, biome=1)
+        director = sg.SiegeDirector(game)
+        assert director.update(0) == "siege"
+        rec = director.records["natttroll"]
+        assert rec.fights == 1
+        _t2, t3 = troll.thresholds()
+        troll.phase = sg.LAST_PHASE
+        troll.hp = t3                                   # síðasti fasi, engin fasaskipti
+        assert troll.target_phase() == troll.phase and not troll.invulnerable
+        rec.patterns = ["slam", "charge", "roar"]       # boulders vantar
+        assert rec.missing() == ["boulders"]
+        floor_hp = sg.SiegeDirector.hold_floor(troll)
+        assert 1 <= floor_hp <= t3 and floor_hp == int(troll.max_hp * sg.SIEGE_HOLD_FRAC)
+        # Högg sem hefði fellt Bossinn: HP er lyft í gólfið á undan og hann lifir.
+        troll.hp = 1
+        protect(run)
+        director.update(1)
+        assert troll.hp == floor_hp and rec.held == 1
+        dealt = run.collision.deal_damage(troll, 5, source=run.player)
+        assert dealt > 0 and troll.alive and not troll.dead and troll.hp > 0
+        assert troll.phase == sg.LAST_PHASE
+        # Þegar öll mynstur eru komin: ekkert gólf, næsta högg fellir Bossinn.
+        rec.patterns.append("boulders")
+        assert rec.missing() == []
+        troll.hp = 1
+        director.update(2)
+        assert troll.hp == 1 and rec.held == 1
+        run.collision.deal_damage(troll, 5, source=run.player)
+        assert troll.dead
+        director.update(3)
+        assert rec.fell == 1 and rec.killed == 0        # féll af damage
+    finally:
+        game.close()
+
+
+def test_siege_no_hold_after_max_time():
+    from solhvorf.qa import siege as sg
+    from solhvorf.scenes.base import boss_hall
+    game = _new_game()
+    try:
+        run, troll = boss_hall(game, biome=1)
+        director = sg.SiegeDirector(game)
+        director.update(0)
+        rec = director.records["natttroll"]
+        _t2, t3 = troll.thresholds()
+        troll.phase, troll.hp = sg.LAST_PHASE, 1
+        director._fight.start = run.ctx.time_s - sg.SIEGE_MAX_S   # bardaginn hefur staðið
+        assert rec.missing()
+        assert director.update(1) == "kill" and troll.dead
+        assert rec.held == 0 and rec.killed == 1
+    finally:
+        game.close()
+
+
+# ── Botinn: byrjandi með Slöngvu hörfar ekki með veruna út úr eigin ljósi (hlið bylgju 5) ──
+def _bot_creature(kind="utilegumadur", x=0.0, y=0.0):
+    from solhvorf.sim.perception import Creature
+    return Creature(key=1, kind=kind, x=x, y=y, vx=0.0, vy=0.0, radius=6.0, eyes_only=False,
+                    state="reposition", hp_frac=1.0, elite=False, loot=False, room=9,
+                    fight=True, invulnerable=False, shooter=True)
+
+
+def _bot_snap(px, py, lamp_radius):
+    player = SimpleNamespace(x=px, y=py, lamp_radius=lamp_radius)
+    floor = SimpleNamespace(is_wall=lambda tx, ty: False)
+    return SimpleNamespace(player=player, floor=floor)
+
+
+def test_blind_ranged_bot_keeps_target_inside_own_light():
+    import random
+    from solhvorf.sim import bot as bm
+    snap = _bot_snap(0.0, 0.0, 71.0)
+    tgt = _bot_creature()
+    blind = bm.Bot("byrjandi", "slongva", random.Random(1))
+    lo, hi = blind._band(snap, tgt)
+    assert lo == 71.0 - bm.BLIND_SIGHT_MARGIN_PX and hi == bm.PROFILES["slongva"]["hi"]
+    # Vera í ljósinu (62 px): botinn stendur og skýtur, hörfar ekki út í myrkrið.
+    tgt62 = _bot_creature(x=62.0)
+    assert blind._fight_vector(snap, tgt62, [tgt62]) is None
+    # Nær en hættufjarlægðin: hörfar áfram.
+    close = _bot_creature(kind="draugur", x=10.0)
+    v = blind._fight_vector(snap, close, [close])
+    assert v is not None and v[0] < 0
+    # Lítill ljóshringur: aldrei nær en hættufjarlægð verunnar.
+    lo_small, _ = blind._band(_bot_snap(0.0, 0.0, 20.0), close)
+    assert lo_small == blind._enemy_reach("draugur") + bm.PR + 1.5
+    # Önnur færnistig (sjá augu í myrkri) og Bossar: sama band og áður.
+    for skill in ("medal", "godur"):
+        b = bm.Bot(skill, "slongva", random.Random(1))
+        assert b._band(snap, tgt) == (bm.PROFILES["slongva"]["lo"], bm.PROFILES["slongva"]["hi"])
+    boss = SimpleNamespace(boss_id="natttroll", radius=14.0, x=0.0, y=0.0)
+    assert blind._band(snap, boss) == (bm.PROFILES["slongva"]["lo"],
+                                       bm.PROFILES["slongva"]["hi"])
+    # Melee-vopn byrjanda óbreytt af þessu.
+    melee = bm.Bot("byrjandi", "atgeir", random.Random(1))
+    assert melee._band(snap, tgt) == melee._band(_bot_snap(0.0, 0.0, 120.0), tgt)
+
+
+@pytest.mark.slow
+def test_byrjandi_slongva_seed_7000_fresh_has_no_stalled_fight():
+    """Runið sem féll í `tools/balance.py gate` (bylgja 5): I07 og I17 í herbergi 9."""
+    from solhvorf.sim.harness import run_one
+    line = run_one(7000, "slongva", "byrjandi", gating=True)
+    assert line["violations"] == [] and line["watchdog"] == 0, line["violations"]
+    assert line["invariants"] == 0

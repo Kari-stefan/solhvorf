@@ -401,7 +401,7 @@ def test_rule_table_is_complete():
     assert set(qa.MODES.values()) <= {"raise", "collect"}
     assert set(qa.CHECKS) == set(qa.RULE_IDS) == set(qa.FREQUENCY)
     assert qa.WALL_EXEMPT_IDS == ("sending", "skuggabaldur")
-    assert qa.MODES["I03"] == "collect" and qa.MODES["I05"] == "raise"
+    assert qa.MODES["I03"] == "raise" and qa.MODES["I05"] == "raise"
 
 
 def test_I15_overlay_on_main_menu_is_not_violation():
@@ -442,7 +442,7 @@ def test_I15_overlay_on_main_menu_is_not_violation():
 
 def test_violation_lasting_many_steps_counted_once():
     game, run = _setup_run()
-    inv = Invariants(game, only=("I03",))
+    inv = Invariants(game, modes={"I03": "collect"}, only=("I03",))   # talning er í collect-ham
     try:
         place(run.player, _wall_center(run, run.floor.start_room))
         for _ in range(5):
