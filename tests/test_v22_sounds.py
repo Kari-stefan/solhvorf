@@ -62,7 +62,7 @@ RESOLVED_EVENTS = (
     ((("run_started", {"weapon": "slongva"}),), "attack_used", {"slot": "rmb"}, "ember"),
     ((("run_started", {"weapon": "stafur"}),), "attack_used", {"slot": "rmb"}, "lightbolt"),
     ((("run_started", {"weapon": "atgeir"}),), "attack_used", {"slot": "rmb"}, "throw"),
-    ((), "room_cleared", {"index": 3, "seals": 1, "seal": True, "gate": False}, "seal"),
+    ((), "room_cleared", {"index": 3, "seals": 1, "seal": True, "gate": False}, "sting_innsigli"),
     ((), "room_cleared", {"index": 3, "seals": 4, "seal": True, "gate": True}, "gate_open"),
     ((), "room_cleared", {"index": 3, "seals": 0, "seal": False, "gate": False},
      "room_clear"),
@@ -239,7 +239,7 @@ def test_resolvers():
     # Innsigli og hlið
     assert r("room_clear") == "room_clear"
     assert r("room_clear", seal=False, gate=False) == "room_clear"
-    assert r("room_clear", seal=True) == "seal"
+    assert r("room_clear", seal=True) == "sting_innsigli"
     assert r("room_clear", seal=True, gate=True) == "gate_open"
     assert r("room_clear", gate=True) == "gate_open"
     # Högg á Boss
@@ -621,13 +621,13 @@ def test_real_floor_seal_and_gate_open():
         _clear_room(game, run, combat[0])
         game.step_frame(FIXED_DT, [])
         assert log[-1][1]["seal"] is True and log[-1][1]["gate"] is False
-        assert game.audio.counts.get("seal") == 1 and "gate_open" not in game.audio.counts
+        assert game.audio.counts.get("sting_innsigli") == 1 and "gate_open" not in game.audio.counts
         assert "room_clear" not in game.audio.counts
         run.ctx.seals = 3
         _clear_room(game, run, combat[1])
         game.step_frame(FIXED_DT, [])
         assert log[-1][1]["seal"] is True and log[-1][1]["gate"] is True
-        assert game.audio.counts.get("gate_open") == 1 and game.audio.counts["seal"] == 1
+        assert game.audio.counts.get("gate_open") == 1 and game.audio.counts["sting_innsigli"] == 1
     finally:
         game.audio.stop()
 

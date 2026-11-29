@@ -123,13 +123,17 @@ def _run(game):
 
 
 # ── Lögin: gögn og sýni ───────────────────────────
+STEPS_PER_TRACK = {"badstofa": 12, "boss_jolakottur": 12}     # ── V30 ── annars 16
+
+
 def test_bar_lengths_are_whole_samples():
     assert mt.bar_samples("valmynd") == 88200
     assert mt.bar_samples("hraun") == 73500
     for tid, t in mt.TRACKS.items():
         assert mt.bar_is_whole(tid)
         assert SR * 60 * t["beats"] / t["bpm"] == mt.bar_samples(tid)
-        assert t["steps"] == 16 and t["mode"] in mt.MODES
+        # ── V30 (X24) ── 12 skref á takt í 3/4 og 12/8 (var 16 fyrir öll lög)
+        assert t["steps"] == STEPS_PER_TRACK.get(tid, 16) and t["mode"] in mt.MODES
     assert mt.track_seconds("valmynd") == pytest.approx(32.0)
     assert mt.track_seconds("hraun") == pytest.approx(26.667, abs=0.001)
     assert mt.note_count("hraun") == 65
@@ -363,7 +367,7 @@ def test_track_switch_never_needs_more_than_4_channels(built):
     a = game.audio
     p = a.player
     try:
-        _install(a, built, "valmynd", "hraun")
+        _install(a, built, "valmynd", "hraun", "badstofa")          # ── V30 ── eigið lag
         a.set_track("valmynd")                           # aðalvalmynd
         _steps(game, 60)
         assert p.playing == "valmynd" and p.starts == 1
@@ -391,7 +395,7 @@ def test_track_switch_never_needs_more_than_4_channels(built):
         game.stack.switch(HubState(game))                # run → baðstofa
         a.set_track("badstofa")
         watch(150)
-        assert p.playing == "valmynd" and p.state == "hvild"
+        assert p.playing == "badstofa" and p.state == "hvild"      # ── V30 ── (var valmynd)
         assert a.track == "badstofa"
     finally:
         a.stop()
@@ -486,7 +490,7 @@ def test_menu_valmynd_hub_fallback():
         assert a.track == "valmynd" and a.player.want == "valmynd"
         assert a.music_state == "valmynd"
         game.stack.switch(HubState(game))
-        assert a.track == "badstofa" and a.player.want == "valmynd"
+        assert a.track == "badstofa" and a.player.want == "badstofa"     # ── V30 ──
         assert a.music_state == "hvild"
     finally:
         a.stop()

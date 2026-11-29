@@ -338,7 +338,7 @@ def test_play_has_one_positional_parameter(audio):
     audio.events.emit("room_cleared")
     audio.events.emit("run_ended", result="death")
     audio.events.flush()
-    assert seen == ["room_clear", "game_over"]
+    assert seen == ["room_clear", "sting_daudi"]          # ── V30 ── (var game_over)
 
 
 def test_muted_counts_as_dropped(audio):

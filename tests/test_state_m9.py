@@ -365,7 +365,7 @@ def test_m92_real_run_brazier_unlocks_first_light_and_sound():
     _steps(game, 1)
     assert game.achievements.unlocked("first_light")
     assert game.toasts == ["first_light"]
-    assert "rune" in calls
+    assert "sting_afrek" in calls          # ── V30 ── (var "rune")
     assert game.save_data["stats"]["braziers_lit"] == 1
     game.audio.stop()
 

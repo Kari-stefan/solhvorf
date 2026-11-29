@@ -113,7 +113,8 @@ FILE_SECONDS = {
     "test_v07_analysis.py": 29.0,      # samsetning bylgju 3 (V15/V16)
     "test_v07_audio.py": 8.7,
     "test_v12_fixes.py": 2.2,
-    "test_v15_music.py": 55.0,         # samsetning bylgju 3 (V15)
+    "test_v15_music.py": 160.0,        # samsetning bylgju 6 (V30 C; var 55, bylgja 3)
+    "test_v30_music.py": 95.0,         # ── V30 ── samsetning bylgju 6
     # ── bylgja 5 (samsetning b5): mælt einu sinni hver, eitt ferli ──
     "test_v23_runir.py": 9.0,
     "test_v24_krossgotur.py": 30.0,
