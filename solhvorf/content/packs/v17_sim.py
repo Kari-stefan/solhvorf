@@ -15,7 +15,9 @@ CLI_TEXTS = {
     "play_biome": "upphafshæð (1–3)",
     "play_garments": "flíkur Ömmu í vistuninni í minni: none eða all (hver á hámarki)",
     "play_veteran": "vistunin fær eitt lokið run áður en keyrslan hefst",
-    "play_jobs": "fjöldi ferla samtímis (sjálfgefið kjarnar − 2)",
+    "play_jobs": "fjöldi ferla samtímis (sjálfgefið 2)",                # ── V27 ──
+    "play_fresh": "hlið á efni eru á og vistunin er ný (í minni), eins og nýr leikmaður sér "
+                  "leikinn (sama og --smoke --fresh)",                    # ── V27 ──
     "play_min_wins": "skilakóði 1 ef eitthvert vopn fær færri sigra",
     "play_report": "prentar eina línu á (vopn, færnistig) og yfirlit í lokin",
     "play_out": "skrifar JSON-línurnar líka í þessa skrá",

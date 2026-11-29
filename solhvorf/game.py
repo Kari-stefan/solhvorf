@@ -78,10 +78,15 @@ MIN_WINDOW_SIZE = VIEW_PX               # 640 × 360
 
 
 class Game:
-    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None, gating=None):
+    def __init__(self, headless=False, save_path=_DEFAULT_SAVE_PATH, audio=None, gating=None,
+                 record=None):
         self.headless = bool(headless)
         # ── V21 ── hlið á efni (S5): None = á nema í headless; --smoke N --fresh: True
         self.gating = (not self.headless) if gating is None else bool(gating)
+        # ── V27 ── spilunarskráin (core/playlog.py): None = aðeins í Game.play() í glugga
+        # (aldrei headless, --smoke, --play, --benchmark né próf); True = á (próf); False = af.
+        # SOLHVORF_NO_RECORD=1 slekkur alltaf.
+        self.record = record
         if not self.headless:
             # v3 · V09: skörp mynd á skjá með 125–150 % skölun (á undan display.init).
             os.environ.setdefault(*DPI_AWARENESS)
@@ -484,10 +489,12 @@ class Game:
         `max_frames` (próf): mest þetta margir rammar. SOLHVORF_CRASH_TEST=<s> kastar
         RuntimeError(crash.CRASH_TEST_MESSAGE) eftir s sekúndur."""
         from .core import crash
+        from .core import playlog               # ── V27 ── flytur ekki inn solhvorf.sim
         from .states.boot import BootState
         if not self.headless:
             crash.install_logging(self)
         self.addon_guard = True
+        recorder = playlog.attach(self)         # ── V27 ── None ef skráin er af
         crash_after = crash.crash_test_seconds()
         started = time.perf_counter()
         frames = 0
@@ -500,6 +507,8 @@ class Game:
                 fps = MINIMIZED_FPS if self._minimized else FPS     # v3 · V09
                 frame_dt = self.clock.tick(fps) / MS_PER_S
                 self.step_frame(frame_dt, pygame.event.get())
+                if recorder is not None:        # ── V27 ── yfirlög, lýsi, viðbragð
+                    recorder.frame()
                 frames += 1
         except Exception as exc:
             return crash.handle_crash(self, exc)
