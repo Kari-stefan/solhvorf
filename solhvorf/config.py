@@ -8,7 +8,7 @@ og sprites í sprites.py."""
 
 # ── Almennt ────────────────────────────────────────
 TITLE = "SÓLHVÖRF"
-VERSION = "2.3"
+from ._version import __version__ as VERSION  # noqa: E402  (v3 · V31: eitt útgáfunúmer)
 DEBUG = False
 SAVE_PATH = "save/save.json"   # v3 · V08: eldri slóð (afrituð í notendamöppu, core/paths.py)
 SAVE_VERSION = 2               # v3 · V08: 1 → 2 (eina útgáfuhækkunin; migrate_1_to_2)
