@@ -26,7 +26,7 @@ EXPECTED = {
     "settings": 9,
     "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
-    "sounds": 56,                 # V22: 27 ný hljóð
+    "sounds": 65,                 # V22: 27 ný hljóð; V30: 9 stef
     "loops": 5,                   # V22: heartbeat
     "mixer_channels": 24,
     "mixer_format": (22050, -16, 1),
@@ -56,7 +56,11 @@ EXPECTED = {
                   "lamp_out", "immune", "sling", "swing_atgeir", "swing_sax3", "swing_stafur",
                   "knives", "ember", "lightbolt", "clink", "hit_boss", "dodge", "heart",
                   "revive", "step", "ready", "barrel", "chest", "seal", "gate_open",
-                  "gate_slam", "descend", "spawn", "buy", "ui_deny", "pause_in", "pause_out"],
+                  "gate_slam", "descend", "spawn", "buy", "ui_deny", "pause_in", "pause_out",
+                  # V30
+                  "sting_sigur", "sting_daudi", "sting_run", "sting_haed", "sting_innsigli",
+                  "sting_afrek", "sting_boss_natttroll", "sting_boss_jolakottur",
+                  "sting_boss_gryla"],
     "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer", "heartbeat"],
     # tests/test_save.py (ACHIEVEMENTS_16, STAT_KEYS): mengi.
     "achievement_ids": {
