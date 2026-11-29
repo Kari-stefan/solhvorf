@@ -231,3 +231,94 @@ def test_string_classes_resolve_in_tables():
     for rid in ("solbruni", "dagur", "jor"):
         cls = RUNE_CLASSES[RUNES[rid]["cls"]]
         assert isinstance(cls, type) and cls.__name__ == RUNES[rid]["cls"]
+
+
+# ══ V24 A: borði kvaðarinnar og lína í pásu ═══════
+BANNER_MAX_W = 728              # breiðara skarast við HUD (ákvörðun V24 A)
+CURSES = ("nattmyrkur", "mannfagnadur", "villuljos", "brothaett", "gustur", "tollur", "eltur")
+
+
+def test_curse_banner_fits_for_all_seven():
+    from solhvorf.ui.layout import HUD as HL
+    from solhvorf.world import crossroads as cw
+    game = _new_game()
+    try:
+        font = game.assets.font(HL["banner"]["size"])
+        assert tuple(cw.curse_ids()) == CURSES
+        for curse in CURSES:
+            name = strings.CROSSROADS["curses"][curse]["name"]
+            assert cw.banner_text(curse) == f"Kvöð: {name}"
+            assert font.size(cw.banner_text(curse))[0] <= BANNER_MAX_W, curse
+    finally:
+        game.close()
+
+
+class _CurseAddons:
+    """addons.get sem skilar viðbót með fastri kvöð (eða engri)."""
+
+    def __init__(self, real, curse):
+        self.real, self._curse = real, curse
+
+    def get(self, name):
+        if name == "v24_krossgotur":
+            return SimpleNamespace(curse=lambda: self._curse)
+        return self.real.get(name)
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+def _pause_image(game, run, curse="__real__"):
+    import pygame
+    from solhvorf.config import WINDOW
+    from solhvorf.states.pause import PauseState
+    real = run.addons
+    if curse != "__real__":
+        run.addons = _CurseAddons(real, curse)
+    try:
+        pause = PauseState(game)
+        pause.enter(run=run)
+        pause.age_ms = 10_000.0
+        surf = pygame.Surface(WINDOW)
+        surf.fill((0, 0, 0))
+        pause.draw(surf, 1.0)
+        lines = pause.curse_lines(run)
+        pause.exit()
+        return pygame.image.tobytes(surf, "RGB"), lines
+    finally:
+        run.addons = real
+
+
+def test_pause_unchanged_without_curse_and_line_with_it():
+    from solhvorf.states.pause import CURSE_PAD_X, L as PL
+    from solhvorf.world import crossroads as cw
+    game, run = _real_run(())
+    try:
+        base, lines = _pause_image(game, run)               # alvöru viðbótin: engin kvöð
+        assert lines == []
+        none_img, lines = _pause_image(game, run, curse=None)
+        assert lines == [] and none_img == base
+        font = game.assets.font(PL["run_info"]["size"])
+        max_w = PL["panel_menu"]["rect"][2] - 2 * CURSE_PAD_X
+        for curse in cw.curse_ids():
+            img, lines = _pause_image(game, run, curse=curse)
+            t = strings.CROSSROADS["curses"][curse]
+            one = strings.CROSSROADS["pause"].format(name=t["name"], text=t["text"])
+            assert img != base, curse
+            if font.size(one)[0] <= max_w:
+                assert lines == [one]
+            else:
+                assert lines[0] == strings.CROSSROADS["pause_name"].format(name=t["name"])
+                assert " ".join(lines[1:]) == t["text"], curse         # ekkert stytt
+                assert len(lines) == (2 if font.size(t["text"])[0] <= max_w else 3)
+            # allar línur (og run-upplýsingarnar fyrir ofan) innan panel_menu, undir hnöppum
+            from solhvorf.states.pause import CURSE_LINE_H
+            from solhvorf.ui.layout import PAUSE as PLAY
+            x, y, w, h = PLAY["panel_menu"]["rect"]
+            info_y = PLAY["run_info"]["pos"][1] - CURSE_LINE_H * (len(lines) - 1)
+            last_y = info_y + CURSE_LINE_H * len(lines)
+            btn_bottom = PLAY["btn_menu"]["rect"][1] + PLAY["btn_menu"]["rect"][3]
+            assert info_y - 8 >= btn_bottom and last_y + 8 <= y + h, curse
+            assert all(font.size(line)[0] <= max_w for line in lines), curse
+    finally:
+        game.close()

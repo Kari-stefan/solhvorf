@@ -53,7 +53,9 @@ STRINGS = {
     "silence": "Þegja til dögunar",
     "silence_text": "Þú situr kyrr og svarar engu. +1 líf.",
     "hint": "[1] [2] velja · [3] þegja · [Esc] þegja",
-    "banner": "Kvöð: {name}. {text}",
+    "banner": "Kvöð: {name}",                   # ── samsetning b5 (V24 A) ── texti í pásu
+    "pause": "Kvöð: {name}. {text}",            # lína í pásu meðan kvöðin er virk
+    "pause_name": "Kvöð: {name}.",              # fyrri línan ef „pause“ rúmast ekki
     "gifts": {
         "hjarta": {"name": "Hjartagull", "text": "+2 hámarkslíf og full lækning."},
         "run": {"name": "Kefli álfanna", "text": "Veldu eina rún af þremur strax."},

@@ -77,6 +77,23 @@ def fit_text(font, text, max_w):
     return text.rstrip() + ELLIPSIS
 
 
+def wrap_words(font, text, max_w):
+    """── V24 ── texti í línum orð fyrir orð, hver mest max_w px (orð sem er eitt og sér
+    breiðara fær sína línu)."""
+    lines = []
+    line = ""
+    for word in text.split():
+        cand = word if not line else f"{line} {word}"
+        if line and font.size(cand)[0] > max_w:
+            lines.append(line)
+            line = word
+        else:
+            line = cand
+    if line:
+        lines.append(line)
+    return lines
+
+
 def rune_effect_widths(panel_w=None):
     """(breidd fyrri línu, breidd seinni línu) áhrifatexta í rúnalistanum."""
     if panel_w is None:
@@ -119,6 +136,11 @@ def ease_out(t):
 
 PAUSE_IN, PAUSE_OUT = "pause_in", "pause_out"       # ── V22 ── hljóð pásunnar
 
+# ── V24 ── kvöð hæðarinnar (Krossgötur) undir run-upplýsingunum, í smáa letrinu
+CURSE_ADDON = "v24_krossgotur"
+CURSE_LINE_H = 18           # bil milli lína (run_info er 16 px letur)
+CURSE_PAD_X = 20            # spássía innan panel_menu hvorum megin
+
 
 class PauseState(GameState):
     is_overlay = True
@@ -133,6 +155,7 @@ class PauseState(GameState):
         self._runes_key = None
         self._runes_img = None
         self._texts = {}
+        self._curse_lines = {}           # ── V24 ── kvöð -> línur (cache)
         self._map_frame = None
         self._quiet = False             # ── V22 (M) ── „Halda áfram“ virkjað í þessum ramma
 
@@ -292,11 +315,45 @@ class PauseState(GameState):
         info = strings.PAUSE["run_info"].format(
             floor=floor_n, time=format_time(time_s), seed=seed)
         ri = L["run_info"]
-        self._blit_text(surf, info, (ri["pos"][0] + off[0], ri["pos"][1] + off[1]), ri["size"],
+        curse = self.curse_lines(run)                    # ── V24 ── [] án kvaðar
+        info_y = ri["pos"][1] - CURSE_LINE_H * max(0, len(curse) - 1)
+        self._blit_text(surf, info, (ri["pos"][0] + off[0], info_y + off[1]), ri["size"],
                         UI["text_dim"])
+        for i, line in enumerate(curse):
+            self._blit_text(surf, line, (ri["pos"][0] + off[0],
+                                         info_y + CURSE_LINE_H * (i + 1) + off[1]),
+                            ri["size"], UI["text_dim"])
 
         self._draw_runes(surf, run)
         self._draw_map(surf, run, floor_n, time_s)
+
+    # ── V24 ── kvöð hæðarinnar ────────────────────
+    def curse_lines(self, run=None):
+        """Línur kvaðarinnar í pásu: [] nema kvöð sé virk á hæðinni (viðbótin
+        v24_krossgotur); „Kvöð: {name}. {text}“ í einni línu ef hún rúmast innan
+        panel_menu, annars tvær (nafn, svo texti); textinn sem kemst ekki í eina línu
+        fer orð fyrir orð í fleiri (Tollur: þrjár línur alls). Run-upplýsingarnar
+        færast upp um eina línu fyrir hverja línu umfram eina; línurnar eru í cache."""
+        run = self.run if run is None else run
+        get = getattr(getattr(run, "addons", None), "get", None)
+        addon = get(CURSE_ADDON) if get is not None else None
+        curse = addon.curse() if addon is not None and hasattr(addon, "curse") else None
+        if curse is None:
+            return []
+        lines = self._curse_lines.get(curse)
+        if lines is None:
+            C = strings.CROSSROADS
+            t = C["curses"][curse]
+            font = self.game.assets.font(L["run_info"]["size"])
+            max_w = L["panel_menu"]["rect"][2] - 2 * CURSE_PAD_X
+            one = C["pause"].format(name=t["name"], text=t["text"])
+            if font.size(one)[0] <= max_w:
+                lines = [one]
+            else:
+                lines = [C["pause_name"].format(name=t["name"]),
+                         *wrap_words(font, t["text"], max_w)]
+            self._curse_lines[curse] = lines
+        return lines
 
     def rune_ids(self, run=None):
         run = self.run if run is None else run

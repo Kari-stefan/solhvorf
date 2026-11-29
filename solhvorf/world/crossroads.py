@@ -10,7 +10,7 @@ alltaf til og er ekki spil.
   …)`); gjafir eru allar opnar.
 - `draw_cards(seed, biome_index, open_gifts, open_curses) -> [(gift, curse), (gift, curse)]`.
 - `variety_on(game)`: vistunin á minnst eitt lokið run (`save_data["run_history"]` ekki
-  tómt). Sama skilyrði og `world/variety.py::variety_on` (V25); athugað hér sjálfstætt.
+  tómt): kallar á `world/variety.py::variety_on` (V25), sama regla á einum stað.
 - `stat_mods(gift, curse)`: {stat: [(aðgerð, gildi)]} sem gilda á næstu hæð.
 - `apply_op(value, op, amount)`, `gift_text(id)`, `curse_text(id)`, `banner_text(id)`.
 """
@@ -19,6 +19,7 @@ import random
 
 from .. import config, strings
 from ..core.rng import mix_seed
+from . import variety as _variety
 
 CARDS = 2                           # spil á krossgötunum (þriðji kosturinn er að þegja)
 KIND_CURSE = "kvod"                 # tegund kvaðar í gáttinni (V21)
@@ -65,12 +66,9 @@ def open_curses(game):
 
 
 def variety_on(game):
-    """True ef vistun leiksins á minnst eitt lokið run (run_history ekki tómt)."""
-    data = getattr(game, "save_data", None)
-    if not isinstance(data, dict):
-        return False
-    history = data.get("run_history")
-    return isinstance(history, list) and len(history) > 0
+    """True ef vistun leiksins á minnst eitt lokið run (run_history ekki tómt);
+    regla V25 (`world.variety.variety_on`)."""
+    return _variety.variety_on(game)
 
 
 def apply_op(value, op, amount):
@@ -106,7 +104,7 @@ def curse_text(curse):
 
 
 def banner_text(curse):
-    """„Kvöð: {name}. {text}“ (borðinn í byrjun hæðarinnar)."""
+    """„Kvöð: {name}“ (borðinn í byrjun hæðarinnar; textinn er í pásu, V24 A)."""
     t = curse_text(curse)
     return strings.CROSSROADS["banner"].format(name=t["name"], text=t["text"])
 

@@ -156,7 +156,7 @@ def test_texts_and_numbers_from_package():
     assert C["silence"] == "Þegja til dögunar"
     assert C["silence_text"] == "Þú situr kyrr og svarar engu. +1 líf."
     assert C["hint"] == "[1] [2] velja · [3] þegja · [Esc] þegja"
-    assert cw.banner_text("nattmyrkur") == "Kvöð: Náttmyrkur. Lýsið brennur 50% hraðar."
+    assert cw.banner_text("nattmyrkur") == "Kvöð: Náttmyrkur"     # samsetning b5 (V24 A)
     assert [C["gifts"][g]["name"] for g in GIFTS] == [
         "Hjartagull", "Kefli álfanna", "Álfablað", "Álfagull", "Lýsiskútur", "Álfastál"]
     assert [C["curses"][c]["name"] for c in CURSES] == [

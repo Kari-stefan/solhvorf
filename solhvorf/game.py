@@ -47,6 +47,7 @@ SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs 
 SMOKE_WEAPON_CYCLE = tuple(WEAPONS)     # --smoke: vopn hvers nýs runs fer í hring (lota 4)
 SMOKE_BOSSES = ("natttroll", "jolakottur", "gryla")   # röð í --smoke-report
 SMOKE_MODES = ("boss", "explore")      # --smoke: hamur runs n (oddatala Boss, slétt könnun)
+SMOKE_CROSSROADS_SALT = 0xC0DE          # ── V24 B ── val smoke á Krossgötum (eigið slembi)
 SMOKE_BOOT_MAX_STEPS = 2000             # --smoke: BootState fær mest þetta mörg skref
 # --benchmark (kafli 27, „Álagspróf“): Boss-salur, 150 óvinir, 100 skot, 1500 agnir, 10 s
 BENCH_ENEMIES = 150
@@ -832,6 +833,9 @@ class Game:
             if top is not self._smoke_overlay:
                 self._smoke_overlay = top
                 return "wait_overlay"
+            if type(top).__name__ == "CrossroadsState":     # ── V24 B ──
+                self._smoke_overlay = None
+                return self._smoke_crossroads(run, top)
             while self.stack.top is not run:
                 self.stack.pop()
         self._smoke_overlay = None
@@ -841,6 +845,16 @@ class Game:
             return run.debug_boss_step()
         run.debug_skip_room()           # botinn fer um alla hæðina (óháð DEBUG)
         return "skip_room"
+
+    def _smoke_crossroads(self, run, state):
+        """── V24 B ── Krossgötur í smoke: spil eða „Þegja“ valið með eigin slembi
+        (seed runsins, hæð og fjöldi runa; endurtakanlegt, snertir enga aðra
+        slembiröð). Kefli álfanna opnar rúnaval, sem næsta tikk lokar."""
+        options = state.options()
+        rng = random.Random((int(run.ctx.seed) * 31 + int(run.ctx.biome_index) * 7
+                             + self.smoke_runs) ^ SMOKE_CROSSROADS_SALT)
+        state.choose(options[int(rng.random() * len(options)) % len(options)])
+        return "crossroads"
 
     # ── --smoke-report ────────────────────────────
     def _track_smoke(self):

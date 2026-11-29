@@ -40,8 +40,8 @@ class RunDebugMixin:
             director.waves = []
 
     def debug_skip_room(self):
-        """F5 (og smoke): ef stiginn er kominn er hann notaður (næsta hæð); annars er
-        hreinsað fyrst og Sunna færð í næsta herbergi."""
+        """F5 (og smoke): ef stiginn er kominn er hann notaður (næsta hæð, eða
+        Krossgötur, V24); annars er hreinsað fyrst og Sunna færð í næsta herbergi."""
         self._debug_skip_room()
 
     def debug_boss_step(self):
@@ -51,8 +51,9 @@ class RunDebugMixin:
         aðgerðarinnar ("stairs", "kill", "hall") eða None (bíður, t.d. dauðafade)."""
         if self.test_room or self.floor is None or self.player is None or self.player.dead:
             return None
-        if self.stairs() is not None:
-            self.next_floor()
+        stairs = self.stairs()
+        if stairs is not None:
+            stairs.interact(self.player)    # ── V24 B ── um stigann: Krossgötur geta opnast
             return "stairs"
         boss = self.boss
         if self.ctx.boss_fight:
@@ -73,8 +74,9 @@ class RunDebugMixin:
         floor = self.floor
         if self.test_room or floor is None or not floor.rooms:
             return
-        if self.stairs() is not None:
-            self.next_floor()
+        stairs = self.stairs()
+        if stairs is not None:
+            stairs.interact(self.player)    # ── V24 B ── um stigann: Krossgötur geta opnast
             return
         self._debug_kill_all()
         rooms = sorted(floor.rooms, key=lambda r: r.index)
