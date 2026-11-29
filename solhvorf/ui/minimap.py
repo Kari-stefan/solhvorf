@@ -21,6 +21,10 @@ v3 · V13: kortið er á 2 px neti viðmótsins: herbergi eru fyllt (dauf fyllin
 tegundar; núverandi herbergi eins og áður) með 2 px brún, hnit námunduð að sléttum
 tölum, punktur Sunnu, tunnumerki og tákn í heilum UI-pixlum. Merki varðhundsins (V02)
 eru óbreytt (2 × 2 px á staðnum sem prófin festa).
+
+v3 · V24: `blind` (kvöðin Villuljós): litla kortið teiknar aðeins rammann og stóru kortin
+(Tab og pása) ekkert; stiginn bindst samt hæðinni (mark_stairs), svo tákn hans lendi ekki
+á rangri hæð.
 """
 
 import math
@@ -109,6 +113,7 @@ class Minimap:
         self._stairs_pending = False
         self.marks = []                 # v3 · V02: heimshnit vera sem varðhundurinn merkir
         self.blink = None               # v3 · V10: næsta tunna meðan Skuggabaldur er á ferli
+        self.blind = False              # v3 · V24: Villuljós, kortið sýnir aðeins rammann
 
     # ── Hjálparföll ───────────────────────────────
     @staticmethod
@@ -277,6 +282,9 @@ class Minimap:
         draw_panel(surf, rect)
         if floor is None:
             return
+        if self.blind:                  # ── V24 ── aðeins ramminn
+            self._bind_stairs(floor)
+            return
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
         vx, vy = self.small_view_offset(floor, player_pos)
         ox, oy = rect.x - vx, rect.y - vy
@@ -316,6 +324,9 @@ class Minimap:
 
     def draw_large(self, surf, rect, floor, player_pos, scale, reveal_all=False):
         if floor is None:
+            return
+        if self.blind:                  # ── V24 ── ekkert kort (ramminn er kallandans)
+            self._bind_stairs(floor)
             return
         rect = pygame.Rect(rect)
         map_w, map_h = floor.w * scale, floor.h * scale

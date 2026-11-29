@@ -15,6 +15,11 @@ listanum og titillinn glóir. Kyrrstæð lög eru í cache; hreyfing úr uppsöf
 v3 · V19: hægri smellur eða „Loka“ (`CloseButton`, layout.LIST_CLOSE) lokar eins og Esc.
 `SmokeBot` smellir á hnappa 1 og 3 hvar sem músin er, svo þetta breytir atburðarás
 `--smoke` (G2.23; endurtakanleg).
+
+v3 · V24: `cost(kind)` = int(MERCHANT[kind]["cost"] × run.stat("merchant_price_mult", 1,0)
++ 0,5) (kvöðin Tollur ×2; Skammdegi 9 í V26 notar sama lykil). V26 (sett inn af V24):
+hjartað læknar `int(run.stat("heart_heal", MERCHANT["heart"]["hp"]))` og lýsingin sýnir sama
+gildi (`heart_heal()`).
 """
 
 import math
@@ -178,7 +183,17 @@ class MerchantState(GameState):
         return bool(getattr(self.run, "merchant_sold", False))
 
     def cost(self, kind):
-        return MERCHANT[kind]["cost"]
+        """── V24 ── Verðið með `merchant_price_mult` (kvöðin Tollur, V24; Skammdegi 9,
+        V26: sami lykill), námundað int(x + 0,5)."""
+        return int(MERCHANT[kind]["cost"] * self._stat("merchant_price_mult", 1.0) + 0.5)
+
+    def heart_heal(self):
+        """── V26 (sett inn af V24) ── Hve mikið hjartað læknar (`heart_heal`)."""
+        return int(self._stat("heart_heal", MERCHANT["heart"]["hp"]))
+
+    def _stat(self, name, base):
+        stat = getattr(self.run, "stat", None) if self.run is not None else None
+        return stat(name, base) if stat is not None else base
 
     def can_buy(self, kind):
         """Hefur leikmaður efni á vörunni og má hann kaupa hana?"""
@@ -207,7 +222,7 @@ class MerchantState(GameState):
             player.lantern.gain(MERCHANT["flask"]["oil"], "flask")
             item = kind
         elif kind == "heart":
-            player.heal(MERCHANT["heart"]["hp"])
+            player.heal(self.heart_heal())          # ── V26 (sett inn af V24) ──
             item = kind
         else:
             item = self.rune_id
@@ -413,7 +428,9 @@ class MerchantState(GameState):
         """Texti, tákn og verð línu (gegnsæ mynd í stærð línunnar), í cache eftir stöðu."""
         rune_id = self.rune_id
         sold = self.rune_sold
-        key = (i, kind, ok, focused, rune_id, sold)
+        # ── V24 ── verðið og lækning hjartans fylgja lyklinum (Tollur, Skammdegi)
+        key = (i, kind, ok, focused, rune_id, sold, self.cost(kind),
+               self.heart_heal() if kind == "heart" else None)
         img = self._rows.get(key)
         if img is not None:
             return img
@@ -446,7 +463,7 @@ class MerchantState(GameState):
             if kind == "flask":
                 desc = M["flask_desc"].format(n=MERCHANT["flask"]["oil"])
             else:
-                desc = M["heart_desc"].format(n=MERCHANT["heart"]["hp"])
+                desc = M["heart_desc"].format(n=self.heart_heal())     # ── V26 ──
         if not ok:
             fill = pygame.Color(UI["panel_hi"] if focused else UI["panel"])
             gray = pygame.Surface(box.size, pygame.SRCALPHA)
