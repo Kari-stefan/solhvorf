@@ -42,6 +42,10 @@ class Svipur(Enemy):
     def invulnerable(self):
         return getattr(self, "gone", False) or super().invulnerable
 
+    @property
+    def intangible(self):                   # ── X22 ── horfinn: ekki til fyrir árásum
+        return bool(getattr(self, "gone", False)) and not self.dead
+
     # ── Hvar hann birtist ─────────────────────────
     def _open_spot(self, pos):
         floor = self.world.floor

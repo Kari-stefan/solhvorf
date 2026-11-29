@@ -46,6 +46,10 @@ class Bjugnakraekir(Enemy):
     def invulnerable(self):
         return self.aloft or super().invulnerable
 
+    @property
+    def intangible(self):                   # ── X22 ── uppi í rjáfri: ekki til fyrir árásum
+        return self.aloft
+
     def lift_px(self):
         """Hve hátt hann er yfir skugganum (px) í núverandi stöðu."""
         cfg = self.cfg

@@ -68,6 +68,10 @@ class Hverafugl(Enemy):
     def invulnerable(self):
         return getattr(self, "under", False) or super().invulnerable
 
+    @property
+    def intangible(self):                   # ── X22 ── í kafi: ekki til fyrir árásum
+        return bool(getattr(self, "under", False)) and not self.dead
+
     def _pin(self):
         if self.crack is None:
             return

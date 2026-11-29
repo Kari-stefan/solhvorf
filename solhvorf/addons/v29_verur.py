@@ -10,9 +10,11 @@
   Allar aðrar tölur fara óbreyttar í gegn.
 - `order = 80` (fast): á undan Skammdegi V26 (`order = 90`), svo Stúfur Skammdegis 3
   bætist við EFTIR valið og detti ekki út.
-- `on_floor`: borðinn „Á kreiki í nótt: …“ (strings.ROTATION) þegar óvættaval er virkt,
+- `on_floor`: borðinn „Á kreiki: …“ (strings.ROTATION) þegar óvættaval er virkt,
   í löngu borðalengdinni. Hann má mest vera `BANNER_MAX_W` px í borðaletrinu; annars eru
   nöfn tekin aftan af („… o.fl.“, minnst eitt nafn).
+- `pause_names`: öll nöfn listans (óstytt) fyrir línuna „Á kreiki í nótt: …“ í pásu
+  (states/pause.py; samsetning bylgju 6, ákvörðun V29 A1).
 
 - `draw_floor`: skyrpollar Skyrgáms (`zones` af tegundinni "skyr") á gólfinu, svo
   pollurinn sjáist þar sem hann hægir á (móða svæðisins kemur úr Zone sjálfu).
@@ -27,14 +29,14 @@ from ..world.variety import variety_on
 from . import Addon
 
 POOL_HOOK = "fight_pool"
-BANNER_MAX_W = 728          # breiðari borði skarast við HUD (ákvörðun V24 A)
+BANNER_MAX_W = 648          # breiðari borði liggur á lýsistölunni (ákvörðun V29 A, bylgja 6)
 SKYR_KIND = "skyr"          # svæði Skyrgáms (entities/enemies/skyrgamur.py)
 SKYR_RIM = config.PALETTE["s"]
 SKYR_FILL = config.PALETTE["w"]
 SKYR_INNER_PAD = 2          # hvíti kjarninn er 2 px innan við brúnina
 SKYR_SHRINK_MS = 600        # pollurinn minnkar síðustu 600 ms
-ROTATION_TEXT_DEFAULT = {"banner": "Á kreiki í nótt: {names}", "sep": ", ", "last": " og ",
-                         "more": " o.fl."}
+ROTATION_TEXT_DEFAULT = {"banner": "Á kreiki: {names}", "pause": "Á kreiki í nótt: {names}",
+                         "sep": ", ", "last": " og ", "more": " o.fl."}
 
 
 def _classes():
@@ -155,6 +157,19 @@ class RotationAddon(Addon):
         ids = rotation.banner_names(chosen, floor_index, self._fresh)
         names = [strings.ENEMY_NAMES.get(e, e) for e in ids]
         return rotation.banner_text(names, rotation_text(), fits=self._fits())
+
+    def pause_names(self):
+        """── V29 A1 (bylgja 6) ── Nöfn borðans óstytt (fyrir pásuna); [] ef óvættaval er
+        ekki virkt eða hæðin hefur ekkert úrval."""
+        run = self.run
+        if getattr(run, "test_room", False) or not self.active():
+            return []
+        floor_index = self.floor_index()
+        chosen = self.selection().get(floor_index)
+        if not chosen:
+            return []
+        ids = rotation.banner_names(chosen, floor_index, self._fresh)
+        return [strings.ENEMY_NAMES.get(e, e) for e in ids]
 
     def _fits(self):
         game = getattr(self.run, "game", None)

@@ -431,6 +431,12 @@ def _is_down(obj):
     return not obj.alive or getattr(obj, "dead", False)
 
 
+def _untouchable(obj):
+    """── X22 (samsetning bylgju 6) ── fallin, eða `intangible` (Hverafugl í kafi, Svipur
+    horfinn, Bjúgnakrækir uppi í rjáfri, Giljagaur í gili): árásir Sunnu sleppa henni."""
+    return _is_down(obj) or getattr(obj, "intangible", False)
+
+
 class CollisionSystem:
     """Allir árekstrar hvers skrefs: óvinir hver á móti öðrum, árásir og skot.
 
@@ -511,7 +517,7 @@ class CollisionSystem:
     def melee(self, origin, direction_deg, arc_deg, range_px):
         out = []
         for e in self.near(origin, range_px + self._max_radius):
-            if _is_down(e):
+            if _untouchable(e):                     # ── X22 ──
                 continue
             if sector_hit(origin, direction_deg, arc_deg, range_px, e.pos, e.radius):
                 out.append(e)
@@ -519,7 +525,7 @@ class CollisionSystem:
 
     def deal_damage(self, target, base, bonus=0.0, crit=False, source=None, knockback=None,
                     melee=False, dot=False):
-        if _is_down(target):
+        if _untouchable(target):                    # ── X22 ── ekkert damage_blocked
             return 0
         vulnerable = getattr(target, "vulnerable_mult", 1.0)
         for mod in self.damage_mods:                # V23: tómt sjálfgefið (sama tala)
@@ -604,7 +610,7 @@ class CollisionSystem:
 
             pad = p.radius + self._max_radius + QUERY_MARGIN_PX
             for e in sorted(self._segment_candidates(p0, end, pad), key=along):
-                if _is_down(e) or id(e) in p.hit_ids:
+                if _untouchable(e) or id(e) in p.hit_ids:     # ── X22 ── skotið fer í gegn
                     continue
                 if not swept_hit(p0, end, p.radius, e.pos, e.radius):
                     continue
@@ -649,7 +655,7 @@ class CollisionSystem:
         """Skot sem springur: damage á óvini innan blast_radius sem skotið hitti ekki beint."""
         source = p.source if p.source is not None else p
         for e in self.near(center, p.blast_radius + self._max_radius):
-            if _is_down(e) or id(e) in p.hit_ids:
+            if _untouchable(e) or id(e) in p.hit_ids:         # ── X22 ──
                 continue
             if circle_hit(center, p.blast_radius, e.pos, e.radius):
                 p.hit_ids.add(id(e))

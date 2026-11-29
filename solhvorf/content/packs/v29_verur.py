@@ -9,7 +9,8 @@
   til kastar `register` ValueError ÁÐUR en nokkuð er skráð.
 - `config.ROTATION`: tölur óvættavalsins (world/rotation.py les þær héðan; sjálfgildin
   eru þar líka).
-- `strings.ROTATION`: borði óvættavalsins „Á kreiki í nótt: {names}“ (addons/v29_verur.py).
+- `strings.ROTATION`: borði óvættavalsins „Á kreiki: {names}“ (addons/v29_verur.py) og
+  fulli listinn í pásu „Á kreiki í nótt: {names}“ (states/pause.py; samsetning bylgju 6).
 
 Hreyfistílar (`"hover"` Svipur og Bjúgnakrækir, `"heavy"` Skeljaskrímsli og Skyrgámur)
 eru settir í render.anim.STYLES í einingum veranna sjálfra: `reg.enemy(anim=...)` flytur
@@ -92,7 +93,8 @@ CARDS = {
                   "Hann kastar skyri sem hægir á þér. Stattu ekki í pollinum."),
 }
 ROTATION_TEXT = {
-    "banner": "Á kreiki í nótt: {names}",
+    "banner": "Á kreiki: {names}",              # ── samsetning bylgju 6 (V29 A1): mest 648 px
+    "pause": "Á kreiki í nótt: {names}",        # fulli listinn í pásu
     "sep": ", ",
     "last": " og ",
     "more": " o.fl.",

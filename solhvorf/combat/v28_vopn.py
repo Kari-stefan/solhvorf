@@ -153,7 +153,8 @@ class Rimmugygur(Weapon):
             mid = (start + end) / 2
             reach = (end - start).length() / 2 + r
             for e in collision.near(mid, reach):
-                if (id(e) in self._slide_hit or not e.alive or getattr(e, "dead", False)):
+                if (id(e) in self._slide_hit or not e.alive or getattr(e, "dead", False)
+                        or getattr(e, "intangible", False)):      # ── X22 ──
                     continue
                 if not swept_hit(start, end, r, e.pos, e.radius):
                     continue

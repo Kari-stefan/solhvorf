@@ -22,8 +22,8 @@ def _world_stat(world, name, base):
 
 def _alive_enemies(world):
     for e in list(getattr(world, "enemies", ()) or ()):
-        if e.alive and not getattr(e, "dead", False):
-            yield e
+        if e.alive and not getattr(e, "dead", False) and not getattr(e, "intangible", False):
+            yield e                 # ── X22 (bylgja 6) ── ósnertanleg vera er ekki skotmark
 
 
 class _ListeningRune(Rune):

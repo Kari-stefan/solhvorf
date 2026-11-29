@@ -30,8 +30,8 @@ _TIMER_EPS_MS = 1e-6
 # ── Hjálparföll ───────────────────────────────────
 def _alive_enemies(world):
     for e in list(getattr(world, "enemies", ()) or ()):
-        if e.alive and not getattr(e, "dead", False):
-            yield e
+        if e.alive and not getattr(e, "dead", False) and not getattr(e, "intangible", False):
+            yield e                 # ── X22 (bylgja 6) ── ósnertanleg vera er ekki skotmark
 
 
 def _is_boss(enemy):

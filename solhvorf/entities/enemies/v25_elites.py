@@ -771,6 +771,10 @@ class Giljagaur(EliteVariant, Stufur):
     def invulnerable(self):
         return self.hiding
 
+    @property
+    def intangible(self):                   # ── X22 (bylgja 6) ── í gili: ekki til
+        return self.hiding
+
     def show_sprite(self):
         return not self.hiding and super().show_sprite()
 

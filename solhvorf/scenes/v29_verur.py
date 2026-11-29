@@ -6,7 +6,7 @@ new_creatures_v29_sheet: verurnar sex hlið við hlið í Boss-sal 1. hæðar (B
 enemy_windup_strip_v29: viðvörun hverrar veru (ræma): verurnar sex í hring um Sunnu í
     Boss-sal 1. hæðar, allar settar í windup í sama skrefi.
 rotation_banner: óvættaval virkt (vistun með einu loknu runi): 1. hæð byrjar og borðinn
-    „Á kreiki í nótt: …“ stendur.
+    „Á kreiki: …“ stendur.
 """
 
 from pygame.math import Vector2
@@ -88,7 +88,7 @@ def enemy_windup_strip_v29(game):
 
 @scene("rotation_banner", steps=20)
 def rotation_banner(game):
-    """Óvættaval virkt: 1. hæð byrjar og borðinn „Á kreiki í nótt: …“ stendur."""
+    """Óvættaval virkt: 1. hæð byrjar og borðinn „Á kreiki: …“ stendur."""
     veteran(game)
     game.save_data["run_history"] = [{"result": "death"}]
     run = new_run(game)

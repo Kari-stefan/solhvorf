@@ -83,6 +83,10 @@ class Enemy(Actor):
     enemy_id = None
     chase_state = "chase"           # staðan sem idle, recover og stunned fara í
     initial_state = "idle"          # fyrsta staða FSM (Boss: "intro")
+    # ── X22 (samsetning bylgju 6) ── True aðeins meðan veran er „ekki til“ fyrir árásum
+    # Sunnu (í kafi, horfin, uppi í rjáfri, í gili): CollisionSystem og rúnir sleppa henni
+    # alveg (ekkert högg, skotið fer í gegn, ekkert damage_blocked og ekkert hljóð).
+    intangible = False
 
     def load_cfg(self):
         """Gögn tegundarinnar úr config; undirklasi (Boss) getur gefið sitt eigið."""

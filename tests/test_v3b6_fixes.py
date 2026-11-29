@@ -8,6 +8,7 @@ framkvæmdi.
 """
 
 import os
+import pytest
 import subprocess
 import sys
 from pathlib import Path
@@ -99,3 +100,195 @@ def test_import_v28_vopn_first_after_registry_binds_all_seven():
                 "assert not [p for p in content.pending_classes() if p[0] == 'weapons']\n"
                 "print('OK', len(WEAPON_CLASSES))\n")
     assert last == "OK 7"
+
+
+# ══ V29 B / X22: ósnertanlegar verur stöðva ekki skot ═
+def _intangible_setup(run, kind):
+    """(vera í ósnertanlega ástandinu, fall sem lýkur ástandinu) úr alvöru runi."""
+    pos = run.player.pos
+    if kind == "giljagaur":
+        e = run.spawn_enemy("giljagaur", pos, elite=True)
+        e.fsm.set_state("hidden")
+        return e, lambda: e.fsm.set_state("seek")
+    e = run.spawn_enemy(kind, pos)
+    if kind == "hverafugl":
+        e.under = True
+        return e, lambda: setattr(e, "under", False)
+    if kind == "svipur":
+        e.gone = True
+        return e, lambda: setattr(e, "gone", False)
+    if kind == "bjugnakraekir":
+        e.fsm.set_state("hang")
+        return e, lambda: e.fsm.set_state("down")
+    raise AssertionError(kind)
+
+
+def _shoot_through(run, front, behind):
+    """Skot Sunnu eftir línu í gegnum `front` að `behind` (CollisionSystem án veggja)."""
+    from pygame.math import Vector2
+    from solhvorf.combat.collision import CollisionSystem
+    from solhvorf.entities.projectile import Projectile
+    events = []
+
+    class Bus:
+        def emit(self, event, **data):
+            events.append(event)
+
+    cs = CollisionSystem(None, Bus())
+    front.pos, behind.pos = Vector2(100, 100), Vector2(140, 100)
+    cs.rebuild([front, behind])
+    p = Projectile()
+    p.reset((60, 100), (300, 0), 3, "player", 2.0, 200.0, source=run.player)
+    cs.step_projectiles([p], [front, behind], run.player, 0.5)
+    return p, events
+
+
+@pytest.mark.parametrize("kind", ["hverafugl", "svipur", "bjugnakraekir", "giljagaur"])
+def test_intangible_creature_lets_projectile_through(kind):
+    from solhvorf.scenes.base import new_run, protect
+    game = _new_game()
+    try:
+        run = new_run(game, biome=3 if kind == "giljagaur" else 1)
+        protect(run)
+        e, end_state = _intangible_setup(run, kind)
+        behind = run.spawn_enemy("draugur", run.player.pos)
+        behind.max_hp = behind.hp = 99
+        e.max_hp = e.hp = 99
+        assert e.intangible and not behind.intangible
+        p, events = _shoot_through(run, e, behind)
+        assert e.hp == 99 and behind.hp < 99, kind          # fór í gegn, hitti þá aftari
+        assert id(e) not in p.hit_ids and not p.alive
+        assert "damage_blocked" not in events
+        assert run.collision.deal_damage(e, 3, source=run.player) == 0     # ekkert heldur
+        from solhvorf.combat.collision import CollisionSystem
+        cs = CollisionSystem(None)
+        cs.rebuild([e, behind])
+        assert cs.melee((120, 100), 0.0, 360.0, 40.0) == [behind]          # ekki högg
+        end_state()                                         # ástandinu lokið: hittanleg
+        assert not e.intangible
+        behind.hp = 99
+        p, events = _shoot_through(run, e, behind)
+        assert e.hp < 99 and behind.hp == 99, kind
+        assert "damage_blocked" not in events
+    finally:
+        game.close()
+
+
+def test_runes_skip_intangible():
+    from types import SimpleNamespace
+    from solhvorf.runes import special, v23_runir
+    a = SimpleNamespace(alive=True, dead=False, intangible=True)
+    b = SimpleNamespace(alive=True, dead=False, intangible=False)
+    c = SimpleNamespace(alive=True, dead=False)
+    world = SimpleNamespace(enemies=[a, b, c])
+    assert list(special._alive_enemies(world)) == [b, c]
+    assert list(v23_runir._alive_enemies(world)) == [b, c]
+
+
+def test_enemy_default_not_intangible():
+    from solhvorf.entities.enemies.base import Enemy
+    assert Enemy.intangible is False
+
+
+# ══ V29 A1: fulli listi óvættavalsins í pásu ══════
+class _FakeAddons:
+    def __init__(self, real, names=None, curse=None):
+        self.real, self.names, self._curse = real, names, curse
+
+    def get(self, name):
+        from types import SimpleNamespace
+        if name == "v29_verur" and self.names is not None:
+            return SimpleNamespace(pause_names=lambda: list(self.names))
+        if name == "v24_krossgotur" and self._curse is not None:
+            return SimpleNamespace(curse=lambda: self._curse)
+        return self.real.get(name)
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+def _pause(game, run, names=None, curse=None):
+    import pygame
+    from solhvorf.config import WINDOW
+    from solhvorf.states.pause import PauseState
+    real = run.addons
+    run.addons = _FakeAddons(real, names, curse)
+    try:
+        pause = PauseState(game)
+        pause.enter(run=run)
+        pause.age_ms = 10_000.0
+        surf = pygame.Surface(WINDOW)
+        surf.fill((0, 0, 0))
+        pause.draw(surf, 1.0)
+        rot = pause.rotation_lines(run, room=pause.extra_line_room()
+                                   - len(pause.curse_lines(run)))
+        n_cache = len(pause._rotation_lines)
+        pause.draw(surf, 1.0)
+        assert len(pause._rotation_lines) == n_cache        # úr cache
+        img = pygame.image.tobytes(surf, "RGB")
+        pause.exit()
+        return img, rot, pause
+    finally:
+        run.addons = real
+
+
+NAMES = ["Hurðaskellir", "Útilegumaður", "Bjúgnakrækir", "Skyrgámur"]
+
+
+def test_pause_rotation_line_full_list_and_unchanged_without():
+    from solhvorf import strings
+    from solhvorf.scenes.base import new_run, protect
+    from solhvorf.states.pause import CURSE_LINE_H, CURSE_PAD_X, L as PL
+    game = _new_game()
+    try:
+        run = new_run(game, biome=3)
+        protect(run)
+        base, rot, _ = _pause(game, run)
+        assert rot == []
+        none_img, rot, _ = _pause(game, run, names=[])
+        assert rot == [] and none_img == base
+        img, rot, pause = _pause(game, run, names=NAMES)
+        assert img != base and rot
+        full = "Á kreiki í nótt: Hurðaskellir, Útilegumaður, Bjúgnakrækir og Skyrgámur"
+        assert strings.ROTATION["pause"].format(names="X") == "Á kreiki í nótt: X"
+        assert " ".join(rot) == full                        # öll nöfnin, ekkert stytt
+        font = game.assets.font(PL["run_info"]["size"])
+        max_w = PL["panel_menu"]["rect"][2] - 2 * CURSE_PAD_X
+        assert all(font.size(line)[0] <= max_w for line in rot)
+        # run-upplýsingarnar og línurnar innan panel_menu, undir hnöppunum
+        x, y, w, h = PL["panel_menu"]["rect"]
+        info_y = PL["run_info"]["pos"][1] - CURSE_LINE_H * (len(rot) - 1)
+        btn_bottom = PL["btn_menu"]["rect"][1] + PL["btn_menu"]["rect"][3]
+        assert info_y - 8 >= btn_bottom
+        assert info_y + CURSE_LINE_H * len(rot) + 8 <= y + h
+        assert pause.extra_line_room() == 3
+    finally:
+        game.close()
+
+
+def test_pause_rotation_with_curse_shares_room():
+    """Kvöð (V24) og óvættaval saman: kvöðin fyrst; óvættavalið fær það sem eftir er af
+    rýminu (nöfn tekin aftan af, „… o.fl.“) eða ekkert ef kvöðin fyllir það."""
+    from solhvorf.scenes.base import new_run, protect
+    from solhvorf.world import crossroads as cw
+    game = _new_game()
+    try:
+        run = new_run(game, biome=3)
+        protect(run)
+        for curse in cw.curse_ids():
+            _, rot, pause = _pause(game, run, names=NAMES, curse=curse)
+            run.addons, real = _FakeAddons(run.addons, None, curse), run.addons
+            try:
+                n_curse = len(pause.curse_lines(run))
+            finally:
+                run.addons = real
+            room = pause.extra_line_room() - n_curse
+            assert n_curse >= 1 and len(rot) == min(len(rot), max(0, room)), curse
+            if room > 0:
+                text = " ".join(rot)
+                assert text.startswith("Á kreiki í nótt: Hurðaskellir"), curse
+                assert text.endswith(" o.fl.") or text.endswith(" og Skyrgámur"), curse
+            else:
+                assert rot == [], curse
+    finally:
+        game.close()

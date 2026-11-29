@@ -141,6 +141,12 @@ CURSE_ADDON = "v24_krossgotur"
 CURSE_LINE_H = 18           # bil milli lína (run_info er 16 px letur)
 CURSE_PAD_X = 20            # spássía innan panel_menu hvorum megin
 
+# ── V29 (ákvörðun A1, samsetning bylgju 6) ── fulli listi óvættavalsins undir kvöðinni
+ROTATION_ADDON = "v29_verur"
+ROTATION_PAUSE_DEFAULT = {"pause": "Á kreiki í nótt: {names}", "sep": ", ", "last": " og ",
+                          "more": " o.fl."}
+ROTATION_GAP = 8            # minnsta bil milli línanna og hnappa / brúnar spjaldsins
+
 
 class PauseState(GameState):
     is_overlay = True
@@ -156,6 +162,7 @@ class PauseState(GameState):
         self._runes_img = None
         self._texts = {}
         self._curse_lines = {}           # ── V24 ── kvöð -> línur (cache)
+        self._rotation_lines = {}        # ── V29 ── (nöfn, rými) -> línur (cache)
         self._map_frame = None
         self._quiet = False             # ── V22 (M) ── „Halda áfram“ virkjað í þessum ramma
 
@@ -319,6 +326,7 @@ class PauseState(GameState):
             info += strings.PAUSE["run_info_skammdegi"].format(n=level)
         ri = L["run_info"]
         curse = self.curse_lines(run)                    # ── V24 ── [] án kvaðar
+        curse = curse + self.rotation_lines(run, room=self.extra_line_room() - len(curse))
         info_y = ri["pos"][1] - CURSE_LINE_H * max(0, len(curse) - 1)
         self._blit_text(surf, info, (ri["pos"][0] + off[0], info_y + off[1]), ri["size"],
                         UI["text_dim"])
@@ -356,6 +364,42 @@ class PauseState(GameState):
                 lines = [C["pause_name"].format(name=t["name"]),
                          *wrap_words(font, t["text"], max_w)]
             self._curse_lines[curse] = lines
+        return lines
+
+    # ── V29 (ákvörðun A1, bylgja 6) ── óvættaval ──
+    def extra_line_room(self):
+        """Fjöldi lína sem rúmast undir run-upplýsingunum (kvöð og óvættaval saman): run-
+        upplýsingarnar færast upp um línu fyrir hverja línu umfram eina, en aldrei nær
+        hnappinum „Aðalvalmynd“ en ROTATION_GAP px."""
+        btn = L["btn_menu"]["rect"]
+        top = btn[1] + btn[3] + ROTATION_GAP
+        return 1 + max(0, (L["run_info"]["pos"][1] - top) // CURSE_LINE_H)
+
+    def rotation_lines(self, run=None, room=None):
+        """Línur óvættavalsins í pásu: [] nema óvættaval sé virkt (viðbótin v29_verur);
+        „Á kreiki í nótt: {nöfn}“ með ÖLLUM nöfnunum, vafið orð fyrir orð innan panel_menu
+        eins og kvöðin. Rúmist það ekki í `room` línum (kvöð tekur sitt fyrst) eru nöfn
+        tekin aftan af („… o.fl.“, minnst eitt); room ≤ 0 gefur []. Í cache."""
+        run = self.run if run is None else run
+        get = getattr(getattr(run, "addons", None), "get", None)
+        addon = get(ROTATION_ADDON) if get is not None else None
+        fn = getattr(addon, "pause_names", None)
+        names = tuple(fn()) if fn is not None else ()
+        room = self.extra_line_room() if room is None else room
+        if not names or room <= 0:
+            return []
+        key = (names, room)
+        lines = self._rotation_lines.get(key)
+        if lines is None:
+            from ..world.rotation import banner_text
+            T = dict(ROTATION_PAUSE_DEFAULT)
+            T.update(getattr(strings, "ROTATION", None) or {})
+            font = self.game.assets.font(L["run_info"]["size"])
+            max_w = L["panel_menu"]["rect"][2] - 2 * CURSE_PAD_X
+            text = banner_text(names, {**T, "banner": T["pause"]},
+                               fits=lambda t: len(wrap_words(font, t, max_w)) <= room)
+            lines = wrap_words(font, text, max_w)[:room]
+            self._rotation_lines[key] = lines
         return lines
 
     def rune_ids(self, run=None):

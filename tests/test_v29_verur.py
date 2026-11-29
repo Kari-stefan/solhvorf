@@ -652,10 +652,10 @@ def test_rotation_on_after_one_run_and_banner():
             assert set(d.pool) == want
             assert a.shown and a.shown[-1] == a.banner_for(biome)
             text = a.shown[-1]
-            assert text.startswith("Á kreiki í nótt: ")
-            assert hud_w.size(text)[0] <= addon_mod.BANNER_MAX_W
+            assert text.startswith("Á kreiki: ")           # ── samsetning bylgju 6 (A1) ──
+            assert hud_w.size(text)[0] <= addon_mod.BANNER_MAX_W == 648
             names = [strings.ENEMY_NAMES[e] for e in chosen if e != ROT["signature"][biome]]
-            body = text[len("Á kreiki í nótt: "):]
+            body = text[len("Á kreiki: "):]
             if body.endswith(" o.fl."):
                 shown = body[:-len(" o.fl.")].split(", ")
                 assert " og " not in body and 1 <= len(shown) < len(names)
@@ -669,12 +669,13 @@ def test_rotation_on_after_one_run_and_banner():
 
 def test_banner_text_format_and_shortening():
     text = strings.ROTATION
-    assert R.banner_text(["A"], text) == "Á kreiki í nótt: A"
-    assert R.banner_text(["A", "B", "C"], text) == "Á kreiki í nótt: A, B og C"
-    assert R.banner_text(["A", "B", "Ccccc"], text, fits=lambda t: len(t) <= 28) == \
-        "Á kreiki í nótt: A, B o.fl."
+    # ── samsetning bylgju 6 (V29 A1): forskeytið „Á kreiki: “ (var „Á kreiki í nótt: “) ──
+    assert R.banner_text(["A"], text) == "Á kreiki: A"
+    assert R.banner_text(["A", "B", "C"], text) == "Á kreiki: A, B og C"
+    assert R.banner_text(["A", "B", "Ccccc"], text, fits=lambda t: len(t) <= 21) == \
+        "Á kreiki: A, B o.fl."
     assert R.banner_text(["Aaaa", "B"], text, fits=lambda t: False) == \
-        "Á kreiki í nótt: Aaaa o.fl."
+        "Á kreiki: Aaaa o.fl."
     assert R.banner_names(("draugur", "tilberi", "afturganga"), 1, fresh=("afturganga",)) \
         == ["afturganga", "tilberi"]
 
