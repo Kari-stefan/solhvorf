@@ -34,12 +34,13 @@ from .. import strings
 from ..config import BOSSES, FIXED_DT, KEYS, SCALE, WINDOW
 from .invariants import find_run
 
-SIEGE_RANGE_PX = {"atgeir": 26, "sax": 18, "slongva": 140, "stafur": 30}
+# ── V28 ── nýju vopnin þrjú
+SIEGE_RANGE_PX = {"atgeir": 26, "sax": 18, "slongva": 140, "stafur": 30, "rimmugygur": 28, "bogi": 140, "fotbitur": 22}
 SIEGE_RANGE_DEFAULT_PX = 30         # vopn sem er ekki í töflunni
 SIEGE_RANGE_TOL_PX = 8
 SIEGE_RMB_STEPS = 90
 SIEGE_DASH_CHANCE = 0.01
-SIEGE_RELEASE_MS = {}               # vopn -> ms; V28 bætir Rimmugýg og Boga við (G3.3)
+SIEGE_RELEASE_MS = {"rimmugygur": 600, "bogi": 720}   # ── V28 ── vopn -> ms (G3.3)
 SIEGE_MAX_S = 180                   # Bossinn drepinn eftir þetta (leiktími bardagans)
 SIEGE_PHASE_S = 60                  # fasi óbreyttur svona lengi: HP á þröskuld + 1
 SIEGE_BRAZIER_S = 30                # eldstæði salarins kveikt á þessum fresti

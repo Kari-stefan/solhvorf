@@ -396,9 +396,9 @@ ACHIEVEMENTS = {
                                   "lýsi (samtals)."},
     "stone_garden": {"name": "Steingarður",
                      "condition": "Láttu Nátttröllið daga uppi þrisvar í sama bardaga."},
-    "collector": {"name": "Vopnasafnari", "condition": "Opnaðu öll 4 vopn."},
-    "master": {"name": "Meistari allra vopna",
-               "condition": "Kláraðu run með hverju vopnanna fjögurra."},
+    # ── V28 ── sjö vopn
+    "collector": {"name": "Vopnasafnari", "condition": "Opnaðu öll 7 vopn."},
+    "master": {"name": "Meistari allra vopna", "condition": "Kláraðu run með hverju vopnanna sjö."},
     "before_dawn": {"name": "Fyrir sólarupprás",
                     "condition": "Kláraðu run á innan við 15:00."},
     "rune_master": {"name": "Rúnameistari", "condition": "Vertu með 6 rúnir í einu runi."},
@@ -849,3 +849,6 @@ CLI["audio_dump"] = ("skrifar hvert hljóð sem WAV (DIR/<id>.wav), blöndurnar 
 CLI["fresh"] = ("með --smoke: hlið á efni eru á og vistunin er ný (í minni), eins og nýr "
                 "leikmaður sér leikinn")
 SMOKE_REPORT["sound_line"] = "hljóð {id}: beðið {asked}, spilað {played}, fellt {dropped}"
+# ── V28 (ákvörðun A, samsetning bylgju 6) ── --smoke-weapon-offset K
+CLI["smoke_weapon_offset"] = ("með --smoke: vopnahringurinn hliðrast um K (vopn runs n er "
+                              "SMOKE_WEAPON_CYCLE[(n + K) mod 11]; 8 gefur nýju vopnin þrjú fyrst)")

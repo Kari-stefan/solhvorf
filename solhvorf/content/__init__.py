@@ -122,6 +122,17 @@ def load_class(spec):
     return getattr(importlib.import_module(f"{_ROOT}.{module}"), name)
 
 
+def _initializing(spec):
+    """── V28 ── True ef eining strengsins "eining:Klasi" er í miðjum innflutningi og
+    klasinn er ekki enn til (t.d. `import solhvorf.combat.v28_vopn` á undan
+    `combat.weapons`): bind_classes sleppir honum þá, og einingin bindur sjálf neðst."""
+    module, _, name = spec.partition(":")
+    mod = sys.modules.get(f"{_ROOT}.{module}")
+    if mod is None or hasattr(mod, name):
+        return False
+    return bool(getattr(getattr(mod, "__spec__", None), "_initializing", False))
+
+
 def bind_classes(attr, table):
     """Kallað neðst í einingu klasatöflu (`entities/enemies`, `runes`, `combat/weapons`,
     `entities/bosses`): taflan er tilbúin, og klasar sem bíða hennar eru sóttir og
@@ -130,12 +141,17 @@ def bind_classes(attr, table):
     waiting = [p for p in _PENDING if p[0] == attr]
     for item in waiting:
         _, key, spec = item
+        if item not in _PENDING:        # ── V28 ── þegar bundinn (bind_classes innan úr
+            continue                    # einingunni sem load_class flutti inn)
+        if _initializing(spec):         # ── V28 (ákvörðun B, bylgja 6) ── hringvísun:
+            continue                    # bíður næsta bind_classes (neðst í einingunni)
         cls = load_class(spec)
         current = table.get(key)
         if current is not None and current is not cls:
             raise ValueError(f"{key!r} er þegar annar klasi í {attr}")
         table[key] = cls
-        _PENDING.remove(item)
+        if item in _PENDING:
+            _PENDING.remove(item)
 
 
 def pending_classes():

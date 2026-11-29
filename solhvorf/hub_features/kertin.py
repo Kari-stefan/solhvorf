@@ -282,7 +282,7 @@ class Kertin(HubFeature):
     def draw_panel_overlay(self, panel_id, surf):
         if panel_id != "weapons":
             return
-        from ..states.hub import WEAPON_ORDER, weapon_row_rect
+        from ..states.hub import WEAPON_ORDER
         from ..ui.widgets import draw_text
         best = skammdegi.state(self.save)[2]
         if not best:
@@ -293,7 +293,9 @@ class Kertin(HubFeature):
             n = best.get(wid, 0)
             if n < 1:
                 continue
-            rect = weapon_row_rect(i)
+            rect = self.hub.weapon_row_at(i)   # ── V28 ── skrun
+            if rect is None:
+                continue
             draw_text(surf, assets, S["weapon_best"].format(n=n),
                       (rect.right - WEAPON_TAG["dx"], rect.y + WEAPON_TAG["dy"]),
                       WEAPON_TAG["size"], PALETTE["y"], "right")

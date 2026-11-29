@@ -44,7 +44,9 @@ MS_PER_S = 1000.0
 SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
 SMOKE_SKIP_STEPS = 450                  # --smoke: skiptitikk á 450 skrefa fresti (smoke_tick)
 SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs fer í hring
-SMOKE_WEAPON_CYCLE = tuple(WEAPONS)     # --smoke: vopn hvers nýs runs fer í hring (lota 4)
+# ── V28 ── --smoke: vopn hvers nýs runs fer í hring; gömlu fjögur tvisvar, svo nýju vopnin
+SMOKE_BASE_WEAPONS = ("atgeir", "sax", "slongva", "stafur") * 2   # ── V28 ── gömlu fjögur tvisvar
+SMOKE_WEAPON_CYCLE = SMOKE_BASE_WEAPONS + tuple(w for w in WEAPONS if w not in SMOKE_BASE_WEAPONS)
 SMOKE_BOSSES = ("natttroll", "jolakottur", "gryla")   # röð í --smoke-report
 SMOKE_MODES = ("boss", "explore")      # --smoke: hamur runs n (oddatala Boss, slétt könnun)
 SMOKE_CROSSROADS_SALT = 0xC0DE          # ── V24 B ── val smoke á Krossgötum (eigið slembi)
@@ -150,6 +152,7 @@ class Game:
         self._smoke_overlay = None     # yfirlag sem smoke-tikkið sá síðast ofan á RunState
         # v3 · V06: --smoke-seed, --invariants og --smoke-siege (aðeins í smoke)
         self.smoke_seed = None         # seed allra runa og botsins (None = fallback_seed)
+        self.smoke_weapon_offset = 0   # ── V28 ── --smoke-weapon-offset K: hliðrun vopnahringsins
         self.invariants = None         # qa.invariants.Invariants
         self.siege = None              # qa.siege.SiegeDirector
         self._seed_rng = random.SystemRandom()
@@ -806,7 +809,8 @@ class Game:
                 biome_index = SMOKE_BIOME_CYCLE[self.smoke_runs % len(SMOKE_BIOME_CYCLE)]
         kwargs = {}
         if self.smoke:
-            kwargs["weapon"] = SMOKE_WEAPON_CYCLE[self.smoke_runs % len(SMOKE_WEAPON_CYCLE)]
+            kwargs["weapon"] = SMOKE_WEAPON_CYCLE[(self.smoke_runs + self.smoke_weapon_offset)
+                                                % len(SMOKE_WEAPON_CYCLE)]     # ── V28 ──
             self.smoke_runs += 1
             if self.smoke_stats is not None:
                 self.smoke_stats["mode_runs"][self.smoke_mode()] += 1

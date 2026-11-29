@@ -459,3 +459,10 @@ class Fotbitur(Weapon):
 
 
 V28_CLASSES = {"rimmugygur": Rimmugygur, "bogi": Bogi, "fotbitur": Fotbitur}
+
+# ── V28 (ákvörðun B, samsetning bylgju 6) ── Sé þessi eining flutt inn á undan
+# combat.weapons bíða klasarnir hér í content._PENDING (einingin var í miðjum innflutningi
+# þegar weapons batt töfluna); þeir eru bundnir núna þegar þeir eru til.
+from ..content import bind_classes as _bind_classes   # noqa: E402
+from .weapons import WEAPON_CLASSES as _WEAPON_CLASSES   # noqa: E402
+_bind_classes("weapons", _WEAPON_CLASSES)

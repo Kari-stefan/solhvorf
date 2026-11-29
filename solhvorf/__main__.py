@@ -5,6 +5,7 @@ python -m solhvorf [--headless] [--smoke N [--smoke-report]] [--benchmark [--aud
                [--audio-dump DIR]
                [--no-addons | --addons A,B]
                [--invariants] [--smoke-seed S] [--smoke-siege] [--smoke-nodraw]   (með --smoke)
+               [--smoke-weapon-offset K]   (V28, með --smoke: vopnahringurinn hliðrast um K)
                [--fresh]   (V21, með --smoke: hlið á efni á og ný vistun í minni)
                [--skammdegi N]   (V26, með --smoke: Skammdegi N opið og valið)
                [--play [N] ...]   (V17: heiðarlegi botinn; rofarnir í solhvorf/sim/play.py)
@@ -45,6 +46,8 @@ def parse_args(argv=None):
     parser.add_argument("--smoke-seed", type=int, metavar="S", default=None,
                         help=CLI["smoke_seed"])
     parser.add_argument("--smoke-siege", action="store_true", help=CLI["smoke_siege"])
+    parser.add_argument("--smoke-weapon-offset", type=int, metavar="K", default=0,  # ── V28 ──
+                        help=CLI.get("smoke_weapon_offset"))
     parser.add_argument("--smoke-nodraw", action="store_true", help=CLI["smoke_nodraw"])
     parser.add_argument("--fresh", action="store_true",              # ── V21 ──
                         help=CLI.get("fresh"))
@@ -145,6 +148,7 @@ def _dispatch(args):
         if args.skammdegi is not None and args.smoke is not None:
             from solhvorf.world import skammdegi
             skammdegi.force(game.save_data, args.skammdegi)
+        game.smoke_weapon_offset = args.smoke_weapon_offset if args.smoke is not None else 0  # ── V28 ──
         code = game.run(smoke_steps=args.smoke, screenshot=args.screenshot,
                         invariants=args.invariants, siege=args.smoke_siege,
                         seed=args.smoke_seed, draw=not args.smoke_nodraw)

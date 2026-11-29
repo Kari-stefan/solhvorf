@@ -52,13 +52,7 @@ SKILLS = {
 SKILL_ORDER = tuple(SKILLS)
 
 # ══ Vopnaprófílar: fjarlægð (lo, hi) í px frá miðju skotmarks og sérárás ══
-PROFILES = {
-    "atgeir": {"kind": "melee", "lo": 22.0, "hi": 28.0, "rmb": "throw", "dash_gap": False},
-    "sax": {"kind": "melee", "lo": 10.0, "hi": 20.0, "rmb": "knives", "dash_gap": True},
-    "slongva": {"kind": "ranged", "lo": 110.0, "hi": 170.0, "rmb": "ember",
-                "dash_gap": False},
-    "stafur": {"kind": "melee", "lo": 28.0, "hi": 34.0, "rmb": "arrow", "dash_gap": False},
-}
+from .policy import WEAPON_PROFILES as PROFILES  # noqa: E402  ── V28 ──
 DEFAULT_PROFILE = {"kind": "melee", "lo": 22.0, "hi": 28.0, "rmb": "none", "dash_gap": False}
 
 # ══ Tölur botsins (stýra aðeins botinum, ekki spiluninni) ══
@@ -423,8 +417,9 @@ class Bot:
         self.rng = rng
         self.keys = KeyState()
         self.nav = Nav()
-        from .policy import OverlayPolicy
+        from .policy import OverlayPolicy, WeaponTactics
         self.policy = OverlayPolicy(self)
+        self.tactics = WeaponTactics(self)          # ── V28 ── vopn á slepptu og vörn
         self.replan_steps = max(1, int(round(self.cfg["replan_ms"] / (FIXED_DT * 1000.0))))
         self.reaction_s = self.cfg["reaction_ms"] / 1000.0
         self.last_step = -10 ** 9
@@ -860,8 +855,9 @@ class Bot:
                 self.interact_step = snap.step
                 if goal_prop.kind == "merchant":
                     self.visited_merchant.add((snap.floor_key, goal_prop.key))
-        return Action(self.keys, move=self._moves(move_dir), aim=aim, lmb=lmb, rmb=rmb,
-                      taps=taps)
+        act = Action(self.keys, move=self._moves(move_dir), aim=aim, lmb=lmb, rmb=rmb,
+                     taps=taps)
+        return self.tactics.adjust(snap, tgt, targets, threats, act)    # ── V28 ──
 
     def _track_stall(self, snap, move_dir):
         """Hreyfist Sunna ekki þótt hún reyni (fast við horn): hnikað í 0,6 s."""
