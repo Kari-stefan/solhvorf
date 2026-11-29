@@ -92,14 +92,15 @@ EXPECTED = {
     "boss_ids": ("natttroll", "jolakottur", "gryla"),
     # Pool 2. og 3. hæðar (vera: vægi); ICE_IDS og CAVE_IDS leiðast af þeim.
     "pools": {
-        2: {"nykur": 3, "skoffin": 3, "skotta": 2, "draugur": 2, "tilberi": 1},
+        2: {"nykur": 3, "skoffin": 3, "skotta": 2, "draugur": 2, "tilberi": 1,
+            "svipur": 2, "skeljaskrimsli": 2},
         3: {"stufur": 3, "hurdaskellir": 2, "ketkrokur": 3, "skoffin": 1, "skotta": 1,
-            "utilegumadur": 1},
+            "utilegumadur": 1, "bjugnakraekir": 2, "skyrgamur": 2},
     },
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
                     "show_jolakottur", "show_natttroll", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
-                    "vfx"),
+                    "v29_verur", "vfx"),
 }
