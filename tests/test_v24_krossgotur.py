@@ -140,7 +140,9 @@ def test_locked_curses_never_drawn_with_gating():
             assert c not in LOCKED
     # Kvaðirnar tvær opnast með Bolanum (V21: reg.unlock("kvod", id, "boli_slain", nafn))
     from solhvorf.meta import unlocks as U
-    assert U.items_of("boli_slain")[-2:] == [("kvod", "brothaett"), ("kvod", "gustur")]
+    # X21 (samsetning b6): V29 opnar Svip líka með Bolanum (efnispakkinn á eftir V24)
+    assert U.items_of("boli_slain") == [("kvod", "brothaett"), ("kvod", "gustur"),
+                                        ("enemy", "svipur")]
     assert U.item_name("kvod", "brothaett") == "Brothætt"
     game.save_data["meta"]["unlocks"] += ["kvod:brothaett", "kvod:gustur"]
     assert cw.open_curses(game) == list(CURSES)
