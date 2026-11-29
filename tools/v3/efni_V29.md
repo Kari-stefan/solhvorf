@@ -23,6 +23,6 @@ Afturganga, Hverafugl, Svipur, Skeljaskrímsli, Bjúgnakrækir, Skyrgámur.
 
 ## Borði óvættavalsins
 
-- Snið: `Á kreiki í nótt: {nöfn}` (nöfn veranna utan einkennisverunnar, `, ` á milli og ` og ` á undan þeirri síðustu).
-- Borðinn má ekki vera breiðari en 728 px í borðaletrinu (annars skarast hann við HUD; mælt í bylgju 5). Sé hann breiðari: taktu nöfn aftan af listanum þar til `Á kreiki í nótt: {nöfn} o.fl.` rúmast (þá `, ` á milli allra nafna og ekkert ` og `). Minnst eitt nafn er alltaf sýnt.
+- Snið borðans: `Á kreiki: {nöfn}` (nöfn veranna utan einkennisverunnar, `, ` á milli og ` og ` á undan þeirri síðustu). Fullur listinn stendur í pásu: `Á kreiki í nótt: {nöfn}` (ákvörðun eftir skil V29: 720 px borði lá ofan á lýsistölunni).
+- Borðinn má ekki vera breiðari en 648 px í borðaletrinu (annars liggur hann ofan á lýsistölunni). Sé hann breiðari: taktu nöfn aftan af listanum þar til `Á kreiki: {nöfn} o.fl.` rúmast (þá `, ` á milli allra nafna og ekkert ` og `). Minnst eitt nafn er alltaf sýnt.
 - Nýopnuð vera hæðarinnar (forgangur V21) stendur fremst í listanum, svo hún detti aldrei út við styttingu.
