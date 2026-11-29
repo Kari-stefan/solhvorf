@@ -1415,6 +1415,9 @@ def creature_stats(enemy_id):
         if base == enemy_id:
             elite = ename
             where.append(f"Elite {b}. hæðar: {ename}")
+    for vid, v in getattr(c, "ELITE_VARIANTS", {}).items():     # V25 (X16): aðeins afbrigði
+        if v.get("base") == enemy_id and not where:
+            where.append(f"Elite {v['floor']}. hæðar: {s.ELITE_VARIANTS[vid]['name']}")
     where += _sources(enemy_id)
     stats = [("HP", "ódrepandi" if e.get("hp") is None else fmt_num(e["hp"])),
              ("Hraði", "kyrr" if not e.get("speed") else f"{fmt_num(e['speed'])} px/s")]

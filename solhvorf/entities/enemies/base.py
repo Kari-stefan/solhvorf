@@ -287,7 +287,8 @@ class Enemy(Actor):
         self.cancel_attack()
         self.death_ms = 0.0
         self._emit("enemy_killed", enemy_id=self.enemy_id, elite=self.elite, lit=self.lit,
-                   had_loot=self.has_loot, pos=Vector2(self.pos))
+                   had_loot=self.has_loot, pos=Vector2(self.pos),
+                   variant=getattr(self, "variant_id", None))       # ── V25 ──
         self.drop_loot()
 
     def drop_loot(self):

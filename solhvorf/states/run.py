@@ -61,6 +61,7 @@ from ..core.pool import ObjectPool
 from ..core.rng import mix_seed
 from ..entities.bosses import BOSS_CLASSES
 from ..entities.enemies import ENEMY_CLASSES
+from ..entities.enemies.v25_elites import ELITE_CLASSES     # ── V25 ──
 from ..entities.enemies.base import HEART_HP
 from ..entities.enemies.utilegumadur import STONE_COLOR, STONE_RADIUS
 from ..entities.pickup import Pickup
@@ -559,6 +560,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
 
         # Eldstæði (kveikt í byrjunarherbergi ef biome.prelit) og tunnur.
         self._reset_floor_objects()
+        self.floor_elite()                  # ── V25 ── Elite hæðarinnar reiknað einu sinni (ctx)
         if self.player.lantern.empty and not self.player.dead:
             self._shadow_ms = 0.0       # lýsið enn 0: 8 s niðurtalningin byrjar aftur
         bus = self._bus
@@ -709,11 +711,15 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
     def spawn_enemy(self, enemy_id, pos, elite=False):
         """Ný vera í spawn_queue; fer í enemies (og entities) í lok skrefs (kafli 24).
         V22: enemy_spawned (hljóðið spawn), ekki fyrir Skuggabaldur."""
-        enemy = ENEMY_CLASSES[enemy_id](self, Vector2(pos), biome_index=self.ctx.biome_index,
-                                        elite=elite)
+        # ── V25 ── Elite-afbrigði (auðkenni í ELITE_CLASSES) fær sinn klasa; enemy_spawned
+        # ber enemy_id grunnverunnar og variant (eins og enemy_killed)
+        classes = ELITE_CLASSES if elite and enemy_id in ELITE_CLASSES else ENEMY_CLASSES
+        enemy = classes[enemy_id](self, Vector2(pos), biome_index=self.ctx.biome_index,
+                                  elite=elite)
         self.spawn_queue.append(enemy)
         if enemy_id != SHADOW_ID:                       # ── V22 ──
-            self._emit("enemy_spawned", enemy_id=enemy_id, pos=Vector2(pos))
+            self._emit("enemy_spawned", enemy_id=enemy.enemy_id, pos=Vector2(pos),
+                       variant=getattr(enemy, "variant_id", None))
         return enemy
 
     def spawn_boss(self, boss_id, pos):

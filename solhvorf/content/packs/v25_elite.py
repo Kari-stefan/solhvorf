@@ -11,9 +11,8 @@
   pool, biome 1 og 3, `unlock=None`), með eigið grid (24 × 24 og 16 × 16) og regluspjald.
 - Opnanir: afbrigðin sex sem eru ekki sjálfgildi, `reg.unlock("elite", id, afrek, nafn)`.
 
-Textar regluspjaldanna eiga að koma úr `tools/v3/efni_V25.md` (aðallotan skrifar þá);
-skjalið var ekki til þegar pakkinn var smíðaður, svo spjöldin nota nafn og orðréttan borða
-verunnar (CARDS hér fyrir neðan) þar til aðallotan setur textann sinn inn.
+Textar regluspjaldanna (CARDS hér fyrir neðan) eru textar aðallotunnar, orðréttir
+(samsetning bylgju 5, ákvörðun V25 A).
 """
 
 # ── Tölur reglnanna (stillanlegar; próf lesa þær héðan, ekki bókstafi) ──
@@ -101,11 +100,14 @@ NEW_ENEMIES = {
     },
 }
 
-# Regluspjöldin (titill, lína). Bráðabirgða: nafnið og orðréttur borði verunnar, þar til
-# textinn úr tools/v3/efni_V25.md kemur (sjá docstring).
+# Regluspjöldin (titill, lína): textar aðallotunnar (samsetning b5, ákvörðun V25 A).
 CARDS = {
-    "tilberamodir": ("Tilberamóðir", "Tilberarnir færa henni þýfið."),
-    "gattathefur": ("Gáttaþefur", "Hann þefar þig uppi."),
+    "tilberamodir": ("Tilberamóðir",
+                     "Tilberar færa henni lýsið þitt og það læknar hana. "
+                     "Dreptu þá á leiðinni heim."),
+    "gattathefur": ("Gáttaþefur",
+                    "Hann dregur þig að sér með innsoginu og bítur. "
+                    "Dash-aðu burt áður en hann bítur."),
 }
 
 SPRITES = {
