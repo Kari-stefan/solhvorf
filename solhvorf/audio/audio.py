@@ -39,6 +39,22 @@ v3 · V22 (hljóð fyrir það sem þegir, tilbrigði):
 - `set_loop(rás, lykkja, fade_ms)`: lykkja á frátekinni rás, styrkur sfx × master × fade
   (V22: `heartbeat` á rás 7 meðan Sunna á eitt líf). `descend` við `floor_entered` frá
   annarri hæð runs (`_floors_in_run`, núllstillt við `run_started`).
+
+v3 · V30 (tónlist II og stingers):
+- Stingers (v30_stingers.py): `sting_sigur` og `sting_daudi` við `run_ended` (í stað
+  `victory` og `game_over`), `sting_innsigli` við innsigli (í stað `seal`), `sting_afrek`
+  við `achievement_unlocked` (í stað `rune`); `sting_run`, `sting_haed` og
+  `sting_boss_<id>` eru seinkaðar spilanir í `_delayed` (klukka `update`): `sting_run`
+  í næsta `update` eftir `run_started`, `sting_haed` STING_FLOOR_DELAY_MS eftir
+  `floor_entered` á 2. hæð runs og síðar (á eftir `descend`), `sting_boss_<id>`
+  `intro_ms` − STING_BOSS_LEAD_MS eftir `boss_started` svo það endi þegar bardaginn
+  hefst. `_delayed` er hreinsað við `stop()`, `run_started` og `run_ended`.
+- Boss-lag (music.BOSS_TRACKS): sé það tilbúið við `boss_started` dofnar lag hæðarinnar í
+  `lok` meðan innkoman stendur og Boss-lagið fer af stað í fasa 1 þegar hún er búin
+  (`intro_ms`); `boss_layer` fer þá ekki af stað og rás 1 er slagverki lagsins.
+  Annars spilar `boss_layer` allan bardagann eins og í V15. `boss_phase` velur fasa.
+- `dogun` hefst STING_SIGUR_MS eftir `run_ended` victory (þegar `sting_sigur` er búið).
+- Forsmíði (music.FLOOR_PREFETCH): Boss hæðarinnar og næsta svæði við `floor_entered`.
 """
 
 import random
@@ -49,6 +65,7 @@ from .. import content, strings
 from ..config import AUDIO, BOSSES, LAMP
 from . import policy, sounds
 from .music import BIOME_TRACKS, BOSS_TRACKS, PAUSE_GAIN, MusicPlayer      # v3 · V15
+from .music import FLOOR_PREFETCH, LOK, VICTORY_TRACK                     # v3 · V30
 
 MUSIC_CHANNEL = policy.DRONE_CHANNEL
 BOSS_CHANNEL = policy.BOSS_CHANNEL
@@ -99,14 +116,24 @@ EVENT_SOUNDS = (
     ("boss_started", None, "boss_intro"),
     ("telegraph", None, "telegraph"),
     ("shadow_appeared", None, "shadow"),
-    ("achievement_unlocked", None, "rune"),
+    ("achievement_unlocked", None, "sting_afrek"),     # v3 · V30 (var rune)
     # ── V10 ── svörun þegar eitthvað virkar ekki (V22: eigin hljóð)
     ("damage_blocked", None, "immune"),
     ("flare_denied", None, "ui_deny"),
     ("special_denied", None, "ui_deny"),
     ("brazier_denied", None, "ui_deny"),
 )
-RUN_END_SOUNDS = {"victory": "victory", "death": "game_over"}
+RUN_END_SOUNDS = {"victory": "sting_sigur", "death": "sting_daudi"}   # v3 · V30
+
+# ── V30 ── stingers og tónlist eftir atburðum
+STING_RUN_ID = "sting_run"
+STING_FLOOR_ID = "sting_haed"
+STING_FLOOR_DELAY_MS = 700.0         # á eftir fótatakinu descend (V22)
+STING_BOSS_PREFIX = "sting_boss_"
+STING_BOSS_LEAD_MS = 2000.0          # stefið endar þegar bardaginn hefst (intro_ms)
+STING_SIGUR_ID = "sting_sigur"
+STING_SIGUR_MS = 4000.0              # lengd sting_sigur: dogun hefst þá
+DELAY_PLAY, DELAY_TRACK, DELAY_BOSS = "play", "track", "boss"
 
 
 # ── V22 ── val eftir gögnum atburðar: fall(gögn) → id eða None (grunn-id heldur)
@@ -132,7 +159,7 @@ def _resolve_room_clear(data):
     if data.get("gate"):
         return "gate_open"
     if data.get("seal"):
-        return "seal"
+        return "sting_innsigli"                  # v3 · V30 (var seal)
     return None
 
 
@@ -195,6 +222,9 @@ class AudioManager:
         self._loops = {}                 # rás → {"id", "gain", "target", "rate", "on"}
         self._floors_in_run = 0
         self._run_weapon = None          # vopn runsins (run_started), fyrir resolve
+        # v3 · V30: seinkaðar spilanir og Boss-lag sem bíður innkomunnar
+        self._delayed = []               # [(klukka_ms, tegund, gildi)]
+        self._boss_pending = None        # Boss-lag sem fer af stað eftir innkomu
         self.player = MusicPlayer(self) if self.enabled else None
         if self.enabled and events is not None:
             self._subscribe(events)
@@ -306,7 +336,8 @@ class AudioManager:
         try:
             mv = self._music_volume() * self._duck
             pygame.mixer.Channel(MUSIC_CHANNEL).set_volume(mv * self._music_gain)
-            pygame.mixer.Channel(BOSS_CHANNEL).set_volume(mv * self._boss_gain)
+            if self.player is None or not self.player.owns_perc_channel():   # V30
+                pygame.mixer.Channel(BOSS_CHANNEL).set_volume(mv * self._boss_gain)
             if self.player is not None:
                 self.player.refresh_volumes(mv)
             sv = self._sfx_volume()
@@ -571,6 +602,8 @@ class AudioManager:
         ms = float(dt) * MS_PER_S
         self.clock_ms += ms
         try:
+            if self._delayed:                            # v3 · V30
+                self._run_delayed()
             self._clean_plays()
             self._update_music(ms)
             self._update_boss(ms)
@@ -596,6 +629,8 @@ class AudioManager:
         self._loops = {}                               # v3 · V22
         self.track = None                              # v3 · V15
         self._duck = 1.0
+        self._delayed = []                             # v3 · V30
+        self._boss_pending = None
         try:
             if self.player is not None:
                 self.player.stop()
@@ -685,12 +720,19 @@ class AudioManager:
 
     # ── Lög (v3 · V15) ────────────────────────────
     def set_track(self, track_id):
-        """Lag tónlistarinnar (music.TRACKS, eftir TRACK_FALLBACK: "badstofa" →
-        "valmynd" í ástandinu hvild; None = þögn). Sama lag: aðeins ástandið breytist,
-        lagið er ekki endurræst. Annað lag: það gamla dofnar út, svo ræsist það nýja
-        (þegar það er smíðað). Lag sem er ekki til þagnar (aðeins drón)."""
+        """Lag tónlistarinnar (music.TRACKS; None = þögn). Sama lag: aðeins ástandið
+        breytist, lagið er ekki endurræst. Annað lag: það gamla dofnar út, svo ræsist það
+        nýja (þegar það er smíðað). Lag sem er ekki til þagnar (aðeins drón). V30:
+        seinkuð lagaskipti (dogun, Boss-lag) sem bíða falla niður."""
         if not self.enabled or self.player is None:
             return
+        self._delayed = [d for d in self._delayed if d[1] not in (DELAY_TRACK, DELAY_BOSS)]
+        self._boss_pending = None
+        if self.player.hold is not None:
+            self.player.hold = None
+        self._set_track(track_id)
+
+    def _set_track(self, track_id):
         self.track = track_id
         try:
             self.player.set_track(track_id)
@@ -718,6 +760,39 @@ class AudioManager:
             self._refresh_volumes()
         except Exception:
             self._disable()
+
+    # ── Seinkaðar spilanir (v3 · V30) ─────────────
+    def _after(self, ms, kind, value):
+        """`value` (hljóð, lag eða Boss-lag eftir `kind`) eftir `ms` ms á klukku update."""
+        if not self.enabled:
+            return
+        self._delayed.append((self.clock_ms + max(0.0, float(ms)), kind, value))
+
+    def _run_delayed(self):
+        now = self.clock_ms + TIME_EPS_MS
+        due = [d for d in self._delayed if d[0] <= now]
+        if not due:
+            return
+        self._delayed = [d for d in self._delayed if d[0] > now]
+        for _at, kind, value in sorted(due, key=lambda d: d[0]):
+            if kind == DELAY_PLAY:
+                self.play(value)
+            elif kind == DELAY_TRACK:
+                self._set_track(value)
+            elif kind == DELAY_BOSS:
+                self._start_boss_track(value)
+            if not self.enabled:
+                return
+
+    def pending(self):
+        """[(klukka_ms, tegund, gildi)] seinkaðra spilana (próf)."""
+        return list(self._delayed)
+
+    def _start_boss_track(self, track):
+        if self._boss_pending != track or self.player is None:
+            return
+        self._boss_pending = None
+        self._set_track(track)
 
     # ── Fókus gluggans (v3 · V09) ─────────────────
     def pause(self):
@@ -771,6 +846,7 @@ class AudioManager:
         bus.subscribe("hp_changed", self._on_hp_changed, owner=self)
         bus.subscribe("player_died", self._on_player_died, owner=self)
         bus.subscribe("boss_started", self._on_boss_started, owner=self)
+        bus.subscribe("boss_phase", self._on_boss_phase, owner=self)          # v3 · V30
         bus.subscribe("boss_defeated", self._on_boss_defeated, owner=self)
         bus.subscribe("floor_entered", self._on_floor_entered, owner=self)
         bus.subscribe("run_ended", self._on_run_ended, owner=self)
@@ -792,17 +868,36 @@ class AudioManager:
 
     def _on_boss_started(self, boss_id=None, **_):
         cfg = BOSSES.get(boss_id)
-        self.set_boss_layer(True, cfg["intro_ms"] if cfg else 0.0)
-        # v3 · V15: Boss-lag (V30) eða bardagi á lagi hæðarinnar
+        intro_ms = float(cfg["intro_ms"]) if cfg else 0.0
+        # v3 · V30: stefið endar þegar bardaginn hefst
+        sting = STING_BOSS_PREFIX + str(boss_id)
+        if sting in self.sounds:
+            self._after(max(0.0, intro_ms - STING_BOSS_LEAD_MS), DELAY_PLAY, sting)
+        # v3 · V30: Boss-lagið tekur aðeins við ef það var tilbúið við boss_started
         track = BOSS_TRACKS.get(boss_id)
-        if track is not None:
-            self.set_track(track)
-        elif self.player is not None:
-            self._music_event(self.player.set_state, "bardagi")
+        player = self.player
+        if player is not None:
+            self._music_event(player.set_phase, 1)
+        if player is not None and track is not None and player.is_ready(track):
+            player.hold = track
+            self._boss_pending = track
+            self._music_event(player.set_state, LOK)          # lag hæðarinnar dofnar
+            self._after(intro_ms, DELAY_BOSS, track)
+            return
+        self.set_boss_layer(True, intro_ms)
+        if player is not None:                         # v3 · V15: bardagi á lagi hæðar
+            self._music_event(player.set_state, "bardagi")
+
+    def _on_boss_phase(self, phase=None, **_):
+        if self.player is not None:                    # v3 · V30
+            self._music_event(self.player.set_phase, phase)
 
     def _on_boss_defeated(self, **_):
         self.set_boss_layer(False, BOSS_FADE_OUT_MS)
+        self._boss_pending = None                      # v3 · V30
+        self._delayed = [d for d in self._delayed if d[1] != DELAY_BOSS]
         if self.player is not None:                    # v3 · V15
+            self.player.hold = None
             self._music_event(self.player.set_state, "lok")
 
     def _on_floor_entered(self, biome=None, **_):
@@ -811,6 +906,7 @@ class AudioManager:
         self._floors_in_run += 1
         if self._floors_in_run >= DESCEND_FROM_FLOOR:
             self.play(DESCEND_ID)
+            self._after(STING_FLOOR_DELAY_MS, DELAY_PLAY, STING_FLOOR_ID)   # v3 · V30
         loop_id = sounds.DRONES.get(index)
         if loop_id is not None:
             self.set_music(loop_id)
@@ -818,11 +914,18 @@ class AudioManager:
             self.set_track(BIOME_TRACKS[index])
             self._music_event(self.player.clear_overlays)
             self._music_event(self.player.set_state, "konnun")
+            self._music_event(self.player.prefetch, FLOOR_PREFETCH.get(index, ()))  # V30
 
     def _on_run_ended(self, result=None, **_):
+        self._delayed = []                             # v3 · V30
+        self._boss_pending = None
+        if self.player is not None:
+            self.player.hold = None
         sound_id = RUN_END_SOUNDS.get(result)
         if sound_id is not None:
             self.play(sound_id)
+        if sound_id == STING_SIGUR_ID and self.player is not None:   # v3 · V30: dogun
+            self._after(STING_SIGUR_MS, DELAY_TRACK, VICTORY_TRACK)
         self.set_loop(HEART_CHANNEL, None, 0.0)       # v3 · V22: hjartslátturinn strax
         self._set_step_biome(sounds.STEP_HUB_BIOME)
         self._run_weapon = None
@@ -835,6 +938,9 @@ class AudioManager:
     def _on_run_started(self, weapon=None, **_):
         self._floors_in_run = 0
         self._run_weapon = weapon
+        self._delayed = []                             # v3 · V30: ekkert úr fyrra runi
+        self._boss_pending = None
+        self._after(0.0, DELAY_PLAY, STING_RUN_ID)     # v3 · V30: í næsta update
 
     def _on_hp_changed(self, hp=None, **_):
         """Eitt líf eftir (og Sunna lifir): heartbeat dofnar inn á rás 7; annars út."""
@@ -851,7 +957,7 @@ class AudioManager:
 
     # ── v3 · V15: ástand tónlistarinnar ──
     def _on_doors_locked(self, **_):
-        if self.player is not None:
+        if self.player is not None and self._boss_pending is None:     # V30: innkoma
             self._music_event(self.player.set_state, "bardagi")
 
     def _on_room_cleared(self, **_):

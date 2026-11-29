@@ -12,9 +12,21 @@ Hvert hljóðfæri er til í tveimur myndum:
   sneið og skila sýnunum sem `return`-gildi (`yield from`); `music.MusicBuilder`
   smíðar lögin úr þeim í litlum skrefum, mest nokkur hundruð µs hvert.
 
-Nótur fara í skyndiminni per (hljóðfæri, midi, lengd) (`render_steps`); `clear_cache()`
-tæmir það (MusicBuilder gerir það í lok hvers lags svo minnið haldist lítið). Trommur
-nota eigin `random.Random(DRUM_SEED)`, aldrei slembiröð leiksins.
+Nótur fara í skyndiminni per (hljóðfæri, midi, lengd, blær) (`render_steps`);
+`clear_cache()` tæmir það (MusicBuilder gerir það í lok hvers lags svo minnið haldist
+lítið). Trommur nota eigin `random.Random(DRUM_SEED)`, aldrei slembiröð leiksins.
+
+v3 · V30 (viðbætur; hljóðfæri V15 hljóma óbreytt með sjálfgildunum):
+- `snark(s, seed)` / `snark_steps`: eldsnark baðstofunnar, band-pass noise-smellir á
+  tímum úr `random.Random(seed)` (sjálfgefið SNARK_SEED = 11), vafið um lykkjuna.
+- Blær `tone="djup"` (TONES) á langspil og kvæðarödd: hægara fall yfirtóna svo lágar
+  nótur (ostinato Bossa, djúp rödd Grýluhellis) hafi ≥ 30% orku yfir 300 Hz; formantar
+  raddar eru fastir í Hz, svo djúp rödd ber orkuna ofar í yfirtónunum.
+- `bordun_steps(…, swells, depth)`: fjöldi bogastroka (púlsa) á lengdinni og dýpt þeirra
+  (`is`: eitt strok á 4 s takt = 0,25 Hz LFO; `boss_natttroll`: púls á hverju slagi).
+- `render_notes(uppskrift)`: stef (stingers) úr nótum `(hljóðfæri, skref, midi, lengd)`
+  í sextándupörtum við `bpm`, toppur vol × clip (sounds.build sendir uppskriftir með
+  lyklinum "music" hingað).
 """
 
 import math
@@ -26,6 +38,8 @@ from ..config import AUDIO
 SR = AUDIO["sample_rate"]
 TWO_PI = 2.0 * math.pi
 CHUNK = 4096                          # sýni í hverju skrefi generatoranna
+SECONDS_PER_MINUTE = 60.0
+STEPS_PER_BEAT = 4                    # stef (V30): skref = sextándupartur
 A4_MIDI, A4_HZ = 69, 440.0
 SEMITONES = 12
 NYQUIST_FRACTION = 0.45               # yfirtónar ofar en 0,45 × SR sleppt (aliasing)
@@ -34,6 +48,7 @@ TABLE_MIN = 8
 
 # ── langspil: björt strengjahljóð, tveir strengir ──
 LANGSPIL_H = tuple((k, 1.0 / k ** 1.15) for k in range(1, 13))
+LANGSPIL_DJUP_H = tuple((k, 1.0 / k ** 0.45) for k in range(1, 25))    # V30: blær djup
 LANGSPIL_DETUNE = 1.004               # annar strengur ~7 centum ofar
 LANGSPIL_ATTACK_S = 0.004
 LANGSPIL_TAU_S = 0.45                 # veldisfall τ = 0,45 + 0,25 × lengd
@@ -42,6 +57,9 @@ LANGSPIL_TAIL_S = 0.25                # hali eftir lengd nótunnar
 LANGSPIL_RELEASE_S = 0.06
 # ── kvæðarödd: „o“-formant, bogastrok með tremolo ──
 VOICE_H = ((1, 1.0), (2, 0.55), (3, 0.75), (4, 0.5), (5, 0.22), (6, 0.12), (7, 0.06))
+# V30: djúp rödd („a“-formant um 500–900 Hz): grunntónninn veikari, yfirtónar 3–10 bera
+VOICE_DJUP_H = ((1, 0.6), (2, 0.6), (3, 0.75), (4, 0.8), (5, 0.75), (6, 0.65), (7, 0.5),
+                (8, 0.4), (9, 0.3), (10, 0.2), (11, 0.12), (12, 0.08))
 VOICE_ATTACK_S = 0.07
 VOICE_RELEASE_S = 0.12
 VOICE_TAIL_S = 0.12
@@ -69,6 +87,23 @@ SMACK_GAIN = 2.2                      # stillt svo stofninn hafi ≥ 30% orku yf
 BORDUN_H = ((1, 1.0), (2, 0.6), (3, 0.5), (4, 0.3), (5, 0.2), (6, 0.12))
 BORDUN_SWELLS = 2                     # bogastrok á lengd bordúnsins (einn taktur)
 BORDUN_SWELL_MID, BORDUN_SWELL_DEPTH = 0.72, 0.28     # styrkur 0,44–1,0
+# ── V30: eldsnark (snark) ──
+SNARK_SEED = 11
+SNARK_RATE_HZ = 6.0                   # smellir á sekúndu að meðaltali (Poisson)
+SNARK_CLICK_S = (0.004, 0.014)        # lengd smells
+SNARK_AMP = (0.2, 1.0)                # styrkur smells (jafndreift)
+SNARK_TAU_S = 0.0035                  # veldisfall smells
+SNARK_HP_HZ = 900.0                   # band-pass: high-pass …
+SNARK_LP_HZ = 4500.0                  # … og low-pass (einpóla hvor)
+# ── V30: stef (render_notes) ──
+STING_WEIGHT = {"kvaedarodd": 0.8}    # rödd × 0,8 eins og frumgerðin (music_proto.py:323)
+STING_FADE_S = 0.15                   # útslökkvun í lok stefs (síðasta sýni 0)
+STING_ENV_FLOOR = 0.15                # heildarumslag stefs: lægsti styrkur (swell/fade/arc)
+STING_ENVS = {
+    "swell": lambda x: STING_ENV_FLOOR + (1.0 - STING_ENV_FLOOR) * x,
+    "fade": lambda x: 1.0 - (1.0 - STING_ENV_FLOOR) * x,
+    "arc": lambda x: STING_ENV_FLOOR + (1.0 - STING_ENV_FLOOR) * (1.0 - abs(2.0 * x - 1.0)),
+}
 # ── bergmál ──
 ECHO_TAPS = 3                         # þrjú bergmál: styrkur, × endurgjöf, × endurgjöf²
 
@@ -137,13 +172,14 @@ def _ramp_edges(out, n, attack, release):
 
 
 # ── Tónhljóðfæri (generatorar) ──────────────────
-def langspil_steps(midi, seconds):
+def langspil_steps(midi, seconds, tone=None):
     """Langspil: yfirtónar 1–12 (1/k^1,15), tveir strengir með ~7 centa mun, innkoma
     4 ms, veldisfall τ = 0,45 + 0,25 × s, 250 ms hali (útslökkvun 60 ms)."""
     f = midi_hz(midi)
     n = int(SR * (seconds + LANGSPIL_TAIL_S))
-    a = tile(table(f, LANGSPIL_H), n)
-    b = tile(table(f * LANGSPIL_DETUNE, LANGSPIL_H), n)
+    harm = TONES[LANGSPIL].get(tone, LANGSPIL_H)
+    a = tile(table(f, harm), n)
+    b = tile(table(f * LANGSPIL_DETUNE, harm), n)
     yield
     k = 1.0 / ((LANGSPIL_TAU_S + LANGSPIL_TAU_PER_S * seconds) * SR)
     exp = math.exp
@@ -157,12 +193,12 @@ def langspil_steps(midi, seconds):
     return out
 
 
-def kvaedarodd_steps(midi, seconds):
+def kvaedarodd_steps(midi, seconds, tone=None):
     """Kvæðarödd: yfirtónar (1; 0,55; 0,75; 0,5; 0,22; 0,12; 0,06), innkoma 70 ms,
     tremolo 5 Hz með dýpt 0,12, útslökkvun 120 ms."""
     f = midi_hz(midi)
     n = int(SR * (seconds + VOICE_TAIL_S))
-    a = tile(table(f, VOICE_H), n)
+    a = tile(table(f, TONES[KVAEDARODD].get(tone, VOICE_H)), n)
     yield
     w = TWO_PI * VOICE_TREM_HZ / SR
     h = VOICE_TREM_DEPTH * 0.5
@@ -178,7 +214,7 @@ def kvaedarodd_steps(midi, seconds):
     return out
 
 
-def klukka_steps(midi, seconds):
+def klukka_steps(midi, seconds, tone=None):
     """Klukka: hlutatónar 1; 2,76; 5,4 með styrk 1; 0,5; 0,25, veldisfall τ = 0,9 s;
     ómar BELL_TAIL_S eftir lengd nótunnar."""
     f = midi_hz(midi)
@@ -245,7 +281,7 @@ def tromma_steps(sterk):
     return array("d", out)
 
 
-def bordun_steps(seconds, midis):
+def bordun_steps(seconds, midis, swells=BORDUN_SWELLS, depth=BORDUN_SWELL_DEPTH):
     """Bordún: hver tónn í `midis` (grunntónn og fimmund) með yfirtónum 1–6 (1,0; 0,6;
     0,5; 0,3; 0,2; 0,12); tíðnir eru heil margfeldi af 1 / lengd (samskeytalaust); tvö
     bogastrok á lengdinni (styrkur 0,72 − 0,28 cos: 0,44–1,0); toppur 1. Skilar sér
@@ -265,8 +301,9 @@ def bordun_steps(seconds, midis):
         for w, amp in passes:
             acc = [v + amp * sin(w * i) for v, i in zip(acc, idx)]
             yield
-        ws = TWO_PI * BORDUN_SWELLS / n
-        out[lo:hi] = array("d", [v * (BORDUN_SWELL_MID - BORDUN_SWELL_DEPTH * cos(ws * i))
+        ws = TWO_PI * swells / n
+        mid = 1.0 - depth                 # sjálfgildin: 0,72 − 0,28 cos (eins og V15)
+        out[lo:hi] = array("d", [v * (mid - depth * cos(ws * i))
                                  for v, i in zip(acc, idx)])
     top = yield from peak_steps(out)
     if top > 0:
@@ -360,15 +397,19 @@ def to_pcm_steps(samples, vol, clip=AUDIO["clip"]):
 _NOTE_STEPS = {LANGSPIL: langspil_steps, KVAEDARODD: kvaedarodd_steps,
                KLUKKA: klukka_steps}
 TONAL = frozenset(_NOTE_STEPS)
+DJUP = "djup"
+# V30: blær (tone) → yfirtónatafla; None = tafla V15
+TONES = {LANGSPIL: {DJUP: LANGSPIL_DJUP_H}, KVAEDARODD: {DJUP: VOICE_DJUP_H}, KLUKKA: {}}
+SNARK = "snark"
 
 
-def render_steps(inst, midi, seconds):
-    """Nóta hljóðfærisins (generator); í skyndiminni per (hljóðfæri, midi, lengd)."""
-    key = (inst, int(midi), round(float(seconds), 6))
+def render_steps(inst, midi, seconds, tone=None):
+    """Nóta hljóðfærisins (generator); í skyndiminni per (hljóðfæri, midi, lengd, blær)."""
+    key = (inst, int(midi), round(float(seconds), 6), tone)
     hit = _cache.get(key)
     if hit is not None:
         return hit
-    out = yield from _NOTE_STEPS[inst](midi, seconds)
+    out = yield from _NOTE_STEPS[inst](midi, seconds, tone)
     _cache[key] = out
     return out
 
@@ -381,6 +422,82 @@ def drum_steps(sterk):
     out = yield from tromma_steps(sterk)
     _cache[key] = out
     return out
+
+
+# ── V30: eldsnark ───────────────────────────────
+def snark_steps(seconds, seed=SNARK_SEED):
+    """Eldsnark: band-pass noise-smellir (high-pass SNARK_HP_HZ og low-pass SNARK_LP_HZ,
+    einpóla) með veldisfalli, á Poisson-tímum (SNARK_RATE_HZ) úr random.Random(seed);
+    halinn vefst um lykkjuna. Toppur 1. Skilar sér eftir hvern smell."""
+    n = int(round(SR * seconds))
+    out = zeros(n)
+    rng = random.Random(seed)
+    hp = 1.0 - math.exp(-TWO_PI * SNARK_HP_HZ / SR)
+    lp = 1.0 - math.exp(-TWO_PI * SNARK_LP_HZ / SR)
+    exp = math.exp
+    k = 1.0 / (SNARK_TAU_S * SR)
+    t = rng.expovariate(SNARK_RATE_HZ)
+    while t < seconds:
+        m = int(SR * rng.uniform(*SNARK_CLICK_S))
+        amp = rng.uniform(*SNARK_AMP)
+        low = band = 0.0
+        click = []
+        for i in range(m):
+            x = rng.random() * 2.0 - 1.0
+            low += hp * (x - low)                    # high-pass = x − low-pass
+            band += lp * ((x - low) - band)          # low-pass á high-pass merkið
+            click.append(amp * band * exp(-k * i) * (1.0 - i / m))
+        o = int(t * SR)
+        for i, v in enumerate(click):
+            out[(o + i) % n] += v
+        t += rng.expovariate(SNARK_RATE_HZ)
+        yield
+    top = yield from peak_steps(out)
+    if top > 0:
+        inv = 1.0 / top
+        for lo in range(0, n, CHUNK):
+            hi = min(n, lo + CHUNK)
+            out[lo:hi] = array("d", [v * inv for v in out[lo:hi]])
+            yield
+    return out
+
+
+# ── V30: stef úr nótum (stingers) ───────────────
+def render_notes(recipe, clip=AUDIO["clip"]):
+    """Uppskrift {"seconds", "vol", "music": {"bpm", "notes"[, "tone"]}} → array('h').
+
+    Nóta: (hljóðfæri, skref, midi, lengd); skref og lengd í sextándupörtum við bpm
+    (SR × 60 / bpm / 4 sýni). Nótur eru smíðaðar án skyndiminnis (snerta ekki smíði
+    laganna), lagðar saman (kvæðarödd × STING_WEIGHT) og klipptar í lengd stefsins;
+    síðustu STING_FADE_S dofna línulega í 0. Toppurinn er vol × clip (vol < 1: engin
+    klemmd sýni).
+
+    Valkvætt í "music": "tone" (blær tónhljóðfæranna, TONES), "env" (heildarumslag stefsins,
+    STING_ENVS: "swell" rís, "fade" hnígur, "arc" rís og hnígur; sjálfgefið flatt)."""
+    spec = recipe["music"]
+    n = int(SR * recipe["seconds"])
+    step = SR * SECONDS_PER_MINUTE / spec["bpm"] / STEPS_PER_BEAT
+    tone = spec.get("tone")
+    env = STING_ENVS.get(spec.get("env"))
+    acc = [0.0] * n
+    for inst, at, midi, length in spec["notes"]:
+        samples = run_steps(_NOTE_STEPS[inst](midi, length * step / SR, tone))
+        o = int(round(at * step))
+        e = min(n, o + len(samples))
+        if e <= o:
+            continue
+        w = STING_WEIGHT.get(inst, 1.0)
+        acc[o:e] = [a + b * w for a, b in zip(acc[o:e], samples)]
+    if env is not None and n > 1:
+        inv = 1.0 / (n - 1)
+        acc = [v * env(i * inv) for i, v in enumerate(acc)]
+    f = min(n, int(SR * STING_FADE_S))
+    s0 = n - f
+    for j in range(f):
+        acc[s0 + j] *= (f - 1 - j) / f
+    top = max((abs(v) for v in acc), default=0.0) or 1.0
+    k = float(recipe["vol"]) * clip / top
+    return array("h", [int(v * k) for v in acc])
 
 
 # ── Bein köll (sýnin strax) ─────────────────────
@@ -400,8 +517,13 @@ def tromma(sterk):
     return run_steps(drum_steps(sterk))
 
 
-def bordun(s, midis):
-    return run_steps(bordun_steps(s, midis))
+def bordun(s, midis, swells=BORDUN_SWELLS, depth=BORDUN_SWELL_DEPTH):
+    return run_steps(bordun_steps(s, midis, swells, depth))
+
+
+def snark(s, seed=SNARK_SEED):
+    """V30: eldsnark (sýnin strax); V45 endurnýtir það í amb_badstofa."""
+    return run_steps(snark_steps(s, seed))
 
 
 def bergmal(samples, delay_s, feedback, wet):

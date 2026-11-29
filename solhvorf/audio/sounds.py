@@ -35,6 +35,10 @@ v3 · V22 (efnisskráin og tilbrigði):
   `step` fær auk þess síutíðni hvers biome (`STEP_LP_HZ`). Tilbrigðin fara aldrei í
   `build_all()` (AudioManager.load smíðar þau).
 - `content.ensure_loaded()` er kallað NEÐST í einingunni (sjá þar).
+
+v3 · V30 (stingers): uppskrift með lyklinum `"music"` ({"bpm", "notes": [(hljóðfæri,
+skref, midi, lengd), …]}) er smíðuð með `music_instruments.render_notes` (toppur
+vol × SFX_GAIN × clip), ekki Synth; `"layers"` er þá tómur listi.
 """
 
 import time
@@ -356,7 +360,12 @@ def build(sound_id):
     Slembifræið er "seed" uppskriftarinnar ef hún hefur það, annars DEFAULT_SEED."""
     samples = _cache.get(sound_id)
     if samples is None:
-        samples = Synth().render(recipe_for_build(sound_id))
+        recipe = recipe_for_build(sound_id)
+        if "music" in recipe:                       # v3 · V30: stef úr nótum
+            from .music_instruments import render_notes
+            samples = render_notes(recipe)
+        else:
+            samples = Synth().render(recipe)
         _cache[sound_id] = samples
     return samples
 

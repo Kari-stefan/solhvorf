@@ -420,7 +420,7 @@ def test_run_ended_victory_and_music_fades(audio):
         audio.update(FRAME)
     bus.emit("run_ended", result="victory")
     bus.flush()
-    assert audio.counts.get("victory") == 1
+    assert audio.counts.get("sting_sigur") == 1          # v3 · V30 (var victory)
     assert audio.music is None
     for _ in range(61):
         audio.update(FRAME)
@@ -430,7 +430,7 @@ def test_run_ended_victory_and_music_fades(audio):
 def test_run_ended_death_plays_game_over(audio):
     audio.events.emit("run_ended", result="death")
     audio.events.flush()
-    assert audio.counts.get("game_over") == 1
+    assert audio.counts.get("sting_daudi") == 1          # v3 · V30 (var game_over)
 
 
 def test_oil_low_plays_low_oil(audio):
