@@ -38,6 +38,12 @@ v3 · V04: aðferðir Boss-salar (run_boss.py), bardagaherbergja og Skuggabaldur
 (run_rooms.py), debug og álagsprófs (run_debug.py) og game feel og hlustenda
 (run_feel.py) eru í mixin-klösum; fastar og hjálparklasar eru í run_parts.py.
 Öll nöfn sem voru á einingastigi run.py eru flutt inn hér og endurútflutt.
+
+v3 · V32: `load_floor` kallar á `world/templates.apply` og `world/variants.apply` strax á
+eftir FloorGenerator (frá öðru runi vistunar, eða ef `layout_force` er sett: senur og
+próf); `_special_props` býr til `Altar` í stað `Chest` í afbrigðinu blotsteinn;
+`start_curse_fight(room, budget, curse)` byrjar bölvaða bylgju Álagabletts
+(`room.state = "cursed"`) og `_finish_fight` lýkur henni með `room_cleared(cursed=True)`.
 """
 
 import gc
@@ -67,7 +73,7 @@ from ..entities.enemies.utilegumadur import STONE_COLOR, STONE_RADIUS
 from ..entities.pickup import Pickup
 from ..entities.player import Player
 from ..entities.projectile import Projectile
-from ..entities.props import Barrel, Brazier, Chest, Gate, Npc, RuneStone, Stairs
+from ..entities.props import Altar, Barrel, Brazier, Chest, Gate, Npc, RuneStone, Stairs
 from ..guide import GuideDirector
 from ..render.fx import DamageNumbers, PostFX, low_hp
 from ..render.lighting import LightMap
@@ -87,6 +93,9 @@ from ..world.run_context import SEALS_REQUIRED, RunContext
 from ..world.spawner import WaveDirector
 from ..world.watchdog import FightWatchdog
 from ..world import skammdegi                      # ── V26 ──
+from ..world import templates as room_templates    # ── V32 ──
+from ..world import variants as room_variants      # ── V32 ──
+from ..world.variety import variety_on             # ── V32 ──
 from .base import GameState
 from .run_boss import BossHallMixin
 from .run_debug import RunDebugMixin
@@ -183,6 +192,11 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._ended_sent = False        # run_ended sent fyrir runið (dauði, sigur, abandon)
         self.garments = None            # GarmentStats: afrit af flíkunum í byrjun runs (M8)
         self.skammdegi_level = 0        # ── V26 ── stig Skammdegis (reiknað í enter)
+        # ── V32 ── sniðmát og afbrigði: `layout_force` (senur og próf) = dict með
+        # "templates" (id eða {index: id}) og "variants" ({id: bool}); None = venjulegt.
+        self.layout_force = None
+        self.layout_ms = 0.0            # tími sniðmáta og afbrigða í síðasta load_floor
+        self.curse = None               # bölvuð bylgja í gangi: dict(room, curse, …) eða None
         # Boss-salur (M6)
         self._intro_skippable = False   # Bil sleppir innkomunni (Bossinn hefur sést áður)
         self._intro_rock_ms = 0.0
@@ -526,6 +540,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         """Býr til hæð ctx.biome_index og allt sem henni fylgir."""
         ctx = self.ctx
         floor = FloorGenerator().generate(ctx.seed, ctx.biome_index)
+        self._apply_layout(floor)               # ── V32 ── á undan öllu öðru
         self.floor = floor
         self._cracks = [((tx + 0.5) * TILE, (ty + 0.5) * TILE)
                         for ty, row in enumerate(floor.tiles)
@@ -611,12 +626,87 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                 self.guide.bake_floor(self.floor_image)
         self.addons.on_floor()
 
+    # ── V32 ── sniðmát og afbrigði hæðarinnar
+    def _apply_layout(self, floor):
+        """Sniðmát bardagaherbergja og afbrigði sérherbergja (world/templates.py og
+        world/variants.py), aðeins ef vistunin á lokið run eða `layout_force` er sett."""
+        import time
+        force = self.layout_force
+        self.curse = None
+        if force is None and not variety_on(self):
+            return
+        force = force or {}
+        t0 = time.perf_counter()
+        ctx = self.ctx
+        room_templates.apply(floor, ctx.seed, ctx.biome_index, force=force.get("templates"))
+        from ..meta.unlocks import gate_of
+        open_ids = gate_of(self).allowed("variant", room_variants.VARIANT_IDS)
+        room_variants.apply(floor, ctx.seed, ctx.biome_index, open_ids,
+                            force=force.get("variants"))
+        self.layout_ms = (time.perf_counter() - t0) * 1000.0
+
+    def _use_altar(self, altar):
+        """Blótsteinn: AltarState (ein fórn)."""
+        if altar.used or not self.can_open_overlay():
+            return
+        from .altar import AltarState
+        self.game.stack.push(AltarState(self.game), run=self, altar=altar)
+
+    def start_curse_fight(self, room, budget, curse):
+        """── V32 ── Bölvuð bylgja Álagabletts í hreinsuðu herbergi: room.state = "cursed",
+        hurðirnar læsast og WaveDirector byrjar með `budget`; `curse` er "myrkur",
+        "tvofalt" eða "timi" (áhrifin sjálf eru í addons/v32_herbergi.py). Lokið í
+        _finish_fight: room_cleared(cursed=True) og room.state = "cleared". Skilar True
+        ef bardaginn hófst."""
+        if room is None or self.director.active or self.player is None or self.player.dead:
+            return False
+        if room.type not in GATED_ROOM_TYPES or room.state != "cleared":
+            return False
+        cfg = room_variants.config()["alagablettur"]
+        budget = int(budget)
+        if curse == "tvofalt":
+            budget = int(round(budget * float(cfg["double_budget_mult"])))
+        room.state = "cursed"
+        self.curse = {"room": room, "curse": curse, "budget": budget}
+        self._lock_room = None
+        self._close_gates(room, self.room_gates.get(room.index, ()))
+        self._gates_changed()
+        self._emit("doors_locked", index=room.index, cursed=True)
+        self._fight_room = room
+        self._fight_budget = budget
+        director = self.director
+        director.start(room, budget, self.rng, None, pool=self.fight_pool())
+        if curse == "tvofalt":                  # allt í einni bylgju
+            while director.waves:
+                director._launch(director.waves.pop(0))
+        return True
+
+    def _finish_fight(self):
+        """── V32 ── Bölvuð bylgja: hurðir opnast, room_cleared(cursed=True) og
+        room.state = "cleared" (ekkert innsigli, engin venjuleg verðlaun); annars eins og
+        áður (RoomFightMixin._finish_fight)."""
+        room = self._fight_room
+        if room is None or room.state != "cursed":
+            return RoomFightMixin._finish_fight(self)
+        self._fight_room = None
+        for gate in self.room_gates.get(room.index, ()):
+            gate.open()
+        room.state = "cleared"
+        self.curse = None
+        self._gates_changed()
+        self._emit("room_cleared", index=room.index, seals=self.ctx.seals, seal=False,
+                   gate=False, cursed=True)
+        return None
+
     def _special_props(self, floor):
-        """Kista, rúnasteinn og Huldukonan, hvert í miðju síns herbergis (kafli 13)."""
+        """Kista, rúnasteinn og Huldukonan, hvert í miðju síns herbergis (kafli 13).
+        ── V32 ── Blótsteinn (Altar) í stað kistu í afbrigðinu blotsteinn."""
         out = []
         for room in floor.rooms:
             pos = room.center_px()
-            if room.type == "chest":
+            if room.type == "chest" and getattr(room, "variant", None) == "blotsteinn":
+                out.append(Altar(pos, on_use=self._use_altar))
+            elif room.type == "chest":
                 out.append(Chest(pos, bus=self._bus, rng=self.rng))
             elif room.type == "rune":
                 stone = RuneStone(pos, on_use=self._use_rune_stone)

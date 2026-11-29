@@ -7,6 +7,11 @@ M5: Chest (kista), RuneStone (rúnasteinn) og Npc (Huldukonan og Amma).
 v3 · V23: Brazier.interact les kostnaðinn úr `player.stat("brazier_cost", …)` (rúnin Dagur);
 leikmaður án stat greiðir LAMP["brazier_cost"]. V24 (kóðabútur, settur inn af V23):
 Chest.interact margfaldar silfrið með `player.stat("chest_silver_mult", 1.0)`.
+
+v3 · V32: Altar (Blótsteinn í stað kistu, afbrigðið blotsteinn), SecretWall (sprunginn
+veggur leyniherbergis) og StaveGift (huldukona leyniherbergis sem gefur staf). Enginn
+þeirra er undirklasi Chest, RuneStone né Npc (invariant I14 telur Altar sem kistu
+hæðarinnar).
 """
 
 import math
@@ -300,3 +305,79 @@ class Npc(Prop):
     def interact(self, player):
         if self.on_use is not None:
             self.on_use(self)
+
+
+# ── V32 ── Blótsteinn, leyniveggur og gjöf huldukonunnar
+class Altar(Prop):
+    """Blótsteinn (afbrigði kistuherbergis): E kallar á on_use(self) þar til ein fórn hefur
+    verið færð (`used`)."""
+
+    prompt_key_open = "v32_altar"
+
+    def __init__(self, pos, on_use=None):
+        super().__init__(pos, sprite="v32_blotsteinn")
+        self.on_use = on_use
+        self.used = False
+        self.choice = None              # fórnin sem var færð ("hp", "oil", "silver")
+
+    @property
+    def prompt_key(self):
+        return None if self.used else self.prompt_key_open
+
+    def interact(self, player):
+        if self.used or self.on_use is None:
+            return
+        self.on_use(self)
+
+    def draw_emissive(self, surf, cam, alpha):
+        # Glóðin í skálinni sést í myrkri meðan engin fórn hefur verið færð.
+        if self.used or Entity.assets is None:
+            return
+        sx, sy = self.screen_pos(cam, alpha)
+        img = Entity.assets.sprite(self.sprite, eyes=True)
+        surf.blit(img, self.sprite_topleft(img, sx, sy))
+
+
+class SecretWall(Prop):
+    """Sprunginn veggur leyniherbergis (á veggreit opsins). Engin E-aðgerð: Blossi innan
+    `flare_px` eða `hits` högg opna hann (viðbótin v32_herbergi). Teiknar ekkert sjálfur
+    (glitrið er í emissive-lagi viðbótarinnar, aðeins í ljósi eldstæðis eða Blossa)."""
+
+    def __init__(self, pos, secret, hits_needed=3):
+        super().__init__(pos)
+        self.secret = secret
+        self.hits = 0
+        self.hits_needed = int(hits_needed)
+
+    @property
+    def opened(self):
+        return bool(getattr(self.secret, "opened", False))
+
+    def hit(self):
+        """Eitt högg; True þegar höggin eru orðin nógu mörg."""
+        if self.opened:
+            return False
+        self.hits += 1
+        return self.hits >= self.hits_needed
+
+    def draw(self, surf, cam, alpha):
+        return
+
+
+class StaveGift(Prop):
+    """Huldukona leyniherbergis sem gefur staf (EKKI Npc: einn Npc á hæð, I14). E kallar á
+    on_use(self) einu sinni."""
+
+    def __init__(self, pos, on_use=None):
+        super().__init__(pos, sprite="huldukona")
+        self.on_use = on_use
+        self.used = False
+
+    @property
+    def prompt_key(self):
+        return None if self.used else "v32_gift"
+
+    def interact(self, player):
+        if self.used or self.on_use is None:
+            return
+        self.on_use(self)

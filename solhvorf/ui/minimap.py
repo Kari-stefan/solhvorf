@@ -25,6 +25,10 @@ eru óbreytt (2 × 2 px á staðnum sem prófin festa).
 v3 · V24: `blind` (kvöðin Villuljós): litla kortið teiknar aðeins rammann og stóru kortin
 (Tab og pása) ekkert; stiginn bindst samt hæðinni (mark_stairs), svo tákn hans lendi ekki
 á rangri hæð.
+
+v3 · V32: leyniherbergi (`floor.secrets`) sjást á kortunum aðeins eftir að þau opnast
+(`secret.opened`): fyllt eins og herbergi sem hefur sést, í lit SECRET_COLOR; gólf-tiles
+óopnaðs leyniherbergis eru ekki í tiles-lagi stóra kortsins (líka með reveal_all).
 """
 
 import math
@@ -49,6 +53,7 @@ ICON_MARGIN = 2                 # táknið teiknast aðeins ef herbergið rúmar
 ICON_CACHE_MAX = 128            # tákn í cache (litir breytast meðan herbergi dofnar inn)
 MARK_PX = 2                     # v3 · V02: merki varðhundsins, 2 × 2 px
 BLINK_MIN_PX = 2 * PX           # v3 · V10: tunnumerkið eins og punkturinn (V13: 4 × 4 px)
+SECRET_COLOR = UI["text_dim"]   # v3 · V32: opnað leyniherbergi
 ICONS = {                       # 5 × 5 tákn sérherbergja („#“ = pixill í lit tegundar)
     "chest": ("     ",
               "#####",
@@ -226,6 +231,23 @@ class Minimap:
                 if r.w >= iw + 2 * ICON_MARGIN and r.h >= ih + 2 * ICON_MARGIN:
                     ir = icon.get_rect(center=r.center)
                     surf.blit(icon, (snap(ir.x), snap(ir.y)))
+        self._draw_secrets(surf, floor, ox, oy, scale)
+
+    @staticmethod
+    def _draw_secrets(surf, floor, ox, oy, scale):
+        """v3 · V32: opnuð leyniherbergi (fyllt dauft, 2 px brún)."""
+        secrets = getattr(floor, "secrets", None)
+        if not secrets:
+            return
+        color = pygame.Color(SECRET_COLOR)
+        panel = pygame.Color(UI["panel"])
+        for secret in secrets:
+            if not secret.opened:
+                continue
+            x, y, w, h = secret.rect
+            r = _grid_rect(ox + x * scale, oy + y * scale, w * scale, h * scale)
+            surf.fill(color.lerp(panel, ROOM_FILL_DIM), r)
+            pygame.draw.rect(surf, color, r, ROOM_OUTLINE_PX)
 
     @staticmethod
     def _draw_dot(surf, player_pos, ox, oy, scale):
@@ -305,7 +327,9 @@ class Minimap:
 
         `floor.seen` stækkar aðeins, svo stærð þess dugar sem lykill.
         """
-        key = (id(floor), scale, bool(reveal_all), len(floor.seen))
+        secrets = getattr(floor, "secrets", None) or ()          # ── V32 ──
+        hidden = {t for s in secrets if not s.opened for t in s.tiles}
+        key = (id(floor), scale, bool(reveal_all), len(floor.seen), len(hidden))
         if key == self._tiles_cache_key and self._tiles_cache is not None:
             return self._tiles_cache
         layer = pygame.Surface((floor.w * scale, floor.h * scale), pygame.SRCALPHA)
@@ -316,7 +340,7 @@ class Minimap:
         else:
             tiles = floor.seen
         for tx, ty in tiles:
-            if floor.is_floor_tile(tx, ty):
+            if floor.is_floor_tile(tx, ty) and (tx, ty) not in hidden:
                 layer.fill(color, (tx * scale, ty * scale, scale, scale))
         self._tiles_cache_key = key
         self._tiles_cache = layer

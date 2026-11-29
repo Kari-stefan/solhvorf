@@ -83,6 +83,8 @@ def plan_haug(floor, seed, biome_index, force=False):
     room = next((r for r in floor.rooms if r.type == "chest"), None)
     if room is None:
         return None
+    if getattr(room, "variant", None) == "blotsteinn":     # ── V32 ── ekki við blótstein
+        return None
     chest = Vector2(room.center_px())
     sides = [-1, 1]
     if rng.random() < 0.5:
@@ -116,12 +118,15 @@ def _corner_tiles(room):
 
 def _corridor_tiles(floor, blocked, gap):
     doors = [t for room in floor.rooms for door in room.doors for t in door]
+    secret = {t for s in (getattr(floor, "secrets", None) or ()) for t in s.tiles}   # V32
     out = []
     for ty, row in enumerate(floor.tiles):
         for tx, tile in enumerate(row):
             if tile != T_FLOOR or (tx, ty) in blocked:
                 continue
             if any(r.contains_tile(tx, ty) for r in floor.rooms):
+                continue
+            if (tx, ty) in secret:                      # ── V32 ── ekki í leyniherbergi
                 continue
             if any(abs(tx - dx) + abs(ty - dy) < gap for dx, dy in doors):
                 continue
