@@ -1,14 +1,14 @@
 # SÓLHVÖRF
 
-*Lengsta nóttin.* Top-down action roguelike úr íslenskri þjóðtrú, skrifaður í Python 3.12+ og pygame-ce 2.5.8. Sunna gengur með lýsislampa niður í þrjár hæðir (Hraunhella, Íshella og Grýluhelli), sigrar Nátttröllið, Jólaköttinn og Grýlu og sækir sólina aftur. Lýsið er bæði ljósið og gjaldmiðill árásanna: það brennur stöðugt og myrkrið gerir óvinina hættulegri.
+*Lengsta nóttin.* Top-down action roguelike úr íslenskri þjóðtrú, skrifaður í Python 3.12+ og pygame 2.6.1 (keyrir líka óbreyttur á pygame-ce 2.5.8). Sunna gengur með lýsislampa niður í þrjár hæðir (Hraunhella, Íshella og Grýluhelli), sigrar Nátttröllið, Jólaköttinn og Grýlu og sækir sólina aftur. Lýsið er bæði ljósið og gjaldmiðill árásanna: það brennur stöðugt og myrkrið gerir óvinina hættulegri.
 
-Öll grafík og öll hljóð eru búin til í kóða; engar mynda- eða hljóðskrár fylgja. Einu söfnin eru pygame-ce (leikurinn) og pytest (prófin).
+Öll grafík og öll hljóð eru búin til í kóða; engar mynda- eða hljóðskrár fylgja. Einu söfnin eru pygame (leikurinn) og pytest (prófin).
 
 `DESIGN.md` er hönnunarskjalið og sannleikurinn um leikinn; „Viðauki: Áfangi 2“ aftast í því lýsir öllu sem bættist við eftir fyrstu útgáfu. `PROGRESS.md` segir hvar smíðin stendur, hvaða ákvarðanir voru teknar og hvað þarf að prófa í höndunum. `POLISH.md` er áætlun og úttekt áfanga 2.
 
 ## Uppsetning
 
-Það þarf Python 3.12 eða nýrra.
+Það þarf Python 3.12 eða 3.13 og venjulegt `pygame` (2.6.1). pygame 2.6.1 hefur engar tilbúnar wheel-skrár fyrir Python 3.14, svo þar reynir `pip install pygame` að þýða úr frumkóða og fellur. Á Windows með fleiri en eina útgáfu Python: `py -3.13 -m venv .venv`.
 
 ```
 python -m venv .venv
@@ -16,6 +16,8 @@ python -m venv .venv
 ```
 
 Á macOS og Linux er Python í `.venv/bin/python`.
+
+Var pygame-ce sett upp í `.venv` áður: fjarlægðu það fyrst (`.venv\Scripts\python -m pip uninstall -y pygame-ce`), því bæði söfnin setja upp sömu `pygame`-möppuna og skrifa yfir hvort annað. Leikurinn keyrir á hvoru tveggja; `--selfcheck` segir hvort er í notkun.
 
 ## Keyrsla
 
