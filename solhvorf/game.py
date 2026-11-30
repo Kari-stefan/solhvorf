@@ -11,6 +11,8 @@ import weakref
 
 import pygame
 
+from solhvorf.core import pgcompat  # noqa: F401  (X27: pygame.Window o.fl. á upstream pygame)
+
 # ── V03 ──
 from . import content
 content.ensure_loaded()         # V03: efnispakkar skrá sig áður en leikurinn les töflurnar
@@ -740,7 +742,7 @@ class Game:
                 k = window_scale(self._usable_area())
                 win.size = (VIEW_PX[0] * k, VIEW_PX[1] * k)
                 win.position = pygame.WINDOWPOS_CENTERED
-        except pygame.error:
+        except (pygame.error, AttributeError):     # X27: AttributeError sem öryggi
             return
         self._fullscreen_on = on
         self._relayout()

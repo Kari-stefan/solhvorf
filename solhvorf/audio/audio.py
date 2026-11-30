@@ -63,6 +63,7 @@ import pygame
 
 from .. import content, strings
 from ..config import AUDIO, BOSSES, LAMP
+from ..core import pgcompat                  # X27: rásir með .id líka á upstream pygame
 from . import policy, sounds
 from .music import BIOME_TRACKS, BOSS_TRACKS, PAUSE_GAIN, MusicPlayer      # v3 · V15
 from .music import FLOOR_PREFETCH, LOK, VICTORY_TRACK                     # v3 · V30
@@ -389,7 +390,7 @@ class AudioManager:
         tracked = {e[_CH].id for e in self._plays}
         spare = None
         for i in range(RESERVED_CHANNELS, n):
-            ch = mixer.Channel(i)
+            ch = pgcompat.channel(i)           # X27: mixer.Channel(i) á pygame-ce
             if not ch.get_busy():
                 return ch
             if spare is None and i not in tracked:

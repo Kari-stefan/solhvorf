@@ -300,7 +300,9 @@ def test_no_new_surfaces_while_walking(monkeypatch):
 
         monkeypatch.setattr(pygame, "Surface", Counted)
         for name in ("scale", "smoothscale", "box_blur"):
-            f = getattr(pygame.transform, name)
+            f = getattr(pygame.transform, name, None)
+            if f is None:       # X27: box_blur er aðeins í pygame-ce; leikurinn kallar ekki á það
+                continue
 
             def w(*a, _f=f, _n=name, **k):
                 if count["on"] and len(a) < 3 and "dest_surface" not in k:

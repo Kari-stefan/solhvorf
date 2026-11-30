@@ -436,6 +436,7 @@ def handle_crash(game, exc):
     else:
         try:
             import pygame
+            from solhvorf.core import pgcompat  # noqa: F401  (X27: message_box á upstream pygame)
             pygame.display.message_box(config.TITLE, message, message_type="error")
         except Exception:
             pass

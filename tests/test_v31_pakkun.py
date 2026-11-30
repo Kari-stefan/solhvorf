@@ -67,7 +67,7 @@ def test_cli_strings_registered():
         assert strings.CLI[key] == text
     assert strings.CLI["sc_ok"] == "Sjálfsprófun: í lagi"
     assert strings.CLI["sc_fail"] == "Sjálfsprófun: FELLUR ({what})"
-    assert strings.CLI["sc_pygame"] == "pygame-ce: {v} · SDL {sdl}"
+    assert strings.CLI["sc_pygame"] == "{dist}: {v} · SDL {sdl}"      # X27 (var "pygame-ce: …")
 
 
 # ── python -m solhvorf og main.py ─────────────────
@@ -134,7 +134,7 @@ def test_requirements_untouched():
     lines = [line.strip() for line in
              (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
              if line.strip()]
-    assert lines == ["pygame-ce==2.5.8"]
+    assert lines == ["pygame==2.6.1"]          # X27 (var "pygame-ce==2.5.8")
 
 
 # ── --selfcheck og --report ───────────────────────
@@ -165,7 +165,8 @@ def test_selfcheck_ok(cli, capsys, tmp_path):
     assert "keyrsla: úr kóða" in lines
     assert "letur: í lagi" in lines
     assert any(ln.startswith("python: ") for ln in lines)
-    assert any(ln.startswith("pygame-ce: ") and " · SDL " in ln for ln in lines)
+    from solhvorf.core import pgcompat         # X27 (var ln.startswith("pygame-ce: "))
+    assert any(ln.startswith(f"{pgcompat.DIST_NAME}: ") and " · SDL " in ln for ln in lines)
     assert f"vistun: {tmp_path / 'home' / 'save.json'}" in lines
     assert not (tmp_path / "home").exists()           # skrifar ekkert
 

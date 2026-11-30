@@ -6,6 +6,7 @@ liðir 4–5): strengir skipanalínunnar í `strings.CLI`.
 - `sc_*`: línurnar sem `--selfcheck` prentar, orðrétt úr pakkalýsingunni.
   `sc_frozen`/`sc_source` og `sc_font_ok`/`sc_font_bad` eru gildin í `{mode}` og
   `{state}` (viðbót ritara: textarnir standa í sviga í töflu pakkalýsingarinnar).
+  X27: `sc_pygame` byrjar á `{dist}` ("pygame" eða "pygame-ce", `core.pgcompat.DIST_NAME`).
 
 Flytur ekkert inn (X17: efnispakkar flytja ekki inn pygame).
 """
@@ -19,7 +20,7 @@ CLI_TEXTS = {
     "sc_frozen": "frosin",
     "sc_source": "úr kóða",
     "sc_python": "python: {v}",
-    "sc_pygame": "pygame-ce: {v} · SDL {sdl}",
+    "sc_pygame": "{dist}: {v} · SDL {sdl}",             # X27
     "sc_save": "vistun: {path}",
     "sc_addons": "viðbætur: {n}",
     "sc_scenes": "senur: {n}",

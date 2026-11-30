@@ -16,6 +16,7 @@ os.environ["SOLHVORF_HOME"] = V08_TEST_HOME
 from solhvorf import content
 content.ensure_loaded()         # V03: öll próf sjá efnið sem pakkarnir skrá
 import pygame, pytest
+from solhvorf.core import pgcompat  # noqa: F401  (X27: message_box til á upstream pygame)
 import shutil
 
 
