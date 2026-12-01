@@ -55,6 +55,17 @@ v3 · V30 (tónlist II og stingers):
   Annars spilar `boss_layer` allan bardagann eins og í V15. `boss_phase` velur fasa.
 - `dogun` hefst STING_SIGUR_MS eftir `run_ended` victory (þegar `sting_sigur` er búið).
 - Forsmíði (music.FLOOR_PREFETCH): Boss hæðarinnar og næsta svæði við `floor_entered`.
+
+v3 · V37 (raddir vera og Bossa, `voices.py`):
+- `resolve` les líka `voices.VOICE_RESOLVERS`: `telegraph(source_id)` → `tg_<flokkur>` eða
+  `tg_boss`, FEEL `enemy_die(enemy_id)` → `die_spirit` / `die_beast`, FEEL
+  `boss_phase(boss_id="gryla")` → `cackle`. Án gagna (og vera án flokks) heldur grunn-id.
+- Hlustendur: `enemy_alerted(enemy_id)` → `v_*` (`retrigger_ms` 5000 í uppskrift),
+  `boss_attack(boss_id, pattern)` → árásarhljóð, `shadow_near(ms)` → `shadow_warn` (lýsi
+  fæst, `oil_changed` > 0: það þagnar á SHADOW_WARN_STOP_MS, klukka `update`).
+- `set_shadow(fjarlægð_px eða None)` (RunState í hverjum ramma): urrið `v_skuggabaldur` á
+  rás 7 með styrk sfx × master × fade × `voices.growl_gain`; meðan það hljómar þegir
+  `heartbeat` (sem fer aftur af stað ef Sunna á enn eitt líf þegar urrið hættir).
 """
 
 import random
@@ -63,7 +74,7 @@ import pygame
 
 from .. import content, strings
 from ..config import AUDIO, BOSSES, LAMP
-from . import policy, sounds
+from . import policy, sounds, voices                                       # v3 · V37
 from .music import BIOME_TRACKS, BOSS_TRACKS, PAUSE_GAIN, MusicPlayer      # v3 · V15
 from .music import FLOOR_PREFETCH, LOK, VICTORY_TRACK                     # v3 · V30
 
@@ -225,6 +236,10 @@ class AudioManager:
         # v3 · V30: seinkaðar spilanir og Boss-lag sem bíður innkomunnar
         self._delayed = []               # [(klukka_ms, tegund, gildi)]
         self._boss_pending = None        # Boss-lag sem fer af stað eftir innkomu
+        # v3 · V37: urr Skuggabaldurs, hjartsláttur sem bíður og brellur sem dofna út
+        self._growl = None               # styrkur urrsins (voices.growl_gain) eða None
+        self._heart_wanted = False       # Sunna á eitt líf (hp_changed)
+        self._fade_out = {}              # id → (klukka_ms, lengd_ms): brella dofnar og þagnar
         self.player = MusicPlayer(self) if self.enabled else None
         if self.enabled and events is not None:
             self._subscribe(events)
@@ -342,14 +357,19 @@ class AudioManager:
                 self.player.refresh_volumes(mv)
             sv = self._sfx_volume()
             top = policy.MAX_CHANNEL_VOLUME
+            fades = self._fade_out
             for entry in self._plays:
                 ch = entry[_CH]
                 if ch.id < RESERVED_CHANNELS:
                     continue
-                ch.set_volume(min(top, sv * entry[_GAIN]))
+                g = entry[_GAIN]
+                if fades and entry[_ID] in fades:               # v3 · V37
+                    g *= self._fade_gain(entry[_ID])
+                ch.set_volume(min(top, sv * g))
             for ch_id, loop in self._loops.items():          # v3 · V22: sfx × master × fade
-                if loop["on"]:
-                    pygame.mixer.Channel(ch_id).set_volume(min(top, sv * loop["gain"]))
+                if loop["on"]:                               # V37: × scale (urrið)
+                    pygame.mixer.Channel(ch_id).set_volume(
+                        min(top, sv * loop["gain"] * loop.get("scale", 1.0)))
         except Exception:
             self._disable()
 
@@ -465,6 +485,7 @@ class AudioManager:
             self._disable()
             return False
         self._plays.append((sound_id, ch, self.clock_ms + length_ms, snd, 1.0))
+        self._fade_out.pop(sound_id, None)               # v3 · V37
         self._last_play_ms[sound_id] = self.clock_ms
         self.last_channel = ch
         self.counts[sound_id] = self.counts.get(sound_id, 0) + 1
@@ -605,6 +626,8 @@ class AudioManager:
             if self._delayed:                            # v3 · V30
                 self._run_delayed()
             self._clean_plays()
+            if self._fade_out:                           # v3 · V37
+                self._update_fades()
             self._update_music(ms)
             self._update_boss(ms)
             if self._loops:                              # v3 · V22
@@ -631,6 +654,9 @@ class AudioManager:
         self._duck = 1.0
         self._delayed = []                             # v3 · V30
         self._boss_pending = None
+        self._growl = None                             # v3 · V37
+        self._heart_wanted = False
+        self._fade_out = {}
         try:
             if self.player is not None:
                 self.player.stop()
@@ -710,7 +736,7 @@ class AudioManager:
     def resolve(sound_id, **data):
         """id sem atburðurinn spilar: SOUND_RESOLVERS[sound_id](data) ef það skilar
         skráðu hljóði (sounds.RECIPES), annars sound_id (líka án gagna)."""
-        fn = SOUND_RESOLVERS.get(sound_id)
+        fn = SOUND_RESOLVERS.get(sound_id) or voices.VOICE_RESOLVERS.get(sound_id)   # V37
         if fn is None or not data:
             return sound_id
         chosen = fn(data)
@@ -855,6 +881,11 @@ class AudioManager:
         bus.subscribe("room_cleared", self._on_room_cleared, owner=self)
         bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
         bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
+        # v3 · V37: raddir vera og Bossa
+        bus.subscribe("enemy_alerted", self._on_enemy_alerted, owner=self)
+        bus.subscribe("boss_attack", self._on_boss_attack, owner=self)
+        bus.subscribe("shadow_near", self._on_shadow_near, owner=self)
+        bus.subscribe("oil_changed", self._on_oil_gained, owner=self)
 
     def _event_handler(self, cond, sound_id):
         def handler(**data):
@@ -927,6 +958,8 @@ class AudioManager:
         if sound_id == STING_SIGUR_ID and self.player is not None:   # v3 · V30: dogun
             self._after(STING_SIGUR_MS, DELAY_TRACK, VICTORY_TRACK)
         self.set_loop(HEART_CHANNEL, None, 0.0)       # v3 · V22: hjartslátturinn strax
+        self._growl = None                             # v3 · V37: urrið líka
+        self._heart_wanted = False
         self._set_step_biome(sounds.STEP_HUB_BIOME)
         self._run_weapon = None
         self.set_music(None)
@@ -946,12 +979,16 @@ class AudioManager:
         """Eitt líf eftir (og Sunna lifir): heartbeat dofnar inn á rás 7; annars út."""
         if hp is None:
             return
+        self._heart_wanted = hp == HEARTBEAT_HP        # v3 · V37
+        if self._growl is not None:                    # urrið á rás 7: hjartslátturinn bíður
+            return
         if hp == HEARTBEAT_HP:
             self.set_loop(HEART_CHANNEL, HEARTBEAT_ID, HEARTBEAT_FADE_MS)
         elif self.loop_on(HEART_CHANNEL) == HEARTBEAT_ID:
             self.set_loop(HEART_CHANNEL, None, HEARTBEAT_FADE_MS)
 
     def _on_player_died(self, **_):
+        self._heart_wanted = False                     # v3 · V37
         if self.loop_on(HEART_CHANNEL) == HEARTBEAT_ID:
             self.set_loop(HEART_CHANNEL, None, 0.0)
 
@@ -975,3 +1012,81 @@ class AudioManager:
     def _on_oil_empty(self, **_):
         if self.player is not None:
             self._music_event(self.player.set_dark, True)
+
+    # ── v3 · V37: raddir vera og Bossa ──
+    def _on_enemy_alerted(self, enemy_id=None, **_):
+        sound_id = voices.alert_sound(enemy_id)
+        if sound_id is not None:
+            self.play(sound_id)
+
+    def _on_boss_attack(self, boss_id=None, pattern=None, **_):
+        sound_id = voices.boss_attack_sound(boss_id, pattern)
+        if sound_id is not None:
+            self.play(sound_id)
+
+    def _on_shadow_near(self, **_):
+        """8 s niðurtalningin byrjar: shadow_warn (eintak sem er í gangi þagnar fyrst)."""
+        self._stop_sound(voices.SHADOW_WARN_ID)
+        self.play(voices.SHADOW_WARN_ID)
+
+    def _on_oil_gained(self, oil=None, **_):
+        """Lýsi fæst meðan shadow_warn hljómar: það dofnar og þagnar á 200 ms."""
+        sid = voices.SHADOW_WARN_ID
+        if oil is None or float(oil) <= 0 or sid in self._fade_out:
+            return
+        if any(e[_ID] == sid for e in self._plays):
+            self._fade_out[sid] = (self.clock_ms, voices.SHADOW_WARN_STOP_MS)
+            self._refresh_volumes()
+
+    def _fade_gain(self, sound_id):
+        t0, dur = self._fade_out[sound_id]
+        if dur <= 0:
+            return 0.0
+        return max(0.0, 1.0 - (self.clock_ms - t0) / dur)
+
+    def _update_fades(self):
+        for sid in list(self._fade_out):
+            if self._fade_gain(sid) <= 0.0:
+                del self._fade_out[sid]
+                self._stop_sound(sid)
+
+    def _stop_sound(self, sound_id):
+        """Öll eintök brellunnar þagna strax (færslurnar fara úr _plays)."""
+        if not self.enabled:
+            return
+        keep = []
+        try:
+            for e in self._plays:
+                if e[_ID] != sound_id:
+                    keep.append(e)
+                elif e[_CH].get_sound() is e[_SND]:
+                    e[_CH].stop()
+        except Exception:
+            self._disable()
+            return
+        self._plays = keep
+        self._fade_out.pop(sound_id, None)
+
+    def set_shadow(self, dist_px):
+        """Fjarlægð Skuggabaldurs frá Sunnu í px (None: enginn). Urrið (v_skuggabaldur) á
+        rás 7 dofnar inn á GROWL_FADE_MS með styrk voices.growl_gain(fjarlægð); None: það
+        dofnar út og heartbeat fer aftur af stað ef Sunna á enn eitt líf. Null-hamur:
+        ekkert. Kallað í hverjum ramma: gerir aðeins það sem breytist."""
+        if not self.enabled:
+            return
+        if dist_px is None:
+            if self._growl is None:
+                return
+            self._growl = None
+            if self.loop_on(HEART_CHANNEL) == voices.GROWL_ID:
+                self.set_loop(HEART_CHANNEL, None, voices.GROWL_FADE_MS)
+            if self._heart_wanted:
+                self.set_loop(HEART_CHANNEL, HEARTBEAT_ID, HEARTBEAT_FADE_MS)
+            return
+        self._growl = voices.growl_gain(dist_px)
+        loop = self._loops.get(HEART_CHANNEL)
+        if loop is None or loop["id"] != voices.GROWL_ID or loop["target"] < 1.0:
+            self.set_loop(HEART_CHANNEL, voices.GROWL_ID, voices.GROWL_FADE_MS)
+            loop = self._loops.get(HEART_CHANNEL)
+        if loop is not None and loop["id"] == voices.GROWL_ID:
+            loop["scale"] = self._growl

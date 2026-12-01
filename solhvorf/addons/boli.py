@@ -290,7 +290,8 @@ class BoliAddon(Addon):
         if cam is not None:
             cam.add_trauma(BOLI["shake_trauma"])
         if self._bus is not None:
-            self._bus.emit("telegraph", source_id=BOLI_ID)
+            # ── V37 ── baulið (v_thorgeirsboli) með borðanum; áhlaupið heldur telegraph
+            self._bus.emit("enemy_alerted", enemy_id=BOLI_ID, pos=Vector2(self.corner))
         return True
 
     def _arrive(self):
@@ -303,6 +304,7 @@ class BoliAddon(Addon):
         boli.fetch_target = Vector2(hide.pos)
         boli.on_fetched = self._on_fetched
         boli.fsm.set_state("fetch")
+        boli.alerted = True             # ── V37 ── baulið heyrðist þegar togað var
         self.boli = boli
         self.state = "fight"
         return boli

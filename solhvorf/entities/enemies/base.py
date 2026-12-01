@@ -54,6 +54,8 @@ STUN_STATES = frozenset({"stunned", "dazed"})
 FLEE_STATES = frozenset({"fear", "flee"})
 DEFAULT_WINDUP_MS = 600.0   # aðdragandi tegundar án windup_ms (aðeins útlit)
 DIR_ATTRS = ("aim_dir", "charge_dir", "pounce_dir")
+# ── V37 ── úr idle í þessar stöður er veran ekki „vör við Sunnu“ (blossi, rúnir)
+ALERT_IGNORED_STATES = frozenset({"idle", "stunned", "fear"})
 
 _body_cache = {}
 
@@ -131,6 +133,9 @@ class Enemy(Actor):
         self.slows = []                 # [[fraction, ms eftir]] (rúnin Íss)
         self.fear_ms = 0.0              # ótti eftir (rúnin Ægishjálmur)
         self.fsm = StateMachine(owner=self, initial=self.initial_state)
+        # ── V37 ── enemy_alerted einu sinni per veru (rödd hennar, audio/voices.py)
+        self.alerted = False
+        self._alert_prev = self.fsm.state
 
     # ── Eiginleikar ───────────────────────────────
     @property
@@ -360,6 +365,19 @@ class Enemy(Actor):
         if self.player is not None:
             self.steer_to(self.player, dt)
 
+    # ── V37 ── veran verður vör við Sunnu: enemy_alerted(enemy_id, pos)
+    def _note_alert(self):
+        """Fyrsta sinn sem veran fer úr idle í annað en vönkun eða ótta (sér Sunnu í
+        state_idle eða fær högg í idle, on_hurt; líka undirklasar sem yfirskrifa þær):
+        atburðurinn enemy_alerted einu sinni. Breytir engri hegðun og notar enga
+        slembitölu."""
+        state = self.fsm.state
+        prev, self._alert_prev = self._alert_prev, state
+        if self.alerted or prev != "idle" or state in ALERT_IGNORED_STATES:
+            return
+        self.alerted = True
+        self._emit("enemy_alerted", enemy_id=self.enemy_id, pos=Vector2(self.pos))
+
     def emit_telegraph(self):
         """Atburðurinn telegraph (hljóðið `telegraph`, kafli 17): windup óvinar eða Boss."""
         self._emit("telegraph", source_id=self.source_id)
@@ -421,6 +439,7 @@ class Enemy(Actor):
         if self.stunned and self.fsm.state != "stunned":
             self.fsm.set_state("stunned")
         self.fsm.update(dt)
+        self._note_alert()                  # ── V37 ──
         self._tick_effects(dt * 1000.0)
         self._update_facing()
 
