@@ -134,6 +134,11 @@ FILE_SECONDS = {
     "test_v32_templates.py": 20.0,
     "test_v32_variants.py": 17.0,
     "test_v3b6_fixes.py": 3.0,
+    # ── bylgja 7 (samsetning b7): mælt einu sinni hver, eitt ferli ──
+    "test_v33_bossar.py": 21.0,
+    "test_v34_djakni.py": 6.0,
+    "test_v36_amma.py": 5.0,
+    "test_v37_voices.py": 14.0,
     "test_weapons.py": 0.1,
 }
 
@@ -227,6 +232,11 @@ FAST_SECONDS = {
     "test_v32_variants.py": 17.0,
     "test_v3b6_fixes.py": 3.0,
     "test_v30_music.py": 95.0,          # (slow-prófið eitt; mælt án -m)
+    # ── bylgja 7 (samsetning b7) ──
+    "test_v33_bossar.py": 21.0,
+    "test_v34_djakni.py": 6.0,
+    "test_v36_amma.py": 5.0,
+    "test_v37_voices.py": 14.0,
     "test_weapons.py": 0.2,
 }
 
@@ -255,6 +265,7 @@ SERIAL_FILES = (
     "test_v21_hub_features.py",      # rammi < 3 ms
     "test_v30_music.py",             # test_builder_steps: skref ≤ 5 ms; stingers ≤ 1,5 s
     "test_v32_templates.py",         # versta smíði < 30 ms
+    "test_v36_amma.py",              # ── bylgja 7 ── blaðran < 3 ms (test_bubble_cached_…)
 )
 
 _COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")

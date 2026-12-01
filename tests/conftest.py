@@ -39,6 +39,16 @@ def _v08_test_home():
 
 
 # ── V18 ──
+@pytest.fixture(scope="module", autouse=True)
+def _anim_cache_per_module():
+    """── bylgja 7 ── Rammar hreyfimynda (render/anim) eru í cache ferlisins. Hver prófunarskrá
+    byrjar með það tómt, eins og þegar hún er keyrð ein: próf sem mæla stærð þess
+    (test_p02_anim) eiga ekki að telja ramma sem aðrar skrár skildu eftir."""
+    from solhvorf.render import anim
+    anim.clear_cache()
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _v18_no_message_box(monkeypatch):
     """V18: villugluggi (pygame.display.message_box) má aldrei birtast í prófum."""
