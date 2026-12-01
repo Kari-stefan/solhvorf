@@ -26,8 +26,8 @@ EXPECTED = {
     "settings": 9,
     "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
-    "sounds": 65,                 # V22: 27 ný hljóð; V30: 9 stef
-    "loops": 5,                   # V22: heartbeat
+    "sounds": 86,                 # V22: 27 ný hljóð; V30: 9 stef; V37: 21 rödd
+    "loops": 6,                   # V22: heartbeat; V37: v_skuggabaldur
     "mixer_channels": 24,
     "mixer_format": (22050, -16, 1),
     # ── Agnir og sprites ─────────────────────────────
@@ -60,8 +60,14 @@ EXPECTED = {
                   # V30
                   "sting_sigur", "sting_daudi", "sting_run", "sting_haed", "sting_innsigli",
                   "sting_afrek", "sting_boss_natttroll", "sting_boss_jolakottur",
-                  "sting_boss_gryla"],
-    "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer", "heartbeat"],
+                  "sting_boss_gryla",
+                  # V37
+                  "tg_spirit", "tg_brute", "tg_beast", "tg_ranged", "tg_thief", "tg_boss",
+                  "v_utburdur", "v_hurdaskellir", "v_nykur", "v_thorgeirsboli", "v_haugbui",
+                  "v_tilberi", "shadow_warn", "die_spirit", "die_beast", "slam", "rock",
+                  "pounce", "shadow_jump", "darkness", "cackle"],
+    "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer", "heartbeat",
+                 "v_skuggabaldur"],
     # tests/test_save.py (ACHIEVEMENTS_16, STAT_KEYS): mengi.
     "achievement_ids": {
         "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
