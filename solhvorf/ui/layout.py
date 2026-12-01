@@ -261,6 +261,28 @@ STATS = {
     "divider": {"x": 642, "pad": 14},    # lóðrétt lína milli helminganna
     "hint": {"pos": (640, 612), "size": 18, "align": "center"},
 }
+# ── V38 ── Sagnakverið (CodexState): listarammi Ömmu (sami og Achievements og Tölfræði).
+# Vinstri: flokkar sem fyrirsagnir og færslur undir (skrun um eina línu); hægri: mynd ×6
+# (minnkuð um heila tölu ef hún rúmast ekki í reitnum), nafn, flokkur, teljari, þrep og
+# textareitur sem brýtur línur og skrunar (músarhjólið yfir reitnum).
+CODEX = {
+    "title": {"pos": (640, 76), "size": 44, "align": "center"},
+    "count": {"pos": (640, 118), "size": 24, "align": "center"},
+    "list": {"rect": (240, 150, 800, 414)},
+    "left": {"x": (252, 512), "top": 160, "bottom": 556, "line_h": 22, "size": 16,
+             "dot_dx": 4, "text_dx": 14, "head_dx": 0, "pips_right": 8},
+    "left_scroll": {"x": 518, "w": 4},
+    "divider": {"x": 530, "pad": 14},
+    "image": {"rect": (546, 162, 120, 120), "scale": 6},
+    "name": {"pos": (682, 182), "size": 28, "w": 344},
+    "cat": {"pos": (682, 212), "size": 16},
+    "counter": {"pos": (682, 236), "size": 16},
+    "pips": {"pos": (682, 262), "gap": 14},
+    "text": {"rect": (546, 292, 476, 264), "size": 16, "head_size": 16, "gap": 10},
+    "text_scroll": {"x": 1028, "w": 4},
+    "hint": {"pos": (640, 612), "size": 18, "align": "center"},
+}
+
 HUD_SPRITE_SCALE = 3       # hjörtu, silfur og tákn í slots: sprite skalað ×3
 HUD_TEXT_GAP = 10          # bil frá mæli/tákni að tölu til hægri
 SLOT_LABEL_SIZE = 16       # LMB, RMB, Q, BIL undir slots
