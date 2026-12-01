@@ -93,7 +93,7 @@ EXPECTED = {
     "settings_rows": ["master_volume", "sfx_volume", "music_volume", "muted", "fullscreen",
                       "vsync", "damage_numbers", "show_fps", "screen_shake"],
     # tests/test_save.py: lyklar `bosses_defeated` í sjálfgildi vistunar.
-    "boss_ids": ("natttroll", "jolakottur", "gryla"),
+    "boss_ids": ("natttroll", "jolakottur", "gryla", "djakni"),      # V34: varaboss
     # Pool 2. og 3. hæðar (vera: vægi); ICE_IDS og CAVE_IDS leiðast af þeim.
     "pools": {
         2: {"nykur": 3, "skoffin": 3, "skotta": 2, "draugur": 2, "tilberi": 1,
@@ -103,7 +103,8 @@ EXPECTED = {
     },
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
     "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
-                    "events", "fylgja", "galdravedur", "haunts", "moods", "show_gryla",
+                    "events", "fylgja", "galdravedur", "haunts", "moods", "show_djakni",
+                    "show_gryla",
                     "show_jolakottur", "show_natttroll", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
                     "v29_verur", "v32_herbergi", "vfx"),
