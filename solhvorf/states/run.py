@@ -63,6 +63,7 @@ from ..config import (COLORS, ELITE, ENEMIES, FEEL, FIXED_DT, FLARE, HALL_BARREL
                       SCALE, SOFTLIGHT, TILE, TIMING, UI, VIEW, WAVES, WINDOW, WORLD)
 from ..core.camera import Camera
 from ..core.input import BUFFERED_ACTIONS
+from ..core.pad import assist_aim                       # ── V40 ── miðunaraðstoð
 from ..core.pool import ObjectPool
 from ..core.rng import mix_seed
 from ..entities.bosses import BOSS_CLASSES
@@ -1243,7 +1244,9 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
 
         # 1. Input
         player.move_input = inp.move_vector()
-        player.aim = inp.aim_world(self.camera.offset())
+        player.aim = inp.aim_world(self.camera.offset(), player.pos, player.facing)  # ── V40 ──
+        if getattr(inp, "device", None) == "pad" and inp.aim_assist:     # ── V40 ── aðstoð
+            player.aim = assist_aim(player, self.enemies, self.boss) or player.aim  # ── V40 ──
         # Ákvörðun C (samsetning bylgju 2): stefnan fylgir miðun aðeins eftir að músin var
         # notuð í runinu, annars síðustu hreyfingu (aðeins útlit)
         player.look_from_aim = getattr(inp, "mouse_used", True)

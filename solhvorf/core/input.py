@@ -19,12 +19,23 @@ ellefu aðgerðir (REBINDABLE) má færa, tvo lykla á hverja: `rebind`, `reset_
 `bindings`, `changed_bindings` (það sem fer í vistun), `load_bindings(controls)`.
 `typed_keys()` skilar hráum lyklainntökum rammans. `confirm` (Enter og Bil) er ekki
 færanleg. `version` hækkar við hverja breytingu (ui/keylabels.py).
+
+v3 · V40 (skref 2, stýripinni; core/pad.py): inntök pinnans ("c" hnappur, "t" gikkur, "s"
+vinstri pinni í valmynd) í tveimur töflum (`pad.GAME_TABLE` / `pad.MENU_TABLE`) eftir
+`menu_mode` (Game setur). `device` er "kbm" eða "pad" eftir síðasta inntaki; skipti
+hækka `version` og senda `input_device_changed` á `bus` (Game.events). Aftenging virka
+pinnans sleppir inntökum hans, setur `focus_lost` (Game: `pad.dispatch_focus_lost`) og sendir
+`input_device_removed` á `bus`. `move_vector()`: lyklar eða kross, annars einingarvigur
+vinstri pinna (dauðsvæði `deadzone`). `aim_world(cam, origin)`: með pinna `origin` + átt
+× 72 px (hægri pinni, síðasta hreyfiátt eða snúningur Sunnu). Í valmynd endurtekur
+pinni / kross `move_*` eftir 350 ms og svo á 120 ms fresti.
 """
 
 import pygame
 from pygame.math import Vector2
 
 from ..config import KEYS, PLAYER, SCALE
+from . import pad as _pad
 
 DEBUG_KEYS = {"debug_fps": "f3", "debug_skip_room": "f5", "debug_reveal": "f6",
               "debug_oil": "f7", "debug_spawn": "f8", "debug_rune": "f9", "debug_boss": "f10"}
@@ -111,6 +122,25 @@ class InputManager:
         self._typed = []            # hrá inntök sem fóru niður í rammanum (í röð)
         self._rebuild()
         _ACTIVE[0] = self
+        # ── V40 (skref 2) ── stýripinni
+        self.bus = None             # Game.events (bútur í game.py); None: engir atburðir
+        self._menu_mode = False
+        self._pad_tables = (_pad.GAME_TABLE, _pad.MENU_TABLE)
+        self._pad_inputs = (_pad.table_inputs(_pad.GAME_TABLE),
+                            _pad.table_inputs(_pad.MENU_TABLE))
+        self.pad = None             # opinn Controller (sá sem síðast tengdist)
+        self.pad_connected = False
+        self._pad_id = None         # instance_id pinnans sem síðast var notaður
+        self._axes = [0.0] * 6
+        self._pad_down = set()      # inntök pinnans sem eru niðri
+        self._repeat = {}           # aðgerð -> [ms haldið, næsta endurtekning] (valmynd)
+        self._last_move = Vector2()
+        self.aim_dir = Vector2(1, 0)
+        self.focus_lost = False     # pinninn var aftengdur (fáni; RunState pásar)
+        self.deadzone = 0.25        # controls.deadzone
+        self.vibration = 1.0        # controls.vibration
+        self.aim_assist = True      # controls.aim_assist
+        _pad.init()
 
         self._mouse_pos = (0, 0)
         # Ákvörðun C (samsetning bylgju 2): músin hefur hreyfst eða verið smellt (hver
@@ -223,6 +253,7 @@ class InputManager:
         annað en listi, of margir lyklar, ógilt eða frátekið nafn: sjálfgildið fyrir þá
         aðgerð; sami lykill á tveimur aðgerðum: allt sjálfgefið. Fellir aldrei."""
         self.reset_bindings()
+        self.apply_controls(controls)                    # skref 2: stillingar pinnans
         keys = controls.get("keys") if isinstance(controls, dict) else None
         if not isinstance(keys, dict):
             return False
@@ -264,9 +295,151 @@ class InputManager:
         self._released.clear()
         self.wheel = 0
         self._typed.clear()
+        if self._repeat:                                 # ── V40 ── endurtekning í valmynd
+            step = _pad.spec("repeat_ms")
+            for action, rep in self._repeat.items():
+                if rep[0] >= rep[1]:
+                    self._pressed.add(action)
+                    rep[1] += step
 
     def _actions_for(self, inp):
+        if inp[0] in _pad.PAD_KINDS:                    # ── V40 ── pinni: tafla hamsins
+            return self.pad_table().get(inp, ())
         return self._bind.get(inp, ())
+
+    # ── Stýripinni (V40, skref 2) ─────────────────
+    @property
+    def menu_mode(self):
+        return self._menu_mode
+
+    @menu_mode.setter
+    def menu_mode(self, value):
+        """Valmynd (True) eða leikur: inntök pinnans sem eru niðri sleppa hljóðlaust (svo
+        hnappur sem var haldið í leik virki ekki í valmynd og öfugt)."""
+        value = bool(value)
+        if value == self._menu_mode:
+            return
+        self._menu_mode = value
+        self._down -= self._pad_down
+        self._pad_down.clear()
+        self._repeat.clear()
+        if self.device == "pad":
+            self.version += 1                 # merkin: [B] í valmynd, [Start] í leik
+
+    def pad_table(self):
+        return self._pad_tables[1 if self._menu_mode else 0]
+
+    def pad_inputs(self, action):
+        """Inntök pinnans sem gefa aðgerðina í núverandi ham (röð töflunnar)."""
+        return [inp for inp, acts in self.pad_table().items() if action in acts]
+
+    def set_device(self, device):
+        if device == self.device:
+            return False
+        self.device = device
+        self.version += 1
+        if self.bus is not None:
+            self.bus.emit("input_device_changed", device=device)
+        return True
+
+    def apply_controls(self, controls):
+        """Stillingar pinnans úr save_data["controls"] (vibration, aim_assist, deadzone)."""
+        if not isinstance(controls, dict):
+            return
+        lo, hi = _pad.spec("deadzone_range")
+        dz = controls.get("deadzone")
+        if isinstance(dz, (int, float)) and not isinstance(dz, bool):
+            self.deadzone = max(lo, min(hi, float(dz)))
+        vib = controls.get("vibration")
+        if isinstance(vib, (int, float)) and not isinstance(vib, bool):
+            self.vibration = max(0.0, min(1.0, float(vib)))
+        if isinstance(controls.get("aim_assist"), bool):
+            self.aim_assist = controls["aim_assist"]
+
+    def _pad_set(self, inp, down):
+        if down:
+            if inp not in self._down:
+                self._pad_down.add(inp)
+                self._press(inp)
+        elif inp in self._down:
+            self._release(inp)
+            self._pad_down.discard(inp)
+
+    def _release_pad(self):
+        for inp in list(self._pad_down):
+            self._release(inp)
+        self._pad_down.clear()
+        self._axes = [0.0] * 6
+        self._repeat.clear()
+
+    def _pad_event(self, event):
+        t = event.type
+        if t == _pad.DEVICE_ADDED:
+            pad = _pad.open_controller(getattr(event, "device_index", 0))
+            if pad is not None:
+                self.pad = pad
+            self.pad_connected = True
+            self.version += 1
+            return
+        iid = getattr(event, "instance_id", None)
+        if t == _pad.DEVICE_REMOVED:
+            if self._pad_id is not None and iid is not None and iid != self._pad_id:
+                return                          # annar pinni en sá sem var í notkun
+            was_pad = self.device == "pad" or self._pad_down
+            self._release_pad()
+            _pad.close_controller(self.pad)
+            self.pad = None
+            self.pad_connected = False
+            self._pad_id = None
+            self.set_device("kbm")
+            self.version += 1
+            if was_pad:
+                self.focus_lost = True
+                if self.bus is not None:
+                    self.bus.emit("input_device_removed")
+            return
+        self._pad_id = iid
+        if t == _pad.AXIS_MOTION:
+            axis = getattr(event, "axis", -1)
+            if not 0 <= axis < len(self._axes):
+                return
+            v = _pad.axis_value(getattr(event, "value", 0))
+            self._axes[axis] = v
+            trigger = _pad.TRIGGER_AXES.get(axis)
+            if trigger is not None:
+                on = v > _pad.spec("trigger_threshold")
+                self._pad_set(("t", trigger), on)
+                if on:
+                    self.set_device("pad")
+                return
+            if axis in (_pad.AXIS_LX, _pad.AXIS_LY):
+                th = _pad.spec("menu_threshold")
+                x, y = self._axes[_pad.AXIS_LX], self._axes[_pad.AXIS_LY]
+                self._pad_set(("s", "left"), x < -th)
+                self._pad_set(("s", "right"), x > th)
+                self._pad_set(("s", "up"), y < -th)
+                self._pad_set(("s", "down"), y > th)
+                if Vector2(x, y).length() > self.deadzone:
+                    self.set_device("pad")
+            elif Vector2(self._axes[_pad.AXIS_RX],
+                         self._axes[_pad.AXIS_RY]).length() > _pad.spec("aim_deadzone"):
+                self.set_device("pad")
+            return
+        name = _pad.BUTTON_NAMES.get(getattr(event, "button", -1))
+        if name is None:
+            return
+        if t == _pad.BUTTON_DOWN:
+            self._pad_set(("c", name), True)
+            self.set_device("pad")
+        else:
+            self._pad_set(("c", name), False)
+
+    def stick(self):
+        """Vinstri pinni (x, y) í −1..1."""
+        return Vector2(self._axes[_pad.AXIS_LX], self._axes[_pad.AXIS_LY])
+
+    def right_stick(self):
+        return Vector2(self._axes[_pad.AXIS_RX], self._axes[_pad.AXIS_RY])
 
     def _press(self, inp):
         if inp in self._down:
@@ -291,11 +464,18 @@ class InputManager:
     def _release_all(self):
         for inp in list(self._down):
             self._release(inp)
+        self._pad_down.clear()                           # ── V40 ──
+        self._repeat.clear()
 
     def process_event(self, event):
         t = event.type
+        if t in _pad.PAD_EVENTS:                         # ── V40 ── stýripinni
+            self._pad_event(event)
+            return
         if t == pygame.KEYDOWN:
             self._typed.append(("k", event.key))
+            if self.device != "kbm":
+                self.set_device("kbm")
             self._press(("k", event.key))
         elif t == pygame.KEYUP:
             self._release(("k", event.key))
@@ -304,13 +484,20 @@ class InputManager:
                 self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
             self.mouse_used = True                  # ákvörðun C: smellt (líka án pos)
             self._typed.append(("m", event.button))
+            if self.device != "kbm":
+                self.set_device("kbm")
             self._press(("m", event.button))
         elif t == pygame.MOUSEBUTTONUP:
             if hasattr(event, "pos"):
                 self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
             self._release(("m", event.button))
         elif t == pygame.MOUSEMOTION:
-            self.mouse_pos = (int(event.pos[0]), int(event.pos[1]))
+            pos = (int(event.pos[0]), int(event.pos[1]))
+            if self.device != "kbm":                    # ── V40 ── hreyfing yfir 2 px
+                lim = _pad.spec("mouse_switch_px")
+                if abs(pos[0] - self._mouse_pos[0]) > lim or abs(pos[1] - self._mouse_pos[1]) > lim:
+                    self.set_device("kbm")
+            self.mouse_pos = pos
         elif t == pygame.MOUSEWHEEL:            # ── V19 ── eitt hak = ±1
             self.wheel += int(getattr(event, "y", 0))
         elif t in _RELEASE_ALL_EVENTS:          # v3 · V09: líka við lágmörkun
@@ -318,6 +505,16 @@ class InputManager:
 
     def update(self, dt):
         step = dt * 1000.0
+        if self._menu_mode and self._pad_down:          # ── V40 ── endurtekning í valmynd
+            first = _pad.spec("repeat_first_ms")
+            for action in _pad.MOVES:
+                if any(inp in self._pad_down for inp in self.pad_inputs(action)):
+                    rep = self._repeat.setdefault(action, [0.0, float(first)])
+                    rep[0] += step
+                else:
+                    self._repeat.pop(action, None)
+        elif self._repeat:
+            self._repeat.clear()
         for action in list(self._buffer):
             left = self._buffer[action] - step
             if left <= 0.0:
@@ -328,9 +525,12 @@ class InputManager:
     # ── Fyrirspurnir ──────────────────────────────
     def held(self, action):
         inputs = self._inputs.get(action)
-        if not inputs:
-            return False
-        return any(inp in self._down for inp in inputs)
+        if inputs and any(inp in self._down for inp in inputs):
+            return True
+        if self._pad_down:                               # ── V40 ── pinni
+            pads = self._pad_inputs[1 if self._menu_mode else 0].get(action)
+            return bool(pads) and any(inp in self._down for inp in pads)
+        return False
 
     def pressed(self, action):
         return action in self._pressed
@@ -345,15 +545,35 @@ class InputManager:
         self._buffer.pop(action, None)
 
     def move_vector(self):
+        """Lyklaborð (eða kross) ef einhver hreyfilykill er niðri, annars einingarvigur
+        vinstri pinnans utan dauðsvæðis (alltaf fullur hraði), annars núll."""
         x = int(self.held("move_right")) - int(self.held("move_left"))
         y = int(self.held("move_down")) - int(self.held("move_up"))
         v = Vector2(x, y)
         if v.length_squared() > 0:
             v.normalize_ip()
+            self._last_move = Vector2(v)
+            return v
+        stick = self.stick()                             # ── V40 ── vinstri pinni
+        if stick.length() > self.deadzone:
+            v = stick.normalize()
+            self._last_move = Vector2(v)
         return v
 
-    def aim_world(self, camera_offset):
-        """world = mouse / SCALE + camera (kafli 7)."""
+    def aim_world(self, camera_offset, origin=None, facing=None):
+        """world = mouse / SCALE + camera (kafli 7). ── V40 ── Með pinna og `origin`:
+        origin + átt × 72 px; átt = hægri pinni utan dauðsvæðis, annars síðasta
+        hreyfiátt, annars snúningur Sunnu (`facing`, ±1)."""
+        if origin is not None and self.device == "pad":
+            r = self.right_stick()
+            if r.length() > _pad.spec("aim_deadzone"):
+                d = r.normalize()
+            elif self._last_move.length_squared() > 0:
+                d = Vector2(self._last_move)
+            else:
+                d = Vector2(-1 if (facing or 1) < 0 else 1, 0)
+            self.aim_dir = Vector2(d)
+            return Vector2(origin) + d * _pad.spec("aim_distance")
         return Vector2(self.mouse_pos[0] / SCALE + camera_offset[0],
                        self.mouse_pos[1] / SCALE + camera_offset[1])
 
@@ -367,3 +587,6 @@ class InputManager:
         self._buffer.clear()
         self.wheel = 0
         self._typed.clear()                 # ── V40 ──
+        self._pad_down.clear()
+        self._repeat.clear()
+        self._axes = [0.0] * 6

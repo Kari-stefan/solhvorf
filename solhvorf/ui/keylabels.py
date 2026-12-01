@@ -8,6 +8,11 @@
   upphafi hans. `PixelFont.render`/`size` kalla á þetta á undan cache, svo allur texti fer
   hér um. Með lyklaborði og sjálfgefnum tökkum er úttakið stafrétt eins og inntakið.
 
+Með stýripinna (`device == "pad"`, skref 2) koma heitin úr töflu pinnans í núverandi ham
+(`strings.PAD_NAMES`): „[E]“ → „[X]“, „LMB“ → „RT“, „BIL“ → „A“, „[Esc]“ → „[B]“ í valmynd
+og „[Start]“ í leik; krossinn er örvar og „WASD:“ verður „LS:“. Aðgerð sem pinninn hefur
+ekki í hamnum fær heiti hins hamsins, annars lyklaborðsins.
+
 Heiti lykla eru í `strings.KEY_NAMES` (efnispakkinn v40_controls); stakir stafir verða
 hástafir og önnur nöfn fá hástaf fremst. Niðurstöður eru geymdar eftir texta og
 hreinsaðar þegar bindingar eða tæki breytast (`InputManager.version`), svo ekkert er
@@ -47,7 +52,7 @@ _FALLBACK = {"move_up": ["w", "up"], "move_down": ["s", "down"], "move_left": ["
              "dash": ["space"], "flare": ["q"], "interact": ["e"], "map": ["tab"],
              "pause": ["escape"], "confirm": ["return"]}
 
-_state = {"src": None, "ver": None, "dev": None}
+_state = {"src": None, "ver": None, "dev": None, "menu": None}
 _render_cache = {}
 _label_cache = {}
 
@@ -67,16 +72,17 @@ def _check():
     src = _source()
     ver = getattr(src, "version", None)
     dev = getattr(src, "device", KBM)
+    menu = getattr(src, "menu_mode", False)
     st = _state
-    if st["src"] is not src or st["ver"] != ver or st["dev"] != dev:
-        st["src"], st["ver"], st["dev"] = src, ver, dev
+    if st["src"] is not src or st["ver"] != ver or st["dev"] != dev or st["menu"] != menu:
+        st["src"], st["ver"], st["dev"], st["menu"] = src, ver, dev, menu
         _render_cache.clear()
         _label_cache.clear()
     return src
 
 
 def clear_cache():
-    _state["src"] = _state["ver"] = _state["dev"] = None
+    _state["src"] = _state["ver"] = _state["dev"] = _state["menu"] = None
     _render_cache.clear()
     _label_cache.clear()
 
@@ -108,14 +114,44 @@ def key_label(name, long=False):
     return name[:1].upper() + name[1:]
 
 
+def _pad_names():
+    table = getattr(strings, "PAD_NAMES", None)
+    if table is None:
+        from .. import content
+        content.ensure_loaded()
+        table = getattr(strings, "PAD_NAMES", {})
+    return table
+
+
+def pad_label(src, action):
+    """Heiti hnapps pinnans fyrir aðgerðina (núverandi hamur, svo hinn), eða None."""
+    from ..core import pad
+    menu = bool(getattr(src, "menu_mode", False))
+    tables = (pad.MENU_TABLE, pad.GAME_TABLE) if menu else (pad.GAME_TABLE, pad.MENU_TABLE)
+    for table in tables:
+        inp = pad.first_input(table, action)
+        if inp is not None:
+            return _pad_names().get(inp[1], inp[1].upper())
+    return None
+
+
+def _device(src, device):
+    if device is not None:
+        return device
+    return getattr(src, "device", KBM)
+
+
 def label(action, device=None, upper=False, long=False):
-    """Heiti fyrsta lykils aðgerðarinnar (tómt ef hún hefur engan)."""
+    """Heiti fyrsta lykils aðgerðarinnar (tómt ef hún hefur engan); með pinna heiti
+    hnappsins."""
     src = _check()
     key = (action, device, upper, long)
     out = _label_cache.get(key)
     if out is None:
-        names = _names(src, action)
-        out = key_label(names[0], long) if names else ""
+        out = pad_label(src, action) if _device(src, device) == PAD else None
+        if out is None:
+            names = _names(src, action)
+            out = key_label(names[0], long) if names else ""
         if upper:
             out = out.upper()
         _label_cache[key] = out
@@ -123,6 +159,8 @@ def label(action, device=None, upper=False, long=False):
 
 
 def _wasd(src):
+    if _device(src, None) == PAD:
+        return _pad_names().get("stick", "LS")
     firsts = []
     for action in WASD_ORDER:
         names = _names(src, action)

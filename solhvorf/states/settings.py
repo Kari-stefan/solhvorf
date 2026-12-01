@@ -38,6 +38,9 @@ v3 · V40 (skref 1):
   eða músartakki (ekki hjól) bindur (`InputManager.rebind`, víxl við aðra aðgerð), Esc
   hættir við. Fleiri en 9 línur: W/S og hjólið skruna. Breyttar bindingar fara strax í
   `save_data["controls"]["keys"]` (`changed_bindings`) og vistast.
+- Skref 2: með stýripinna tengdan (`input.pad_connected`) bætast við Titringur (sleði),
+  Miðunaraðstoð (rofi) og Dauðsvæði (sleði 10–40 %) á undan „Sjálfgefnir takkar“;
+  `change_pad_setting` skrifar í `save_data["controls"]` og `input.apply_controls`.
 """
 
 import math
@@ -201,6 +204,10 @@ HOLD_KEY, HOLD_MOUSE = "key", "mouse"
 CTRL_EMPTY = "–"             # tómur reitur (tákn, ekki texti)
 CTRL_EMPTY_COLOR = UI["text_dim"]
 UI_DENY = "ui_deny"          # lykill sem má ekki binda (F11, M, debug)
+CTRL_RESET = "reset_controls"            # neðsta línan: „Sjálfgefnir takkar“
+PAD_ROWS = ("vibration", "aim_assist", "deadzone")   # skref 2: aðeins með pinna tengdan
+PAD_SLIDER_STEP = 5                      # A/D: 5 %
+DEADZONE_LIMITS = (0.10, 0.40)           # Dauðsvæði 10–40 %
 
 
 def row_rect(i):
@@ -392,6 +399,7 @@ class SettingsState(GameState):
         self.ctrl_scroll = 0
         self.capture = None          # (aðgerð, reitur) meðan beðið er eftir takka
         self.ctrl_reset = Button(row_rect(0), "", self.reset_controls)
+        self._pad_widgets = {}       # skref 2: sleðar / rofi pinnans
 
     # ── Líftími ───────────────────────────────────
     def enter(self, context=None, tab=None, **kwargs):
@@ -697,15 +705,25 @@ class SettingsState(GameState):
         return preview_target_y(self.focus, self.rows[self.focus][1].rect)
 
     # ── V40: Stýring ──────────────────────────────
+    def ctrl_items(self):
+        """Línur flipans í röð: aðgerðirnar ellefu, með pinna tengdan Titringur,
+        Miðunaraðstoð og Dauðsvæði (skref 2), og neðst „Sjálfgefnir takkar“."""
+        items = list(controls_actions())
+        if getattr(self.game.input, "pad_connected", False):
+            items += list(PAD_ROWS)
+        items.append(CTRL_RESET)
+        return items
+
     def ctrl_rows(self):
-        """Fjöldi lína á flipanum: aðgerðirnar og „Sjálfgefnir takkar“."""
-        return len(controls_actions()) + 1
+        """Fjöldi lína á flipanum."""
+        return len(self.ctrl_items())
 
     def ctrl_max_scroll(self):
         return max(0, self.ctrl_rows() - self.guide_visible_rows())
 
     def _ctrl_show_focus(self):
         vis = self.guide_visible_rows()
+        self.ctrl_focus = max(0, min(self.ctrl_rows() - 1, self.ctrl_focus))
         if self.ctrl_focus < self.ctrl_scroll:
             self.ctrl_scroll = self.ctrl_focus
         elif self.ctrl_focus >= self.ctrl_scroll + vis:
@@ -719,15 +737,34 @@ class SettingsState(GameState):
             return None
         return row_rect(i)
 
+    def _pad_widget(self, key, rect):
+        """Sleði / rofi stillingar pinnans, með gildinu úr save_data["controls"]."""
+        w = self._pad_widgets.get(key)
+        if w is None:
+            label = strings.CONTROLS[key]
+            w = Toggle(rect, label) if key == "aim_assist" else Slider(rect, label)
+            self._pad_widgets[key] = w
+        w.rect = pygame.Rect(rect)
+        controls = self._controls_data()
+        if key == "aim_assist":
+            w.value = bool(controls.get("aim_assist", True))
+        else:
+            w.set(to_widget(Slider, controls.get(key, 0.0)))
+        return w
+
     def _ctrl_hit(self, pos):
-        """(lína, reitur) undir `pos`: reitur 0/1, -1 fyrir „Sjálfgefnir takkar“; None."""
-        actions = controls_actions()
-        for index in range(self.ctrl_rows()):
+        """(lína, reitur) undir `pos`: reitur 0/1 í línu aðgerðar, -1 annars; None."""
+        items = self.ctrl_items()
+        for index, item in enumerate(items):
             r = self.ctrl_row_rect(index)
             if r is None:
                 continue
-            if index == len(actions):
+            if item == CTRL_RESET:
                 if control_reset_rect(r).collidepoint(pos):
+                    return index, -1
+                continue
+            if item in PAD_ROWS:
+                if r.collidepoint(pos):
                     return index, -1
                 continue
             for slot in range(2):
@@ -737,14 +774,14 @@ class SettingsState(GameState):
 
     def start_capture(self, index=None, slot=None):
         """Reiturinn bíður eftir takka („Ýttu á takka …“)."""
-        actions = controls_actions()
+        items = self.ctrl_items()
         index = self.ctrl_focus if index is None else index
         slot = self.ctrl_slot if slot is None else slot
-        if not 0 <= index < len(actions):
+        if not 0 <= index < len(items) or items[index] not in controls_actions():
             return False
         self.ctrl_focus, self.ctrl_slot = index, slot
         self._ctrl_show_focus()
-        self.capture = (actions[index], slot)
+        self.capture = (items[index], slot)
         play_ui(self.game, UI_SELECT)
         return True
 
@@ -766,15 +803,18 @@ class SettingsState(GameState):
                 return
             play_ui(self.game, UI_DENY)
 
-    def save_controls(self):
-        """Breyttar bindingar í save_data["controls"]["keys"] og vistað."""
-        game = self.game
-        data = game.save_data
+    def _controls_data(self):
+        data = self.game.save_data
         controls = data.get("controls")
         if not isinstance(controls, dict):
             from ..content.packs.v40_controls import clamp_controls
             controls = data["controls"] = clamp_controls(None)
-        controls["keys"] = game.input.changed_bindings()
+        return controls
+
+    def save_controls(self):
+        """Breyttar bindingar í save_data["controls"]["keys"] og vistað."""
+        game = self.game
+        self._controls_data()["keys"] = game.input.changed_bindings()
         game.save()
 
     def reset_controls(self):
@@ -783,15 +823,43 @@ class SettingsState(GameState):
         self.game.input.reset_bindings()
         self.save_controls()
 
+    def change_pad_setting(self, key, direction=0, value=None):
+        """Titringur / Dauðsvæði (sleði, skref 5 %; Dauðsvæði 10–40 %) eða Miðunaraðstoð
+        (rofi): skrifað í save_data["controls"], beitt á inntakið og vistað."""
+        controls = self._controls_data()
+        if key == "aim_assist":
+            controls[key] = (not bool(controls.get(key, True))) if value is None else bool(value)
+        else:
+            step = PAD_SLIDER_STEP / PERCENT
+            v = float(controls.get(key, 0.0)) if value is None else float(value)
+            if value is None:
+                v += step * (1 if direction > 0 else -1)
+            lo, hi = (0.0, 1.0) if key == "vibration" else DEADZONE_LIMITS
+            controls[key] = round(max(lo, min(hi, v)), 2)
+        inp = self.game.input
+        if hasattr(inp, "apply_controls"):
+            inp.apply_controls(controls)
+        self.game.save()
+        return controls[key]
+
     def _controls_input(self, inp, mouse):
-        n = self.ctrl_rows()
-        n_actions = n - 1
+        items = self.ctrl_items()
+        n = len(items)
         before = (self.ctrl_focus, self.ctrl_slot)
         if inp.pressed("move_up"):
             self.ctrl_focus = (self.ctrl_focus - 1) % n
         if inp.pressed("move_down"):
             self.ctrl_focus = (self.ctrl_focus + 1) % n
-        if self.ctrl_focus < n_actions:
+        self.ctrl_focus = min(self.ctrl_focus, n - 1)
+        item = items[self.ctrl_focus]
+        if item in PAD_ROWS:
+            if inp.pressed("move_left"):
+                self.change_pad_setting(item, -1)
+                play_ui(self.game, UI_MOVE)
+            if inp.pressed("move_right"):
+                self.change_pad_setting(item, 1)
+                play_ui(self.game, UI_MOVE)
+        elif item != CTRL_RESET:
             if inp.pressed("move_left"):
                 self.ctrl_slot = 0
             if inp.pressed("move_right"):
@@ -811,40 +879,58 @@ class SettingsState(GameState):
             play_ui(self.game, UI_MOVE)
         if inp.pressed("primary") and hit is not None:
             index, slot = hit
-            if slot < 0:
+            item = items[index]
+            if item == CTRL_RESET:
                 play_ui(self.game, UI_SELECT)
                 self.reset_controls()
+            elif item == "aim_assist":
+                play_ui(self.game, UI_SELECT)
+                self.change_pad_setting(item)
+            elif item in PAD_ROWS:
+                w = self._pad_widget(item, self.ctrl_row_rect(index))
+                if w.hit_track(mouse):
+                    w.set_from_x(mouse[0])
+                    self.change_pad_setting(item, value=w.value / PERCENT)
             else:
                 self.start_capture(index, slot)
             return
         if inp.pressed("confirm"):
-            if self.ctrl_focus >= n_actions:
+            item = items[self.ctrl_focus]
+            if item == CTRL_RESET:
                 play_ui(self.game, UI_SELECT)
                 self.reset_controls()
-            else:
+            elif item == "aim_assist":
+                play_ui(self.game, UI_SELECT)
+                self.change_pad_setting(item)
+            elif item not in PAD_ROWS:
                 self.start_capture()
 
     def _draw_controls(self, surf):
         assets = self.game.assets
         spec = controls_spec()
-        actions = controls_actions()
+        items = self.ctrl_items()
         names = self.game.input.bindings()
         texts = self._texts
         C = strings.CONTROLS
         from ..ui import keylabels
-        for index in range(self.ctrl_rows()):
+        for index, item in enumerate(items):
             r = self.ctrl_row_rect(index)
             if r is None:
                 continue
             focused_row = index == self.ctrl_focus
-            if index == len(actions):
+            if item == CTRL_RESET:
                 b = self.ctrl_reset
                 b.rect = control_reset_rect(r)
                 b.label = C["reset"]
                 b.focused = focused_row
                 b.draw(surf, assets)
                 continue
-            action = actions[index]
+            if item in PAD_ROWS:
+                w = self._pad_widget(item, r)
+                w.focused = focused_row
+                w.draw(surf, assets)
+                continue
+            action = item
             blit_panel(surf, r, "normal")
             color = LABEL_FOCUS if focused_row else UI["text"]
             img = texts.get(C["action_" + action], spec["label_size"], color)
@@ -864,7 +950,7 @@ class SettingsState(GameState):
                     text, tcolor = CTRL_EMPTY, CTRL_EMPTY_COLOR
                 img = texts.get(text, spec["cell_text_size"], tcolor)
                 surf.blit(img, anchored_rect(img.get_size(), cell.center))
-        total, vis = self.ctrl_rows(), self.guide_visible_rows()
+        total, vis = len(items), self.guide_visible_rows()
         if total > vis:
             lst = pygame.Rect(L["list"]["rect"])
             track = pygame.Rect(SCROLL_X, lst.y + PX, SCROLL_W, lst.h - 2 * PX)

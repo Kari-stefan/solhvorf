@@ -1357,7 +1357,7 @@ class HubState(GameState):
         if self.panel is NO_PANEL and game.stack.top is self:
             inp = game.input
             player.move_input = inp.move_vector()
-            player.aim = inp.aim_world(self.camera.offset())
+            player.aim = inp.aim_world(self.camera.offset(), player.pos, player.facing)  # ── V40 ──
             # Ákvörðun C (samsetning bylgju 2): stefnan úr miðun aðeins ef músin var notuð
             player.look_from_aim = getattr(inp, "mouse_used", True)
             # Ekkert vopn og enginn Blossi í baðstofunni: inntakið gerir ekkert.
