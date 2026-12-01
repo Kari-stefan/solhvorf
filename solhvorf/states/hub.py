@@ -1199,6 +1199,9 @@ class HubState(GameState):
         """[E]-ábendingin fyrir hlutinn sem Sunna stendur við, eða None."""
         if self.panel is not NO_PANEL:
             return None
+        # ── V38 ── ekki gegnum dimmu skjás ofan á baðstofunni (Sagnakverið)
+        if self.game is not None and self.game.stack.top is not self:
+            return None
         prop = self.nearest_prop()
         if prop is None:
             return None

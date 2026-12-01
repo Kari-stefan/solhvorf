@@ -207,6 +207,7 @@ class MoodsAddon(Addon):
         cls = MOOD_CLASSES[self.mood_id]
         self.mood = cls(run, room, random.Random(seed))
         self.mood.start()
+        run._emit("mood_started", mood_id=self.mood_id)     # ── V38 ── Sagnakverið
         hud = getattr(run, "hud", None)
         if hud is not None:
             hud.banner(MOOD_TEXT["banner"][self.mood_id], ms=hud.long_banner_ms())  # V10

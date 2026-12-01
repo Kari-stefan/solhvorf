@@ -165,7 +165,7 @@ ELITE_TEXTS = {
         "níu liði."),
     "eyvindur": (
         "Frægasti útilegumaður Íslands, þjófur og hagleiksmaður.",
-        "Hann kastar þremur steinum í einu og stekkur undan þegar þú nálgast.",
+        "Hann kastar þremur steinum í einu og stekkur til hliðar eftir hvert kast.",
         "Eyvindur Jónsson lagðist út um miðja átjándu öld og lifði í óbyggðum í um tuttugu "
         "ár með Höllu konu sinni. Hann var fóthvatur, syndur sem selur og svo hagur að hann "
         "fléttaði körfur sem héldu vatni. Rústir af bælum þeirra standa enn á Hveravöllum."),
@@ -176,15 +176,15 @@ ELITE_TEXTS = {
         "þremur afréttum. Tilberinn sprakk á því verki, og þannig losnaði hún við hann."),
     "vatnanykur": (
         "Nykur úr djúpu vatni, stærri og grárri en hinir.",
-        "Sá sem snertir hann festist. Vertu aldrei í vegi fyrir áhlaupinu.",
+        "Áhlaup sem hittir ber þig með sér að veggnum. Dash losar þig.",
         "Börn settust eitt af öðru á bak gráum hesti við vatn, og bakið lengdist við hvert "
         "barn sem bættist við. Eitt þeirra sagði: „Ég nenni ekki á bak.“ Þá fældist hesturinn "
         "og hljóp í vatnið, því nennir er annað nafn nykursins og hann þolir ekki að heyra "
         "það."),
     "myvatnsskotta": (
         "Kvendraugur sem galdramaður við Mývatn vakti upp og sendi á óvin sinn.",
-        "Kuldaskýið eltir þig og hún bregður sér undan höggum. Haltu þér á hreyfingu og "
-        "náðu henni með Dash.",
+        "Kuldaskýið eltir þig. Hún hverfur þegar þú nálgast, en aðeins á tveggja sekúndna "
+        "fresti: eltu hana strax aftur.",
         "Galdramaður við Mývatn drap förustúlku, vakti hana upp og sendi á óvin sinn. Skotta "
         "fylgdi síðan ætt hans og gerði óskunda um alla sveitina: drap fé, ærði fólk og sást "
         "sitja á bæjarburstum. Hún er talin með mögnuðustu draugum á Norðurlandi."),
@@ -286,7 +286,8 @@ EVENT_TEXTS = {
         "langt undan."),
     "encounter:fylgja": (
         "Hverjum manni fylgir fylgja, oftast í dýrslíki.",
-        "Taktu við tófunni og hún fylgir þér út runið.",
+        "Réttu henni höndina og hún fylgir þér út hæðina. Gefðu henni bita og hún fylgir "
+        "þér út runið.",
         "Fylgja fylgir hverjum manni frá fæðingu og fer oftast á undan honum. Hún er í líki "
         "dýrs sem lýsir skapi mannsins: refur fylgir slægum manni, björn hraustum. Skyggnir "
         "menn sáu fylgjuna koma á bæ á undan gestinum."),
@@ -376,7 +377,8 @@ MOOD_TEXTS = {
         "á kirkjuna, og það stöðvaðist skammt frá."),
     "galdravedur": (
         "Veður sem galdramaður magnar og sendir á óvin sinn.",
-        "Eitthvað kemur með vindinum í miðjum bardaga. Fylgstu með viðvöruninni.",
+        "Veðrið skellur á í göngunum milli bardaga, á 2. og 3. hæð, og eitthvað kemur með "
+        "því.",
         "Galdramenn gátu gert gerningaveður: storm, þoku eða hríð sem skall á úr heiðskíru "
         "lofti og elti einn mann eða eitt skip. Slíku veðri fylgdi oft sending, og það lægði "
         "jafn snöggt og það kom þegar verkinu var lokið."),
@@ -553,13 +555,14 @@ FOLK_TEXTS = {
         "hann. Sá sem hjálpar huldukonu í neyð fær það ríkulega launað."),
     "place:hraunhellar": (
         "Hellar sem urðu til þegar hraun rann undan storknaðri skorpu.",
-        "Fyrsta hæðin. Varastu glóandi sprungurnar. Innst bíður Nátttröllið.",
+        "Fyrsta hæðin. Varastu glóandi sprungurnar. Innst bíður Nátttröllið, eða Djákninn.",
         "Í Surtshelli, stærsta hraunhelli landsins, bjuggu Hellismenn, átján útilegumenn sem "
         "rændu fé bænda þar til þeir voru sviknir og drepnir. Hellirinn er kenndur við Surt, "
         "eldjötuninn sem brennir heiminn í ragnarökum."),
     "place:ishellar": (
         "Hellar undir jöklinum þar sem svellið liggur allt árið.",
-        "Önnur hæðin. Á svellinu rennurðu lengra en þú ætlar. Innst bíður Jólakötturinn.",
+        "Önnur hæðin. Á svellinu rennurðu lengra en þú ætlar. Innst bíður Jólakötturinn, "
+        "eða Ormurinn.",
         "Sagt var að tröll og útilegumenn byggju í dölum inni í jöklunum, og Bárður "
         "Snæfellsás gekk sjálfur í jökulinn og gerðist landvættur. Þeir sem týndust á jökli "
         "komu stundum fram áratugum síðar, þar sem skriðjökullinn skilaði þeim."),
@@ -571,7 +574,8 @@ FOLK_TEXTS = {
         "jólasveinarnir til 12. desember, þegar sá fyrsti leggur af stað til byggða."),
     "variant:blotsteinn": (
         "Steinn með skál, þar sem blótað var til heilla í heiðni.",
-        "Ein fórn: tvö líf fyrir rún, lýsi fyrir Rauðskinnublað eða silfur fyrir hjarta.",
+        "Ein fórn: tvö líf fyrir rún, lýsi fyrir Rauðskinnublað eða silfur fyrir nýtt "
+        "hjarta.",
         "Í heiðni var blótað við steina, og á blótsteini stóð hlautbollinn með blóði "
         "fórnardýrsins. Eftir kristnitöku mátti enn blóta á laun, en ekki ef vottum varð við "
         "komið."),

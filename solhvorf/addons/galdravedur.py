@@ -206,6 +206,7 @@ class GaldravedurAddon(Addon):
         bus = getattr(run, "bus", None)
         if bus is not None:
             bus.emit("telegraph", source_id=GALDRAVEDUR["enemy"])     # hljóð sem er til
+            bus.emit("mood_started", mood_id="galdravedur")     # ── V38 ── Sagnakverið
         rng = self._rng or floor_rng(run.ctx.seed, run.ctx.biome_index)
         self.streaks = [
             (rng.uniform(0, VIEW[1]), rng.uniform(*GUST_LEN), rng.uniform(*GUST_SPEED),

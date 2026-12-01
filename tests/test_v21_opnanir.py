@@ -676,6 +676,10 @@ def full_save():
     # X15 (b5, V26 C5): Skammdegi allt opið og 13 á hverju vopni
     data["meta"]["skammdegi"] = {"open": 13, "selected": 13,
                                  "best": {w: 13 for w in WEAPONS}}
+    # V38: Sagnakverið fullt (codex_full)
+    from solhvorf.meta import codex as _codex
+    data["meta"]["codex"]["counts"] = {e.key: big for e in _codex.catalog()}
+    data["stats"]["runs_by_weapon"].update({w: big for w in WEAPONS})
     return data
 
 

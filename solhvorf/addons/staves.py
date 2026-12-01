@@ -290,6 +290,7 @@ class StavesAddon(Addon):
         self._owned.append(stave_id)
         self._taken_at[stave_id] = self.t
         run = self.run
+        run._emit("stave_taken", stave_id=stave_id)     # ── V38 ── Sagnakverið (einu sinni á staf)
         if st.STAVES[stave_id].get("stat"):
             run._apply_rune_stats()     # lampinn og HUD fá nýju töluna
         if stave_id == "rosahringur":
