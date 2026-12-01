@@ -1,6 +1,6 @@
 # SÓLHVÖRF
 
-Top-down action roguelike í Python 3.12+ og pygame-ce. `DESIGN.md` er sannleikurinn um leikinn. Þessi skrá segir hver gerir hvað og hvernig unnið er án eftirlits.
+Top-down action roguelike í Python 3.12+ og pygame (venjulegt `pygame` 2.6.1; kóðinn keyrir líka á pygame-ce 2.5.8, X27). `DESIGN.md` er sannleikurinn um leikinn. Þessi skrá segir hver gerir hvað og hvernig unnið er án eftirlits.
 
 **Áföngum 1 og 2 er lokið** (tög `m9` og `v2`, síðan `v2.1` og `v2.2`; `POLISH.md` er saga áfanga 2). **v3 er í gangi** eftir `PLAN-V3.md`: 50 pakkar (V01–V50) í 11 bylgjum (0–10) og áföngum A „Traustur“ (0–4, `v3-alpha`), B „Djúpur“ (5–7, `v3-beta`) og C „Fágaður“ (8–10, `v3`). Keyrslan er sjálfvirk og án stoppa frá bylgju 0 til 10, enginn `.exe` og ekkert afhent (svör notanda, 10. kafli `PLAN-V3.md`). Minnið er kaflinn „## v3 (í gangi)“ í `PROGRESS.md`.
 
@@ -107,7 +107,7 @@ Myndirnar eru mockup: leikurinn á að líta svona út eða betur. Í áfanga 2 
 
 Föst mörk. Þau gilda fyrir alla, líka `coder`, og engin ákvörðun má brjóta þau.
 
-- **Aðeins pygame-ce og pytest.** Aldrei bæta við safni (dependency). `setuptools` í `pyproject.toml` (V31) er aðeins smíðabakendi fyrir `pip install .`, ekki keyrt í hliðinu. Enginn `.exe` í v3 (ekkert PyInstaller).
+- **Aðeins pygame og pytest.** `requirements.txt` er venjulegt `pygame==2.6.1` (ósk notanda 30. nóvember 2026: „normal pip install pygame not any special pygame-ce“, X27), og leikurinn keyrir líka óbreyttur á pygame-ce 2.5.8. API sem er aðeins í pygame-ce má aðeins nota ef `solhvorf/core/pgcompat.py` fyllir í það á venjulegu pygame; `pgcompat` fyllir aðeins í það sem vantar og breytir aldrei pygame-ce. Aldrei bæta við safni (dependency). `setuptools` í `pyproject.toml` (V31) er aðeins smíðabakendi fyrir `pip install .`, ekki keyrt í hliðinu. Enginn `.exe` í v3 (ekkert PyInstaller).
 - **Engar mynda- eða hljóðskrár:** öll grafík, allar hreyfimyndir og öll hljóð verða til í kóða. Leikurinn virkar án hljóðs.
 - **60 FPS á venjulegri fartölvu.** `--benchmark --headless` verður að sýna meðalramma ≤ 16.6 ms. Það sem kostar of mikið er einfaldað eða tekið út. Ekkert má úthluta nýjum yfirborðum (`Surface`) í hverjum ramma að óþörfu: teiknað er einu sinni í cache og blittað.
 - **Öll próf sem eru til haldast græn og engu er eytt eða það veikt.** Hvenær vænt gildi má breytast stendur í „Það sem prófin festa“; annars er EFNINU breytt, ekki prófinu. Ný kerfi og nýtt efni fá próf.

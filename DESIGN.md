@@ -1,6 +1,6 @@
 # SÓLHVÖRF — hönnunarskjal
 
-*Lengsta nóttin.* Top-down action roguelike úr íslenskri þjóðtrú, í Python 3.12+ og pygame-ce 2.5.8.
+*Lengsta nóttin.* Top-down action roguelike úr íslenskri þjóðtrú, í Python 3.12+ og pygame 2.6.1 (keyrir líka á pygame-ce 2.5.8).
 
 | | |
 |---|---|
@@ -83,7 +83,7 @@ SÓLHVÖRF er top-down action roguelike úr íslenskri þjóðtrú þar sem ljó
 
 | Tegund | Spilarar | Lengd runs | Tækni | Upplausn | Skrár |
 |---|---|---|---|---|---|
-| Top-down action roguelike með meta progression | Einn | 15:28–19:57 (15–20 mín.) | Python 3.12+, pygame-ce 2.5.8, engin önnur söfn | 1280 × 720 rökræn; heimurinn er teiknaður í 640 × 360 og skalaður ×2; F11 fyrir fullscreen | Engar mynda- eða hljóðskrár: allt er búið til í kóða |
+| Top-down action roguelike með meta progression | Einn | 15:28–19:57 (15–20 mín.) | Python 3.12+, pygame 2.6.1 (líka pygame-ce 2.5.8), engin önnur söfn | 1280 × 720 rökræn; heimurinn er teiknaður í 640 × 360 og skalaður ×2; F11 fyrir fullscreen | Engar mynda- eða hljóðskrár: allt er búið til í kóða |
 
 **Hugmyndin.** Á vetrarsólhvörfum kemur sólin ekki upp. Grýla bar hana heim í pokanum sínum og faldi hana neðst í hellinum sínum. Þú ert Sunna, vinnukona á bænum undir fjallinu, og átt síðasta lampann sem logar enn. Lampinn lýsir upp hring í kringum þig. Utan hans sérðu ekkert nema augu.
 
@@ -2237,7 +2237,7 @@ solhvorf/
 ├── main.py                    # ræsir Game; --benchmark
 ├── DESIGN.md
 ├── README.md
-├── requirements.txt           # pygame-ce==2.5.8
+├── requirements.txt           # pygame==2.6.1
 ├── requirements-dev.txt       # pytest
 ├── solhvorf/
 │   ├── __init__.py

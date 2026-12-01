@@ -356,8 +356,12 @@ class _Canvas:
                 pos = (tx * TILE - self.ox - HAFT_PX, ty * TILE - self.oy - HAFT_PX)
                 self.mul.blit(mx, pos, special_flags=pygame.BLEND_RGB_MAX)
                 self.col.blit(mc, pos, special_flags=pygame.BLEND_RGBA_MULT)
+        # X27: rect klippt á strigann. Upstream pygame (2.6.1) Surface.fill færir neikvætt
+        # x/y á 0 án þess að minnka breidd/hæð, svo tile sem nær út fyrir vinstri/efri brún
+        # þurrkaði út allan strigann; pygame-ce klippir eins og hér (sömu pixlar þar).
+        bounds = pygame.Rect(0, 0, self.w, self.h)
         for tx, ty, t in cut:
-            r = pygame.Rect(tx * TILE - self.ox, ty * TILE - self.oy, TILE, TILE)
+            r = pygame.Rect(tx * TILE - self.ox, ty * TILE - self.oy, TILE, TILE).clip(bounds)
             self.mul.fill(white, r)
             self.col.fill(clear, r)
         region = pygame.Rect(self.ox, self.oy, self.w, self.h)

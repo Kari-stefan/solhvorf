@@ -273,7 +273,7 @@ def _font_renders():
 
 
 def selfcheck_lines():
-    """(línur, mistök) --selfcheck: útgáfa, keyrsla, python, pygame-ce, vistun, viðbætur,
+    """(línur, mistök) --selfcheck: útgáfa, keyrsla, python, pygame, vistun, viðbætur,
     senur, efnispakkar, hljóð-id og letur. Headless; skrifar ekkert á disk. `mistök` eru
     heiti línanna sem féllu (textinn á undan „:“)."""
     os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -309,8 +309,10 @@ def selfcheck_lines():
     lines.append(t("sc_mode").format(mode=t("sc_frozen") if frozen else t("sc_source")))
     lines.append(t("sc_python").format(v=platform.python_version()))
     import pygame
+    from solhvorf.core import pgcompat      # X27: "pygame" eða "pygame-ce"
     sdl = ".".join(str(n) for n in pygame.get_sdl_version())
-    lines.append(t("sc_pygame").format(v=pygame.version.ver, sdl=sdl))
+    lines.append(t("sc_pygame").format(dist=pgcompat.DIST_NAME, v=pygame.version.ver,
+                                       sdl=sdl))
     from solhvorf.core import paths
     lines.append(t("sc_save").format(path=paths.save_file()))
 
