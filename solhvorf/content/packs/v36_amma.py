@@ -17,7 +17,7 @@ yfir í lokin). Einingin flytur ekki inn pygame (X17).
   listar af strengjum, year ≥ 0) og uppfærslan `v36_story_year` (eldri vistun: year =
   stats.runs_won, einu sinni, við fyrstu hleðslu).
 - Opnun: `decor:jolastjarna` undir afrekinu `threttandinn` (V26).
-- Hlustandi: `run_ended` (meta/story.py::on_run_ended): year = runs_won og merki um
+- Hlustandi: `run_ended` (`on_run_ended` hér; meta/story.py flytur það inn): year = runs_won og merki um
   heimkomu (game.v36_homecoming) fyrir blöðruna og morgunroðann.
 """
 
@@ -291,9 +291,52 @@ def upgrade_year(data):
     story["year"] = max(_int(story.get("year")), _int(stats.get("runs_won")))
 
 
-def _on_run_ended(game, **data):
-    from ...meta import story                    # letilega: ekki í miðri hleðslu
-    story.on_run_ended(game, **data)
+# ── Heimkoman (hlustandinn á run_ended) ──
+# Lagfæring 1 eftir samsetningu bylgju 7: efnispakki má ekki flytja inn meta/ (heldur ekki
+# letilega; tests/test_v03_content.py), og efnisskráin tengir aðeins föll sem pakkinn á
+# (reg.listener → content.attach í Game.__init__, svo hlustandinn er virkur í hverju runi,
+# líka áður en baðstofan er opnuð). Föllin eru því hér, með staðalsafninu einu, og
+# meta/story.py flytur þau inn (story.ensure_story, sync_year, on_run_ended, HOMECOMING_ATTR).
+HOMECOMING_ATTR = "v36_homecoming"      # {"result": …, "taken": set()} á game
+
+
+def ensure_story(save):
+    """meta.story í vistuninni (búið til ef það vantar); skilar dict-inu."""
+    if not isinstance(save, dict):
+        return None
+    meta = save.get("meta")
+    if not isinstance(meta, dict):
+        meta = save["meta"] = {}
+    story = meta.get("story")
+    if not isinstance(story, dict):
+        story = meta["story"] = default_value()
+    for key in LIST_KEYS:
+        if not isinstance(story.get(key), list):
+            story[key] = []
+    if not isinstance(story.get("year"), int) or isinstance(story.get("year"), bool):
+        story["year"] = 0
+    return story
+
+
+def sync_year(save):
+    """story.year = stats.runs_won; skilar árinu."""
+    story = ensure_story(save)
+    if story is None:
+        return 0
+    stats = save.get("stats") if isinstance(save.get("stats"), dict) else {}
+    story["year"] = _int(stats.get("runs_won"))
+    return story["year"]
+
+
+def on_run_ended(game, result=None, **_):
+    """run_ended: year = runs_won og merki um heimkomu á game (blaðran, morgunroðinn)."""
+    save = getattr(game, "save_data", None)
+    if isinstance(save, dict):
+        sync_year(save)
+    try:
+        setattr(game, HOMECOMING_ATTR, {"result": result, "taken": set()})
+    except (AttributeError, TypeError):
+        pass
 
 
 def _numbered(lines):
@@ -311,4 +354,4 @@ def register(reg):
     reg.save_default(SAVE_PATH, default_value(), clamp=clamp_save)
     reg.save_upgrade(UPGRADE_ID, upgrade_year)
     reg.unlock(*UNLOCK)
-    reg.listener("run_ended", _on_run_ended)
+    reg.listener("run_ended", on_run_ended)

@@ -467,3 +467,26 @@ def test_threttandinn_on_level_13_win():
     hub = game.stack.top
     assert feature(hub, "gluggi").star()                # jólastjarnan til frambúðar
     assert isinstance(_win(game), type(hub))            # aftur: enginn eftirmáli
+
+
+def test_run_ended_listener_attached_by_game_startup():
+    """Lagfæring (bylgja 7): hlustandinn á run_ended er pakkans (reg.listener; pakkinn
+    flytur ekki inn meta/) og content.attach tengir hann í Game.__init__, svo hann er
+    virkur í hverju runi, líka áður en baðstofan hefur verið opnuð."""
+    from solhvorf import content
+    from solhvorf.content.packs import v36_amma
+    assert ("run_ended", v36_amma.on_run_ended) in content.REGISTRY.listeners
+    assert story.on_run_ended is v36_amma.on_run_ended
+    assert story.HOMECOMING_ATTR == v36_amma.HOMECOMING_ATTR
+    game = new_game()
+    try:
+        assert getattr(game, story.HOMECOMING_ATTR, None) is None
+        game.save_data["stats"]["runs_won"] = 2
+        story.ensure_story(game.save_data)["year"] = 0
+        game.events.emit("run_ended", result="death", time_s=1.0, silver=0, biome=1)
+        game.events.flush()
+        assert story.year_of(game.save_data) == game.save_data["stats"]["runs_won"] >= 2
+        assert story.take_homecoming(game, "amma_talar") == "death"
+        assert story.take_homecoming(game, "amma_talar") is None
+    finally:
+        game.close()

@@ -244,16 +244,19 @@ def test_reid_pattern_in_real_hall(game):
         protect(run)
         from solhvorf.scenes.base import force_pattern
         force_pattern(boss, "reid")
-        warn_ids = set()
+        # Lagfæring (bylgja 7): tilvísanir í viðvörunarhlutina sjálfa, bornar saman með
+        # `is` (id() hlutar sem hefur losnað getur endurnýst fyrir þann næsta)
+        warns = []
         for _ in range(900):
             protect(run)
-            if boss.warning is not None:
-                warn_ids.add(id(boss.warning))
+            w = boss.warning
+            if w is not None and not any(w is seen for seen in warns):
+                warns.append(w)
             game.advance_logic([])
             if boss.fsm.state != "telegraph" and boss.pattern != "reid":
                 break
         assert boss.ride_n == c["rides"][phase - 1] == phase
-        assert len(warn_ids) == c["rides"][phase - 1]
+        assert len(warns) == c["rides"][phase - 1]
 
 
 def test_krumla_pattern_in_real_hall(game):
@@ -578,3 +581,71 @@ def test_intro_rides_in_from_gate(game):
     adv(game, run, int(CFG["intro_ride_ms"] / STEP_MS) + 5)
     assert boss.pos == boss.intro_to
     assert boss.fsm.state == "intro" and boss.invulnerable
+
+
+# ══ Lagfæring (bylgja 7): fasaskiptin og vönkunin ══
+# Athugun: í einu runi botsins féll Djákninn með phase_max 2. Fasaskipti eru aðeins
+# athuguð í idle, active og upphafi recover (grunnklasinn); í vönkun ("dazed", 2600 ms,
+# × 2 damage) eru þau ekki athuguð, og Boss deyr strax þegar HP nær 0. Fari HP frá
+# yfir þröskuldi 3. fasa niður í 0 meðan hann liggur, deyr hann í 2. fasa: leyfð hegðun.
+def _phase_log(game):
+    log = []
+    game.events.subscribe("boss_phase", lambda **d: log.append(("phase", d.get("phase"))),
+                          owner=log)
+    game.events.subscribe("boss_defeated", lambda **d: log.append(("defeated", None)),
+                          owner=log)
+    return log
+
+
+def test_steady_hits_reach_phase_2_and_3_before_death(game):
+    run, boss = djakni_hall(game)
+    log = _phase_log(game)
+    every = round(300 / STEP_MS)                            # 20 damage á 300 ms fresti
+    for i in range(6000):
+        protect(run)
+        if i % every == 0:
+            run.collision.deal_damage(boss, 20, source=run.player)
+        game.advance_logic([])
+        if boss.dead:
+            break
+    assert boss.dead and boss.falls == 0                    # engin hringing
+    assert log == [("phase", 2), ("phase", 3), ("defeated", None)]
+
+
+def test_threshold_crossed_while_dazed_starts_after_daze(game):
+    run, boss = djakni_hall(game)
+    to_phase(game, run, boss, 2)
+    assert boss.phase == 2
+    t2, t3 = boss.thresholds()
+    log = _phase_log(game)
+    boss.hp = t3 + 100
+    light_bell(run)
+    assert bell_of(run).ring() and boss.dazed
+    run.collision.deal_damage(boss, 75, source=run.player)  # × 2 = 150: undir þröskuld 3
+    assert 0 < boss.hp <= t3
+    while boss.dazed:
+        protect(run)
+        game.advance_logic([])
+        assert boss.phase == 2 and log == []                # ekki skipt í vönkun
+        assert boss.fsm.time_ms < CFG["bell"]["stun_ms"] + 1000
+    for _ in range(5):
+        protect(run)
+        game.advance_logic([])
+    assert log == [("phase", 3)]
+    assert boss.phase == 3 and boss.fsm.state == "transition"
+
+
+def test_dies_in_phase_2_when_killed_while_dazed(game):
+    run, boss = djakni_hall(game)
+    to_phase(game, run, boss, 2)
+    _, t3 = boss.thresholds()
+    log = _phase_log(game)
+    boss.hp = t3 + 40
+    light_bell(run)
+    assert bell_of(run).ring() and boss.dazed
+    run.collision.deal_damage(boss, 200, source=run.player)  # × 2 = 400 > hp
+    assert boss.dead and boss.phase == 2
+    for _ in range(5):
+        protect(run)
+        game.advance_logic([])
+    assert boss.phase == 2 and log == [("defeated", None)]

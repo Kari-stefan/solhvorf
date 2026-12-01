@@ -34,6 +34,10 @@ content.ensure_loaded()         # AMMA_LINES og töflurnar eru skráðar
 from .. import strings
 from ..config import ENEMIES, GARMENTS, WEAPONS
 from . import next_goals
+# Lagfæring 1 (bylgja 7): hlustandinn á run_ended og vistunarföll hans eru í efnispakkanum
+# (efnispakki má ekki flytja inn meta/), og sagan notar sömu föllin.
+from ..content.packs.v36_amma import (HOMECOMING_ATTR, ensure_story,  # noqa: F401
+                                      on_run_ended, sync_year)
 
 SAVE_PATH = ("meta", "story")
 LIST_KEYS = ("said", "mentioned", "endings")
@@ -50,7 +54,6 @@ MILESTONES = ("first_visit", "first_death", "fall_natttroll", "fall_jolakottur",
 ENDING_SOL, ENDING_THRETTANDINN = "sol", "threttandinn"
 THRETTANDINN_LEVEL = 13
 GRYLA, GRYLA_BIOME = "gryla", 3
-HOMECOMING_ATTR = "v36_homecoming"      # {"result": …, "taken": set()} á game
 
 MILESTONE, PURCHASE, REACTION, GENERAL_KIND = "milestone", "purchase", "reaction", "general"
 
@@ -326,24 +329,6 @@ def amma_line(save_data):
 
 
 # ── Skráning (kallandinn, þegar blaðran birtist) ──
-def ensure_story(save):
-    """meta.story í vistuninni (búið til ef það vantar); skilar dict-inu."""
-    if not isinstance(save, dict):
-        return None
-    meta = save.get("meta")
-    if not isinstance(meta, dict):
-        meta = save["meta"] = {}
-    story = meta.get("story")
-    if not isinstance(story, dict):
-        story = meta["story"] = {"said": [], "mentioned": [], "year": 0, "endings": []}
-    for key in LIST_KEYS:
-        if not isinstance(story.get(key), list):
-            story[key] = []
-    if not isinstance(story.get("year"), int) or isinstance(story.get("year"), bool):
-        story["year"] = 0
-    return story
-
-
 def record_shown(save, choice):
     """Söguáfangi → story.said, kaup → story.mentioned (einu sinni). True ef skráð."""
     if choice is None or choice.mention is None:
@@ -359,15 +344,6 @@ def record_shown(save, choice):
 
 
 # ── Árin og titilskjárinn ─────────────────────────
-def sync_year(save):
-    """story.year = stats.runs_won; skilar árinu."""
-    story = ensure_story(save)
-    if story is None:
-        return 0
-    story["year"] = _int(_stats(save).get("runs_won"))
-    return story["year"]
-
-
 def year_of(save):
     return _int(story_of(save).get("year"))
 
@@ -425,17 +401,6 @@ def missing_killed_lines():
 
 
 # ── Heimkoman (hlustandinn og eiginleikar baðstofunnar) ──
-def on_run_ended(game, result=None, **_):
-    """run_ended: year = runs_won og merki um heimkomu á game (blaðran, morgunroðinn)."""
-    save = getattr(game, "save_data", None)
-    if isinstance(save, dict):
-        sync_year(save)
-    try:
-        setattr(game, HOMECOMING_ATTR, {"result": result, "taken": set()})
-    except (AttributeError, TypeError):
-        pass
-
-
 def take_homecoming(game, part):
     """Úrslit runsins sem endaði síðast (fyrir eininguna `part`, einu sinni), eða None
     ef ekkert run hefur endað síðan `part` las síðast."""

@@ -158,7 +158,7 @@ def table_steps(f, harmonics, periods=TABLE_PERIODS):
         if work >= CHUNK:
             work = 0
             yield
-    top = max(abs(v) for v in out) or 1.0
+    top = max(map(abs, out)) or 1.0
     return [v / top for v in out]
 
 
@@ -241,6 +241,14 @@ def klukka_steps(midi, seconds, tone=None):
     for lo in range(0, n, CHUNK):
         hi = min(n, lo + CHUNK)
         idx = range(lo, hi)
+        if len(parts) == 3:
+            # sama og almenna leiðin að neðan, í einni umferð (sama röð: ((0 + a) + b) + c)
+            (w1, a1), (w2, a2), (w3, a3) = parts
+            out[lo:hi] = array("d", [(0.0 + a1 * sin(w1 * i) + a2 * sin(w2 * i)
+                                      + a3 * sin(w3 * i)) * norm * exp(-k * i)
+                                     for i in idx])
+            yield
+            continue
         acc = [0.0] * (hi - lo)
         for w, amp in parts:
             acc = [v + amp * sin(w * i) for v, i in zip(acc, idx)]
@@ -495,14 +503,22 @@ def render_notes(recipe, clip=AUDIO["clip"]):
     tone = spec.get("tone")
     env = STING_ENVS.get(spec.get("env"))
     acc = [0.0] * n
+    notes = {}                        # sama nóta tvisvar í stefinu: smíðuð einu sinni
     for inst, at, midi, length in spec["notes"]:
-        samples = run_steps(_NOTE_STEPS[inst](midi, length * step / SR, tone))
+        key = (inst, midi, length)
+        samples = notes.get(key)
+        if samples is None:
+            samples = run_steps(_NOTE_STEPS[inst](midi, length * step / SR, tone))
+            notes[key] = samples
         o = int(round(at * step))
         e = min(n, o + len(samples))
         if e <= o:
             continue
         w = STING_WEIGHT.get(inst, 1.0)
-        acc[o:e] = [a + b * w for a, b in zip(acc[o:e], samples)]
+        if w == 1.0:                  # b × 1,0 = b: sama summa, einni margföldun færri
+            acc[o:e] = [a + b for a, b in zip(acc[o:e], samples)]
+        else:
+            acc[o:e] = [a + b * w for a, b in zip(acc[o:e], samples)]
     if env is not None and n > 1:
         inv = 1.0 / (n - 1)
         acc = [v * env(i * inv) for i, v in enumerate(acc)]
@@ -510,7 +526,7 @@ def render_notes(recipe, clip=AUDIO["clip"]):
     s0 = n - f
     for j in range(f):
         acc[s0 + j] *= (f - 1 - j) / f
-    top = max((abs(v) for v in acc), default=0.0) or 1.0
+    top = max(map(abs, acc), default=0.0) or 1.0
     k = float(recipe["vol"]) * clip / top
     return array("h", [int(v * k) for v in acc])
 

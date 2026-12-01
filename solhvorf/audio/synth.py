@@ -157,7 +157,7 @@ class Synth:
     def _raw(self, kind, f0, f1, n):
         if kind == "noise":
             r = self.rng.random
-            return [r() * 2.0 - 1.0 for _ in range(n)]
+            return [r() * 2.0 - 1.0 for _ in repeat(None, n)]
         sin = math.sin
         if kind == "sine":
             sr = self.sample_rate
@@ -190,10 +190,14 @@ class Synth:
             out.append((k, float(s), float(phase)))
         return out
 
-    def _sine_harmonics_fast(self, f0, n, harm, scale=1.0):
+    def _sine_harmonics_fast(self, f0, n, harm, scale=1.0, acc=None, gain=None, amp=None):
         """scale × sínus með föstum tíðni og yfirtónum k ≤ FAST_HARMONIC_MAX:
         Σ s_k sin(k x + 2π φ_k) = sin x · P(cos x) + R(cos x) (Chebyshev-margliður),
-        sin x og cos x úr snúningi í tvinntölum (eitt accumulate)."""
+        sin x og cos x úr snúningi í tvinntölum (eitt accumulate).
+
+        Hraðleið `render` (sömu tölur og bylgja → `_post` → `_sum`, í einni umferð):
+        gain (LFO-styrkur á sýni) og amp margfalda gildið í þeirri röð ((y × g) × amp);
+        acc: gildið lagt við acc (acc + …) og skilað jafnlangt acc (n ≥ len(acc))."""
         p = [0.0] * FAST_HARMONIC_MAX            # sin x · (p0 + p1 c + p2 c² + p3 c³)
         r = [0.0] * (FAST_HARMONIC_MAX + 1)      # r0 + r1 c + … + r4 c⁴
         for k, s, phase in [(1, 1.0, 0.0)] + harm:
@@ -207,9 +211,31 @@ class Synth:
         r0, r1, r2, r3, r4 = r
         rot = complex(math.cos(TWO_PI * f0 / self.sample_rate),
                       math.sin(TWO_PI * f0 / self.sample_rate))
+        if acc is not None:
+            n = len(acc)
         zs = accumulate(repeat(rot, n - 1), mul, initial=complex(1.0, 0.0))
-        return [z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
-                + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4)))) for z in zs]
+        if gain is None and acc is None:
+            return [z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                    + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4)))) for z in zs]
+        if gain is None:
+            return [x + (z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                         + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4)))))
+                    for z, x in zip(zs, acc)]
+        if acc is None:
+            if amp is None:
+                return [(z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                         + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4))))) * m
+                        for z, m in zip(zs, gain)]
+            return [(z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                     + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4))))) * m * amp
+                    for z, m in zip(zs, gain)]
+        if amp is None:
+            return [x + (z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                         + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4))))) * m
+                    for z, m, x in zip(zs, gain, acc)]
+        return [x + (z.imag * (p0 + (c := z.real) * (p1 + c * (p2 + c * p3)))
+                     + (r0 + c * (r1 + c * (r2 + c * (r3 + c * r4))))) * m * amp
+                for z, m, x in zip(zs, gain, acc)]
 
     def _raw_ex(self, kind, f0, f1, n, sweep=None, vibrato=None, harmonics=None, scale=1.0):
         """scale × (eins og `_raw`, með sveip í veldisfalli, vibrato og yfirtónum). Noise
@@ -224,6 +250,25 @@ class Synth:
             return self._sine_harmonics_fast(f0, n, [(int(k), s, p) for k, s, p in harm],
                                              scale)
         ph = self._phase_list(f0, f1, n, sweep, vibrato)
+        if kind == "sine" and harm:
+            # sama og almenna leiðin að neðan, bylgjuformið reiknað inni í summunni (ein
+            # umferð á yfirtón í stað þriggja): sin(2π q) + s sin(2π (q k + φ)) + …, og
+            # scale í síðustu umferðinni ((… + s h) × scale)
+            sin = math.sin
+            last = len(harm) - 1
+            out = ph
+            for j, (k, s, phase) in enumerate(harm):
+                if j == 0 and j == last and scale != 1.0:
+                    out = [(sin(TWO_PI * q) + s * sin(TWO_PI * (q * k + phase))) * scale
+                           for q in ph]
+                elif j == 0:
+                    out = [sin(TWO_PI * q) + s * sin(TWO_PI * (q * k + phase)) for q in ph]
+                elif j == last and scale != 1.0:
+                    out = [(o + s * sin(TWO_PI * (q * k + phase))) * scale
+                           for o, q in zip(out, ph)]
+                else:
+                    out = [o + s * sin(TWO_PI * (q * k + phase)) for o, q in zip(out, ph)]
+            return out
         out = self._shape(kind, ph)
         for k, s, phase in harm:
             hk = self._shape(kind, [q * k + phase for q in ph])
@@ -285,7 +330,14 @@ class Synth:
             if volume == 1.0:
                 return raw
             return [v * volume for v in raw]
-        env = self.envelope(n, attack_ms, decay, release_ms, decay_power, tau_ms)
+        # sama umslag á mörgum lögum sömu uppskriftar reiknast einu sinni (í þessum Synth;
+        # listinn er aðeins lesinn)
+        key = (n, attack_ms, decay, release_ms, decay_power, tau_ms)
+        cache = self.__dict__.setdefault("_env_cache", {})
+        env = cache.get(key)
+        if env is None:
+            env = self.envelope(n, attack_ms, decay, release_ms, decay_power, tau_ms)
+            cache[key] = env
         return [v * e * volume for v, e in zip(raw, env)]
 
     def loop_noise(self, seconds, filt=None):
@@ -294,7 +346,7 @@ class Synth:
         n = self.length(seconds)
         k = min(n, self.length(LOOP_XFADE_S))
         r = self.rng.random
-        raw = [r() * 2.0 - 1.0 for _ in range(n + k)]
+        raw = [r() * 2.0 - 1.0 for _ in repeat(None, n + k)]
         if filt is not None:
             raw = self.apply_filter(raw, filt)
         if k == 0:
@@ -316,16 +368,17 @@ class Synth:
         """Einpóla low-pass: y += a × (x − y), a = 1 − e^(−2π fc / sr); sveip ef cutoff_end."""
         n = len(samples)
         coeffs, a = self._coeffs(n, cutoff_hz, cutoff_end)
-        out = [0.0] * n
+        out = []
+        put = out.append
         y = 0.0
         if coeffs is None:
-            for i, x in enumerate(samples):
+            for x in samples:
                 y += a * (x - y)
-                out[i] = y
+                put(y)
         else:
-            for i, x in enumerate(samples):
-                y += coeffs[i] * (x - y)
-                out[i] = y
+            for c, x in zip(coeffs, samples):
+                y += c * (x - y)
+                put(y)
         return out
 
     def highpass(self, samples, cutoff_hz, cutoff_end=None):
@@ -346,7 +399,7 @@ class Synth:
 
     @staticmethod
     def normalize(samples, peak=1.0):
-        top = max((abs(v) for v in samples), default=0.0)
+        top = max(map(abs, samples), default=0.0)
         if top <= 0.0:
             return list(samples)
         k = peak / top
@@ -390,12 +443,57 @@ class Synth:
                 placed.append((0, layer))
         if length is None:
             length = max((o + len(s) for o, s in placed), default=0)
-        acc = [0.0] * length
+        return self._sum_placed(placed, length)
+
+    def _sum_placed(self, placed, length):
+        """[(offset í sýnum, listi), …] lagt saman í lengd `length`. Í stað lista má vera
+        fall f(acc) → acc + lag (acc None: lagið eitt), fyrir lag sem nær yfir alla
+        lengdina (`render`, `_fused_layer`)."""
+        # Hraðar, sömu sýni: fyrsta lagið fer beint í núllin (0,0 + b = b, nema formerki
+        # núlls, sem breytir engu sýni í to_int16), og samliggjandi lög sem ná yfir alla
+        # lengdina eru lögð saman í einni umferð í sömu röð ((acc + a) + b …).
+        acc = None
+        full = []
         for o, s in placed:
+            if callable(s):
+                acc = s(self._add_full(acc, full, length))
+                full = []
+                continue
             if o >= length or not s:
                 continue
+            if o == 0 and len(s) >= length:
+                full.append(s)
+                continue
+            acc = self._add_full(acc, full, length)
+            full = []
             end = min(length, o + len(s))
-            acc[o:end] = [a + b for a, b in zip(acc[o:end], s)]
+            if acc is None:
+                acc = [0.0] * length
+                acc[o:end] = s[:end - o]
+            else:
+                acc[o:end] = [a + b for a, b in zip(acc[o:end], s)]
+        acc = self._add_full(acc, full, length)
+        return [0.0] * length if acc is None else acc
+
+    @staticmethod
+    def _add_full(acc, full, length):
+        """acc + full[0] + full[1] + … (vinstri til hægri), hvert lag ≥ length; acc None:
+        ekkert lagt saman enn (núll)."""
+        i = 0
+        if acc is None:
+            if not full:
+                return None
+            acc = full[0][:length]
+            i = 1
+        while i < len(full):
+            rest = full[i:i + 3]
+            i += 3
+            if len(rest) == 1:
+                acc = [a + b for a, b in zip(acc, rest[0])]
+            elif len(rest) == 2:
+                acc = [a + b + c for a, b, c in zip(acc, *rest)]
+            else:
+                acc = [a + b + c + d for a, b, c, d in zip(acc, *rest)]
         return acc
 
     @staticmethod
@@ -407,6 +505,11 @@ class Synth:
         k = volume * clip
         top = clip * float(ceiling)
         knee = SOFT_KNEE * top
+        # hraðleið: |x × k| = |x| × |k| og margföldun er einhalla, svo ef hæsta |x| × |k|
+        # er ≤ hnénu fer ekkert sýni yfir það (sömu sýni og lykkjan að neðan);
+        # hæsta |x| = max(max x, −min x)
+        if not acc or max(max(acc), -min(acc)) * abs(k) <= knee:
+            return array("h", [int(x * k) for x in acc])
         return array("h", [int(v) if -knee <= (v := x * k) <= knee else int(soft_clip(v, top))
                            for x in acc])
 
@@ -424,11 +527,14 @@ class Synth:
         amp = spec.get("amp", 1.0)
         # Lag með yfirtónum (V16) án síu og LFO fær amp beint í bylgjuna (sama gildi,
         # ein umferð færri); eldri lög halda röðinni bylgja → sía → LFO → amp.
-        fold = (bool(spec.get("harmonics")) and spec.get("filter") is None
-                and spec.get("lfo") is None and not spec.get("loop"))
+        # Hraðar (sama reikniröð á hverju sýni, sömu sýni): lag án síu og LFO fær amp
+        # líka beint í bylgjuna ((v × e) × amp eins og áður), og normalize → LFO → amp
+        # eru reiknuð í einni umferð (`_post`).
+        lfo = spec.get("lfo")
+        fold = spec.get("filter") is None and lfo is None and not spec.get("loop")
         if spec.get("loop") and kind == "noise":
             samples = self.loop_noise(seconds, spec.get("filter"))
-            samples = self.normalize(samples)
+            return self._post(samples, True, lfo, amp)
         else:
             samples = self.wave(kind, spec.get("f0", 0.0), spec.get("f1"), seconds,
                                 amp if fold else 1.0, spec.get("attack_ms", 5),
@@ -437,13 +543,83 @@ class Synth:
                                 harmonics=spec.get("harmonics"), sweep=spec.get("sweep"),
                                 vibrato=spec.get("vibrato"), tau_ms=spec.get("tau_ms"))
             if spec.get("filter") is not None:
-                samples = self.normalize(self.apply_filter(samples, spec["filter"]))
-        if spec.get("lfo") is not None:
-            rate, depth = spec["lfo"]
-            samples = self.lfo(samples, rate, depth)
-        if amp != 1.0 and not fold:
-            samples = [v * amp for v in samples]
-        return samples
+                samples = self.apply_filter(samples, spec["filter"])
+                return self._post(samples, True, lfo, amp)
+        if fold:
+            return samples
+        return self._post(samples, False, lfo, amp)
+
+    def _lfo_gain(self, n, rate_hz, depth):
+        """Styrkur LFO sýnis i (sama og í `lfo`): 1 − h + h cos(w i); geymt í þessum
+        Synth (sama LFO á mörgum lögum sömu uppskriftar reiknast einu sinni)."""
+        key = (n, rate_hz, depth)
+        cache = self.__dict__.setdefault("_lfo_cache", {})
+        g = cache.get(key)
+        if g is None:
+            w = TWO_PI * rate_hz / self.sample_rate
+            cos = math.cos
+            h = 0.5 * depth
+            g = [1.0 - h + h * cos(w * i) for i in range(n)]
+            cache[key] = g
+        return g
+
+    def _post(self, samples, norm, lfo, amp):
+        """normalize (ef norm) → lfo (rate, depth) → × amp (ef ≠ 1) í einni umferð, með
+        sömu reikniröð á hverju sýni: ((v × k) × g) × amp."""
+        k = None
+        if norm:
+            top = max(max(samples), -min(samples)) if samples else 0.0
+            if top > 0.0:
+                k = 1.0 / top
+        g = self._lfo_gain(len(samples), *lfo) if lfo is not None else None
+        a = amp if amp != 1.0 else None
+        if g is None:
+            if k is None:
+                return samples if a is None else [v * a for v in samples]
+            return [v * k for v in samples] if a is None else [v * k * a for v in samples]
+        if k is None:
+            if a is None:
+                return [v * m for v, m in zip(samples, g)]
+            return [v * m * a for v, m in zip(samples, g)]
+        if a is None:
+            return [v * k * m for v, m in zip(samples, g)]
+        return [v * k * m * a for v, m in zip(samples, g)]
+
+    def _fused_layer(self, spec, seconds_total, length):
+        """Hraðleið `render`: sínuslag með yfirtónum á hraðleið `_sine_harmonics_fast`,
+        án umslags, síu og lykkju, sett einu sinni við 0 s og nær yfir alla lengdina
+        (drónin). Skilar falli f(acc) sem reiknar bylgju → LFO → amp → acc + lag í einni
+        umferð (sömu tölur og `layer` + `_sum`), annars None."""
+        if (spec["kind"] != "sine" or not spec.get("harmonics") or spec.get("loop")
+                or spec.get("filter") is not None or spec.get("vibrato") is not None
+                or spec.get("decay", True) or spec.get("attack_ms", 5) > 0
+                or spec.get("release_ms", 0) > 0 or int(spec.get("count", 1)) != 1
+                or int(round(spec.get("at", 0.0) * self.sample_rate)) != 0):
+            return None
+        f0, f1 = spec.get("f0", 0.0), spec.get("f1")
+        if f1 is not None and f1 != f0:
+            return None
+        n = self.length(spec.get("seconds", seconds_total))
+        if n == 0 or n < length or length == 0:
+            return None
+        harm = self._harmonic_list(f0, f1, spec["harmonics"])
+        if not (harm and max(k for k, _s, _p in harm) <= FAST_HARMONIC_MAX
+                and all(float(k).is_integer() and k >= 1 for k, _s, _p in harm)):
+            return None
+        harm = [(int(k), s, p) for k, s, p in harm]
+        amp = spec.get("amp", 1.0)
+        lfo = spec.get("lfo")
+        if lfo is None:                       # fold: amp í stuðlunum (eins og `layer`)
+            scale, gain, post = amp, None, None
+        else:                                 # bylgja (scale 1) → _post: × g × amp
+            scale, gain = 1.0, self._lfo_gain(n, *lfo)
+            post = amp if amp != 1.0 else None
+
+        def fused(acc):
+            if acc is None:
+                return self._sine_harmonics_fast(f0, length, harm, scale, None, gain, post)
+            return self._sine_harmonics_fast(f0, n, harm, scale, acc, gain, post)
+        return fused
 
     @staticmethod
     def _pitched(spec, pitch):
@@ -471,15 +647,21 @@ class Synth:
         self.rng = random.Random(seed)
         total = recipe["seconds"]
         placed = []
+        length = self.length(total)
+        sr = self.sample_rate
         for spec in recipe["layers"]:
             if pitch != 1.0:
                 spec = self._pitched(spec, pitch)
+            fused = self._fused_layer(spec, total, length)
+            if fused is not None:
+                placed.append((0, fused))
+                continue
             samples = self.layer(spec, total)
             at = spec.get("at", 0.0)
             every = spec.get("every", 0.0)
             for k in range(int(spec.get("count", 1))):
-                placed.append((at + k * every, samples))
-        acc = self._sum(placed, length=self.length(total))
+                placed.append((int(round((at + k * every) * sr)), samples))
+        acc = self._sum_placed(placed, length)
         echo = recipe.get("echo")
         if echo is not None:
             acc = self.echo(acc, *echo)
