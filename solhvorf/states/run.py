@@ -267,6 +267,10 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             raise ValueError(f"biome_index {biome_index}")
         self.ctx.biome_index = biome_index
         self.seed = self.ctx.seed
+        # ── V34 ── þvingaður Boss ({hæð: boss_id}; Sim(boss=...), próf, debug)
+        forced_boss = kwargs.get("forced_boss")
+        if forced_boss:
+            self.ctx.forced_boss = {int(k): v for k, v in dict(forced_boss).items()}
         self.test_room = bool(test_room)
         self.reveal_all = False
         self.reveal_map = False
@@ -547,6 +551,8 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                         for tx, tile in enumerate(row) if tile == T_CRACK]
         if self.lightmap is not None:
             self.lightmap.clear_visibility()
+        self.floor_boss()                       # ── V34 ── valið reiknað einu sinni (ctx)
+        self._prepare_hall(floor)               # ── V34 ── á undan floor_surface
         if self.game is not None:
             self.game.assets.floor_surface(floor, ctx.biome)
         self._start_player(floor.start_room.center_px())
@@ -595,6 +601,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         props.extend(self.braziers)
         props.extend(self.barrels)
         props.extend(self._special_props(floor))
+        props.extend(self._hall_props(floor))   # ── V34 ── t.d. klukka Djáknans
         self.props = props
         self.entities = [self.player] + props
 

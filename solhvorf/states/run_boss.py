@@ -12,6 +12,7 @@ from pygame.math import Vector2
 from ..config import HALL_BARREL_S, RUNE_OFFERS, TILE
 from ..entities.bosses import BOSS_CLASSES
 from ..entities.props import Barrel, Stairs
+from ..world import boss_select
 from .run_parts import (BOSS_SPAWN_OFFSET_TILES, BOSS_HALL_WALL_TILES, INTRO_QUAKE_MS,
                         BOSS_CARD_MS, DARK_HALL_BOSSES, DARK_HALL_MULT, DARK_HALL_FADE_MS,
                         INTRO_TRAUMA, INTRO_ROCK_MS, INTRO_ROCK_COUNT, INTRO_GATE_DUST,
@@ -27,14 +28,55 @@ class BossHallMixin:
 
     # ── Boss-salur (kafli 12) ─────────────────────
     def hall_boss_id(self, floor=None):
-        """boss_id hæðarinnar ef hann er til sem klasi og er ósigraður, annars None."""
+        """boss_id hæðarinnar ef hann er til sem klasi og er ósigraður, annars None.
+        ── V34 ── Bossinn er `floor_boss()` (varaboss eða upprunalegi), ekki ctx.biome.boss."""
         floor = self.floor if floor is None else floor
         if self.test_room or floor is None or floor.boss_room is None:
             return None
-        boss_id = self.ctx.biome.boss
+        boss_id = self.floor_boss()
         if boss_id not in BOSS_CLASSES or boss_id in self.ctx.bosses_defeated:
             return None
         return boss_id
+
+    # ── V34 ── varabossar (world/boss_select.py)
+    def floor_boss(self, index=None):
+        """Boss hæðarinnar `index` (sjálfgefið núverandi hæð): `ctx.forced_boss[hæð]` ef
+        hann er þvingaður, annars valið sem load_floor reiknaði einu sinni og geymdi í
+        `ctx.floor_boss[hæð]` (reiknað hér ef það vantar). Upprunalegi Bossinn
+        (`ctx.biome.boss`) nema varaboss hafi verið valinn."""
+        ctx = self.ctx
+        index = ctx.biome_index if index is None else int(index)
+        pinned = boss_select.forced(ctx, index)
+        if pinned is not None:
+            return pinned
+        table = getattr(ctx, "floor_boss", None)
+        if not isinstance(table, dict):
+            table = ctx.floor_boss = {}
+        if index not in table:
+            table[index] = boss_select.select(self.game, ctx, index)
+        return table[index]
+
+    def _hall_boss_class(self, floor=None):
+        """Klasi Boss hæðarinnar (floor_boss), eða None (prufuherbergi, enginn salur)."""
+        floor = self.floor if floor is None else floor
+        if self.test_room or floor is None or floor.boss_room is None:
+            return None
+        return BOSS_CLASSES.get(self.floor_boss())
+
+    def _prepare_hall(self, floor):
+        """load_floor, á undan floor_surface: `prepare_hall(floor)` á klasa Bossins ef hann
+        er til (sjálfgefið ekkert; Ormurinn V35 breytir salnum)."""
+        cls = self._hall_boss_class(floor)
+        prep = getattr(cls, "prepare_hall", None) if cls is not None else None
+        if callable(prep):
+            prep(floor)
+
+    def _hall_props(self, floor):
+        """load_floor: hlutir salarins sem Boss hæðarinnar leggur til (`hall_props(run,
+        floor)` á klasanum, t.d. klukka Djáknans), eða []."""
+        cls = self._hall_boss_class(floor)
+        fn = getattr(cls, "hall_props", None) if cls is not None else None
+        return list(fn(self, floor) or ()) if callable(fn) else []
 
     def in_boss_hall(self, pos=None):
         """Er staðurinn (sjálfgefið Sunna) á innra gólfi Boss-salar?"""
