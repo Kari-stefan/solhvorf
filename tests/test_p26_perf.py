@@ -409,20 +409,20 @@ def _context(game, kind):
 
 
 ALL = EXPECTED["addon_names"]
-NOT_APPLICABLE = {      # V34 (b7): show_djakni bætist við öll nema test_room (ALL); V35: show_ormur
+NOT_APPLICABLE = {      # V34 (b7): show_djakni bætist við öll nema test_room (ALL); V35: show_ormur; V40: aim_arrow
     "test_room": ALL,
     "start_b1": ("boli", "boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll", "show_djakni", "show_ormur"),
+                 "show_natttroll", "show_djakni", "show_ormur", "aim_arrow"),
     "start_b2": ("boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll", "show_djakni", "show_ormur"),
+                 "show_natttroll", "show_djakni", "show_ormur", "aim_arrow"),
     "start_b3": ("boli", "boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll", "show_djakni", "show_ormur"),
+                 "show_natttroll", "show_djakni", "show_ormur", "aim_arrow"),
     "boss_b1": ("boli", "fylgja", "moods", "show_gryla", "show_jolakottur", "show_djakni",
-                "show_ormur"),
+                "show_ormur", "aim_arrow"),
     "boss_b2": ("fylgja", "moods", "show_gryla", "show_natttroll", "show_djakni",
-                "show_ormur"),
+                "show_ormur", "aim_arrow"),
     "boss_b3": ("boli", "fylgja", "moods", "show_jolakottur", "show_natttroll", "show_djakni",
-                "show_ormur"),
+                "show_ormur", "aim_arrow"),
 }
 
 

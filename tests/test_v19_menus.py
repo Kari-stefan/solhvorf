@@ -252,7 +252,7 @@ def test_tabs_q_e_and_click():
     from solhvorf.ui.widgets import Button, Slider, Toggle
     game = menu_game()
     s = open_settings(game)
-    assert TAB_IDS == ("almennt", "leikur", "adgengi", "leidarvisir")
+    assert TAB_IDS == ("almennt", "leikur", "adgengi", "leidarvisir", "styring")   # X33: V40
     assert s.tab == "almennt" and s.keys == EXPECTED["settings_rows"]
     for i, w in enumerate(s.widgets):
         assert w.rect == row_rect(i)
@@ -270,9 +270,10 @@ def test_tabs_q_e_and_click():
     tap(game, "e")
     assert s.tab == "leidarvisir" and s.rows == []
     tap(game, "e")
+    tap(game, "e")                                      # X33: V40 („Stýring“)
     assert s.tab == "almennt"
     tap(game, "q")
-    assert s.tab == "leidarvisir"
+    assert s.tab == "styring"                           # X33: V40 (Q úr fyrsta flipa fer á þann síðasta)
     click(game, s.tabs.tab_rect(2).center)
     assert s.tab == "adgengi"
     click(game, s.tabs.tab_rect(0).center)

@@ -25,6 +25,8 @@ from .config import (AUDIO, FIXED_DT, FPS, MAX_FRAME_DT, MAX_STEPS_PER_FRAME, SA
 from .core import paths                 # V08: notendamappa vistunar
 from .core.events import EventBus
 from .core.input import InputManager
+from .core import pad as _pad                    # ── V40 ──
+from .core.rumble import Rumble                  # ── V40 ──
 from .core.state_stack import StateStack
 from .core.window import (MOUSE_EVENTS, VIEW_PX, cursor_scale, make_cursor, make_icon,
                           map_event, pick_start_fullscreen, present_rect, usable_area,
@@ -145,6 +147,12 @@ class Game:
         self.stack = StateStack()
         self.input = InputManager()
         self.events = EventBus()
+        # ── V40 ── bindingar úr vistuninni (headless: vistun í minni → sjálfgefnar),
+        # atburðir tækisins á game.events og titringur stýripinna
+        self.input.load_bindings(self.save_data.get("controls"))
+        self.input.bus = self.events
+        self.rumble = Rumble(self.events, self.input)
+        self._cursor_visible = True
         self.assets = AssetFactory()
         self.renderer = Renderer(self.assets)
         self.fx = PostFX()             # fade milli skjáa (lag 7)
@@ -223,11 +231,13 @@ class Game:
 
         inp = self.input
         inp.begin_frame()
+        inp.menu_mode = not _pad.play_mode(self)        # ── V40 ── tafla pinnans
         for ev in events:
             if ev.type == pygame.QUIT:
                 self.quit()
             else:
                 inp.process_event(ev)
+        _pad.dispatch_focus_lost(self)                  # ── V40 ── pinni aftengdur: pása
 
         # F11, F3 og M víxla stillingu hvar sem er í leiknum; hún tekur gildi og vistast.
         for action, key in GLOBAL_TOGGLES:
@@ -414,6 +424,13 @@ class Game:
         annars ör kerfisins. Settur aðeins þegar tegund eða kvarði breytist."""
         if self.headless:
             return
+        visible = self.input.device != "pad"            # ── V40 ── bendillinn falinn með pinna
+        if visible != self._cursor_visible:
+            self._cursor_visible = visible
+            try:
+                pygame.mouse.set_visible(visible)
+            except pygame.error:
+                pass
         if self._wants_crosshair():
             key = (CURSOR_CROSS, cursor_scale(self.view_k))
         else:

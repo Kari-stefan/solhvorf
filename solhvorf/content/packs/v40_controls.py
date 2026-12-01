@@ -48,7 +48,7 @@ CONTROLS_CONFIG = {
     "mouse_switch_px": 2,            # músarhreyfing yfir 2 px → lyklaborð og mús
     "assist_angle": 25,              # miðunaraðstoð: innan 25° frá áttinni …
     "assist_range": 140,             # … og innan 140 px
-    "arrow_dist": 20,                # miðunarörin 20 px frá Sunnu
+    "arrow_dist": 30,                # miðunarörin 30 px frá Sunnu (samsetning b8: utan vopnsins)
     "arrow_dirs": 16,                # 16 áttir bakaðar
     "deadzone_range": DEADZONE_RANGE,
 }
