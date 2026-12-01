@@ -43,7 +43,7 @@ EXPECTED = {
     "menu_buttons": 5,
     "pause_buttons": 4,
     # ── Atburðir ─────────────────────────────────────
-    "events": 5,
+    "events": 10,                 # V39: fimm atburðir í viðbót
 
     # ── Listar og mengi ──────────────────────────────
     # tests/test_audio.py (SOUNDS_17, LOOPS_17): röðin skiptir máli.
@@ -114,5 +114,5 @@ EXPECTED = {
                     "show_gryla",
                     "show_jolakottur", "show_natttroll", "show_ormur", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
-                    "v29_verur", "v32_herbergi", "vfx"),
+                    "v29_verur", "v32_herbergi", "v39_atburdir", "vfx"),
 }
