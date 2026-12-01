@@ -71,6 +71,7 @@ OPENS_TODAY = {
     # X21 (samsetning b6): V29 (verur); kvaðirnar tvær (V24) fylgja svo mengið sé nákvæmt
     "boli_slain": [("kvod", "brothaett"), ("kvod", "gustur"), ("enemy", "svipur")],
     "dancer": [("enemy", "skyrgamur")],
+    "threttandinn": [("decor", "jolastjarna")],                              # X21: V36
     "natttroll2": [("boss", "djakni")],                                      # X21: V34
 }
 # X15 (b5, V23 F2): BASE_UNLOCKS og rúnir efnisskrárinnar sem eru læstar með unlock=

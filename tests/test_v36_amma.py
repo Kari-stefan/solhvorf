@@ -123,6 +123,20 @@ def test_every_line_fits_bubble():
     assert too_long == []
 
 
+def test_afford_garment_uses_accusative():
+    """X28: {flík} er nafn flíkurinnar í þolfalli með litlum staf (efni_V36.md, kafli 2)."""
+    T = strings.AMMA_LINES
+    want = {"vettlingar": "vettlinga", "hufa": "húfu", "skor": "sauðskinnsskó",
+            "sokkar": "sokka", "trefill": "trefil", "peysa": "lopapeysu"}
+    assert set(want) == set(GARMENTS)
+    for gid, acc in want.items():
+        assert strings.GARMENT_NAMES_ACC[gid] == acc, gid
+        assert story.garment_text(T["afford_garment"], gid) ==             f"Ég á garn í {acc}. Komdu og talaðu við mig.", gid
+    assert story.garment_text(T["afford_garment"], "vettlingar") ==         "Ég á garn í vettlinga. Komdu og talaðu við mig."
+    lines = [text for key, text in story.all_lines() if key == "afford_garment"]
+    assert lines == [f"Ég á garn í {want[g]}. Komdu og talaðu við mig." for g in GARMENTS]
+
+
 # ══ Valið ═════════════════════════════════════════
 def test_amma_line_is_pure():
     game = new_game(gating=False)
@@ -149,7 +163,8 @@ def test_priority_order():
     key, text = story.amma_line(save)
     assert key == "afford_garment"
     gid = cheapest_garment(save)
-    assert text == T["afford_garment"].replace("{flík}", strings.GARMENT_NAMES[gid])
+    # X28 (samsetning b7): {flík} í þolfalli (GARMENT_NAMES_ACC), ekki nefnifall
+    assert text == T["afford_garment"].replace("{flík}", strings.GARMENT_NAMES_ACC[gid])
     # 3 · viðbragð: ekkert kaupanlegt
     save["meta"]["silver"] = 0
     assert story.amma_line(save) == ("killed_by:draugur", T["killed_by:draugur"][0])

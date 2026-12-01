@@ -150,7 +150,11 @@ def all_lines():
 
 
 def garment_text(text, gid):
-    return text.replace("{" + GARMENT_FIELD + "}", strings.GARMENT_NAMES.get(gid, gid))
+    """{flík} → nafn flíkurinnar í þolfalli (X28: strings.GARMENT_NAMES_ACC, efnispakki
+    V36); fellur á GARMENT_NAMES[id] ef id vantar í töfluna."""
+    acc = getattr(strings, "GARMENT_NAMES_ACC", {})
+    name = acc.get(gid) or strings.GARMENT_NAMES.get(gid, gid)
+    return text.replace("{" + GARMENT_FIELD + "}", name)
 
 
 def _bosses(save):

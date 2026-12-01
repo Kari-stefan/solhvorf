@@ -225,6 +225,17 @@ THRETTANDINN = (
 
 UNLOCK = ("decor", "jolastjarna", "threttandinn", "Jólastjarna")
 
+# ── X28 (samsetning b7) ── {flík} í afford_garment: nafnið í þolfalli með litlum staf
+# (tools/v3/efni_V36.md, kafli 2); meta/story.py fellur á GARMENT_NAMES ef id vantar.
+GARMENT_NAMES_ACC = {
+    "vettlingar": "vettlinga",
+    "hufa": "húfu",
+    "skor": "sauðskinnsskó",
+    "sokkar": "sokka",
+    "trefill": "trefil",
+    "peysa": "lopapeysu",
+}
+
 
 def amma_lines():
     """AMMA_LINES eins og pakkinn skráir þá (lykill → str eða tuple)."""
@@ -296,6 +307,7 @@ def register(reg):
     reg.strings("EPILOGUE", _numbered(EPILOGUE))
     reg.strings("CREDITS", _numbered(CREDITS))
     reg.strings("THRETTANDINN", _numbered(THRETTANDINN))
+    reg.strings("GARMENT_NAMES_ACC", GARMENT_NAMES_ACC)                 # ── X28 ──
     reg.save_default(SAVE_PATH, default_value(), clamp=clamp_save)
     reg.save_upgrade(UPGRADE_ID, upgrade_year)
     reg.unlock(*UNLOCK)
