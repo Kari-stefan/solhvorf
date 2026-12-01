@@ -139,6 +139,13 @@ FILE_SECONDS = {
     "test_v34_djakni.py": 6.0,
     "test_v36_amma.py": 5.0,
     "test_v37_voices.py": 14.0,
+    # ── bylgja 8 (samsetning b8) ──
+    "test_v35_ormur.py": 14.0,
+    "test_v38_sagnakver.py": 2.0,
+    "test_v39_atburdir.py": 13.0,
+    "test_v40_gamepad.py": 1.0,
+    "test_v40_rebind.py": 1.0,
+    "test_v42_verur.py": 27.0,
     "test_weapons.py": 0.1,
 }
 
@@ -237,6 +244,13 @@ FAST_SECONDS = {
     "test_v34_djakni.py": 6.0,
     "test_v36_amma.py": 5.0,
     "test_v37_voices.py": 14.0,
+    # ── bylgja 8 (samsetning b8) ──
+    "test_v35_ormur.py": 14.0,
+    "test_v38_sagnakver.py": 2.0,
+    "test_v39_atburdir.py": 13.0,
+    "test_v40_gamepad.py": 1.0,
+    "test_v40_rebind.py": 1.0,
+    "test_v42_verur.py": 27.0,
     "test_weapons.py": 0.2,
 }
 
@@ -266,6 +280,7 @@ SERIAL_FILES = (
     "test_v30_music.py",             # test_builder_steps: skref ≤ 5 ms; stingers ≤ 1,5 s
     "test_v32_templates.py",         # versta smíði < 30 ms
     "test_v36_amma.py",              # ── bylgja 7 ── blaðran < 3 ms (test_bubble_cached_…)
+    "test_v38_sagnakver.py",         # ── bylgja 8 ── Sagnakverið < 3 ms (test_codex_draw_…)
 )
 
 _COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")
