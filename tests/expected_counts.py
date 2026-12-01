@@ -108,7 +108,8 @@ EXPECTED = {
             "utilegumadur": 1, "bjugnakraekir": 2, "skyrgamur": 2},
     },
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
-    "addon_names": ("atmosphere", "boli", "boss_frame", "camfeel", "decals", "detail",
+    "addon_names": ("aim_arrow", "atmosphere", "boli", "boss_frame", "camfeel", "decals",
+                    "detail",
                     "events", "fylgja", "galdravedur", "haunts", "moods", "show_djakni",
                     "show_gryla",
                     "show_jolakottur", "show_natttroll", "show_ormur", "skammdegi", "staves",
