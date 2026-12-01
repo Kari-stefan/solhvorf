@@ -149,10 +149,11 @@ class Skoffin(Enemy):
 
     # ── Teikning ──────────────────────────────────
     def _closed_eyes(self, flip):
-        key = (bool(flip), self.elite)
+        frame = self.frame_name()                       # ── V42 ── augu rammans
+        key = (frame, bool(flip), self.elite)
         img = _closed_cache.get(key)
         if img is None:
-            img = Entity.assets.sprite(self.sprite, flip=flip, eyes=True,
+            img = Entity.assets.sprite(frame, flip=flip, eyes=True,
                                        elite=self.elite).copy()
             img.fill((0, 0, 0), special_flags=pygame.BLEND_RGB_MULT)
             img.fill(pygame.Color(PALETTE[CLOSED_EYE_PALETTE])[:3],

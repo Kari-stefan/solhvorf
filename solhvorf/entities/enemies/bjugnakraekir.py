@@ -171,7 +171,7 @@ class Bjugnakraekir(Enemy):
         lifted = self.lift_px() >= float(self.cfg["hang_lift_px"]) - _EPS
         if lifted and self.lit:
             return                      # í ljósi sést hann aðeins sem skuggi
-        eyes = Entity.assets.sprite(self.sprite, flip=self.facing == -1, eyes=True)
+        eyes = Entity.assets.sprite(self.frame_name(), flip=self.facing == -1, eyes=True)
         self._lifted_image(surf, eyes, cam, alpha)
 
 

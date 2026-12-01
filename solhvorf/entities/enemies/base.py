@@ -16,9 +16,10 @@ from pygame.math import Vector2
 
 from ...combat.collision import circle_hits_wall as _circle_hits_wall
 from ...combat.collision import has_los as _has_los, telegraph_blink_on
-from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, TILE, TIMING, WORLD
+from ...config import BIOME_HP_STEP, ELITE, ENEMIES, FLARE, LAMP, PALETTE, TILE, TIMING, WORLD
 from ...core.fsm import StateMachine
 from ...render import anim
+from ...sprites import EXTRA_SPRITES, SPRITES
 from ..actor import Actor
 from ..entity import Entity
 
@@ -58,6 +59,133 @@ DIR_ATTRS = ("aim_dir", "charge_dir", "pounce_dir")
 ALERT_IGNORED_STATES = frozenset({"idle", "stunned", "fear"})
 
 _body_cache = {}
+
+# ── V42 · teiknaðir rammar vera (gridin í content/packs/v42_verur.py; X17: settin eru
+# fyllt hér), aðeins útlit. Grid sem vantar: grunngridið (self.sprite) er teiknað. ──
+FRAME_ENEMIES = (
+    "utilegumadur", "draugur", "tilberi", "utburdur", "haugbui", "skuggabaldur", "sending",
+    "nykur", "skoffin", "skotta", "thorgeirsboli", "stufur", "hurdaskellir", "ketkrokur",
+    "gluggagaegir", "kertasnikir", "leppaludi", "afturganga", "hverafugl", "svipur",
+    "skeljaskrimsli", "bjugnakraekir", "skyrgamur", "tilberamodir", "gattathefur")
+FRAME_RECOVER_MS = 140          # árásarramminn helst fyrstu 140 ms hvíldar
+FRAME_HOVER_MS = 220            # svífandi verur: göngurammi eftir tíma (220 ms hvor)
+
+
+CONTACT_TELE_PX = 16            # snertiverur: aðdragandarammi innan þessa bils frá Sunnu
+
+
+def _tilberi_frame(e):
+    """Tilberi hefur engan windup: hniprar sig (tele) rétt áður en hann nær Sunnu og
+    teygir sig (atk) fyrstu FRAME_RECOVER_MS eftir stuldinn (upphaf flóttans)."""
+    state = e.fsm.state
+    if state == "flee" and e.fsm.time_ms < FRAME_RECOVER_MS:
+        return ("atk", 0)
+    if state == "chase" and _near_player(e):
+        return ("tele", 0)
+    return None
+
+
+def _skuggabaldur_frame(e):
+    """Skuggabaldur meiðir við snertingu (án windup): kryppa (tele) þegar hann er alveg
+    kominn að Sunnu og stökk (atk) fyrstu FRAME_RECOVER_MS eftir högg; á flótta undan
+    blossa: grunngrid/ganga."""
+    if getattr(e, "flee_ms", 0) > 0:
+        return None
+    cooldown = float(e.cfg.get("hit_cooldown_ms", 0) or 0)
+    if cooldown > 0 and getattr(e, "hit_cooldown_ms", 0) > cooldown - FRAME_RECOVER_MS:
+        return ("atk", 0)
+    if _near_player(e):
+        return ("tele", 0)
+    return None
+
+
+def _near_player(e):
+    p = e.player
+    if p is None or getattr(p, "dead", False):
+        return False
+    return e.dist_to(p) <= e.radius + p.radius + CONTACT_TELE_PX
+
+
+KERTI_BLOW_MS = 300             # Kertasníkir: síðustu 300 ms við eldstæðið blæs hann (atk)
+
+
+def _kertasnikir_frame(e):
+    """Kertasníkir hefur enga windup-stöðu: við eldstæði teygir hann sig að loganum (tele)
+    og blæs (atk) síðustu KERTI_BLOW_MS áður en logann slokknar; annars eins og Tilberi."""
+    snuff = float(getattr(e, "snuff_elapsed_ms", 0.0) or 0.0)
+    if e.fsm.state == "chase" and snuff > 0:
+        total = float(e.cfg.get("snuff_ms", 0) or 0)
+        return ("atk", 0) if snuff >= total - KERTI_BLOW_MS else ("tele", 0)
+    return _tilberi_frame(e)
+
+
+# Verur sem ráðast á án windup-stöðu: eigin regla um tele/atk (aðeins útlit). Reglan
+# skilar (lykill, i) eða None (þá gildir almenna rammavalið).
+CONTACT_FRAME_RULES = {"tilberi": _tilberi_frame, "skuggabaldur": _skuggabaldur_frame,
+                       "kertasnikir": _kertasnikir_frame}
+# Aðrar stöður sem teljast aðdragandi eða árás í útliti einnar veru.
+STATE_FRAMES = {("gattathefur", "sniff"): "tele"}       # dregur að sér loftið
+# Kyrrstæðar verur: _w1 í BLINK_MS af hverjum BLINK_PERIOD_MS (augnlok, andardráttur).
+BLINK_KINDS = frozenset({"skoffin", "tilberamodir"})
+BLINK_MS = 200
+BLINK_PERIOD_MS = 1600
+# Bjúgnakrækir hangir á króknum og sveiflast (_w1 eftir tíma, eins og svífandi verur).
+SWAY_STATES = {"bjugnakraekir": frozenset({"hang"})}
+
+
+def frameset(name):
+    """Rammasett veru: ganga (grunngrid, _w1), aðdragandi (_tele) og árás (_atk)."""
+    return {"walk": (name, f"{name}_w1"), "tele": (f"{name}_tele",),
+            "atk": (f"{name}_atk",)}
+
+
+def install_framesets(names=FRAME_ENEMIES):
+    for n in names:
+        anim.FRAMESETS.setdefault(n, frameset(n))
+
+
+install_framesets()
+
+
+def grid_exists(name):
+    return name in SPRITES or name in EXTRA_SPRITES
+
+
+# ── V42 · ljós brún: útlínupixlar efst og á hlið lampans í PALETTE["g"] ──
+RIM_COLOR = tuple(pygame.Color(PALETTE["g"]))[:3]
+RIM_CACHE_MAX = 256
+_rim_cache = {}
+
+
+def rim_image(assets, name, flip, side):
+    """Sprite `name` (með útlínu) þar sem útlínupixlar ofan á líkamanum og, ef side ≠ 0,
+    á hliðinni sem snýr að lampanum (side = 1: hægri, −1: vinstri, í skjáhnitum) eru
+    RIM_COLOR. Augnapixlar og líkaminn óbreyttir. Í cache eftir (name, flip, side), mest
+    RIM_CACHE_MAX færslur."""
+    key = (name, bool(flip), int(side))
+    img = _rim_cache.get(key)
+    if img is not None:
+        return img
+    if len(_rim_cache) >= RIM_CACHE_MAX:
+        _rim_cache.clear()
+    src = assets.sprite(name, flip=flip)
+    body = assets.sprite(name, flip=flip, outline=False)
+    w, h = body.get_size()
+    solid = [[body.get_at((x, y)).a > 0 for x in range(w)] for y in range(h)]
+
+    def at(x, y):
+        return 0 <= x < w and 0 <= y < h and solid[y][x]
+
+    img = src.copy()
+    for oy in range(h + 2):
+        for ox in range(w + 2):
+            x, y = ox - 1, oy - 1
+            if at(x, y) or not src.get_at((ox, oy)).a:
+                continue
+            if at(x, y + 1) or (side > 0 and at(x - 1, y)) or (side < 0 and at(x + 1, y)):
+                img.set_at((ox, oy), RIM_COLOR)
+    _rim_cache[key] = img
+    return img
 
 
 def body_only(assets, name, flip=False, white=False, elite=False):
@@ -487,8 +615,86 @@ class Enemy(Actor):
         return telegraph_blink_on(self.fsm.time_ms)     # ── V19 ── blikk af: stöðug
 
     def sprite_image(self):
-        return Entity.assets.sprite(self.sprite, flip=self.facing == -1,
+        return Entity.assets.sprite(self.frame_name(), flip=self.facing == -1,
                                     white=self.hit_flash_ms > 0, elite=self.elite)
+
+    # ── Teiknaðir rammar (V42) ────────────────────
+    def frame_key(self):
+        """(lykill, i) í anim.FRAMESETS[self.sprite] fyrir stöðuna, eða None (grunngridið).
+        Aðdragandi: `tele`; árás, bakslag og fyrstu FRAME_RECOVER_MS hvíldar: `atk`; á
+        ferð `walk` eftir vegalengd (svífandi verur eftir tíma). Vankaður, flótti, spawn
+        og dauði: grunngridið. Undirklasi má þrengja."""
+        if self.dead or self.anim_ms < anim.SPAWN_MS:
+            return None
+        state = self.fsm.state
+        if state in STUN_STATES or self.stunned or self.feared:
+            return None
+        rule = CONTACT_FRAME_RULES.get(self.enemy_id)
+        if rule is not None:
+            key = rule(self)
+            if key is not None:
+                return key
+        if state in FLEE_STATES:
+            return None
+        mapped = STATE_FRAMES.get((self.enemy_id, state))
+        if mapped is not None:
+            return (mapped, 0)
+        if state in WINDUP_STATES:
+            return ("tele", 0)
+        if state in ATTACK_STATES or state in RECOIL_STATES:
+            return ("atk", 0)
+        if state == "recover" and self.fsm.time_ms < FRAME_RECOVER_MS:
+            return ("atk", 0)
+        if self.enemy_id in BLINK_KINDS:
+            return ("walk", 1) if (self.anim_ms % BLINK_PERIOD_MS) < BLINK_MS else None
+        style = anim.style_of(self.sprite)
+        if style == anim.HOVER or state in SWAY_STATES.get(self.enemy_id, ()):
+            return ("walk", int(self.anim_ms // FRAME_HOVER_MS))
+        if self.moving:
+            stride = anim.STRIDE_PX.get(style, anim.STRIDE_PX[anim.WALK])
+            return ("walk", int(self.anim_dist // stride))
+        return None
+
+    def frame_name(self):
+        """Grid-nafn rammans sem er teiknaður núna; grunnnafnið (self.sprite) ef stöðuna,
+        settið eða gridið vantar. self.sprite breytist ekki."""
+        name = self.sprite
+        if not name or name not in anim.FRAMESETS:
+            return name
+        key = self.frame_key()
+        if key is None:
+            return name
+        frame = anim.pick(name, key[0], key[1])
+        if frame != name and not grid_exists(frame):
+            return name
+        return frame
+
+    def has_walk_frames(self):
+        """True ef veran á teiknaðan gönguramma (þá bera rammarnir skrefin)."""
+        frames = anim.FRAMESETS.get(self.sprite, {}).get("walk") if self.sprite else None
+        return bool(frames) and all(grid_exists(f) for f in frames)
+
+    def rim_side(self):
+        """Hlið lampa Sunnu miðað við veruna: sign(lampi.x − x) (0 án Sunnu)."""
+        p = self.player
+        if p is None:
+            return 0
+        return anim.sign(p.pos.x - self.pos.x)
+
+    def rim_enabled(self):
+        """Ljós brún: upplýst vera úr V42-töflunni, ekki Elite, teiknuð með sprite_image
+        grunnklasans (undirklasi sem teiknar sjálfur fær hana ekki)."""
+        return (self.lit and not self.elite and self.enemy_id in FRAME_ENEMIES
+                and self.rim_allowed())
+
+    def rim_allowed(self):
+        """Undirklasi sem skilar annarri mynd úr sprite_image (t.d. skuggamynd) leyfir
+        brúnina aðeins þegar myndin er venjulegi ramminn."""
+        return type(self).sprite_image is Enemy.sprite_image
+
+    def anim_geometry(self, elite=False):
+        return anim.geometry(Entity.assets, self.frame_name(), flip=self.facing == -1,
+                             elite=elite)
 
     def _blit(self, surf, img, pos, alpha):
         Entity.blit_alpha(surf, img, pos, alpha)
@@ -539,6 +745,8 @@ class Enemy(Actor):
         style = anim.style_of(self.sprite)
         mdx = self.pos.x - self.prev_pos.x
         base = anim.locomotion(style, self.moving, self.anim_dist, self.anim_ms, mdx)
+        if (base.lift or base.spread) and self.has_walk_frames():
+            base = base._replace(lift=0, spread=0)          # ── V42 ── rammarnir bera skrefin
         if self.anim_ms < anim.SPAWN_MS:
             return anim.spawn_pose(self.anim_ms, self.anim_size())
         if self.hit_flash_ms > 0:
@@ -580,14 +788,17 @@ class Enemy(Actor):
         img = self.sprite_image()
         geom = self.anim_geometry(self.elite)
         left, top = self.sprite_topleft(img, sx, sy)
+        frame = self.frame_name()
+        flip = self.facing == -1
         if self.outline_blink():
             # Hvíta útgáfan hliðruð um 1 px í fjórar áttir undir sprite-inu; sprite-ið
             # er þá teiknað án dökku útlínunnar svo útlínan sjálf verður hvít.
-            flip = self.facing == -1
-            white = Entity.assets.sprite(self.sprite, flip=flip, white=True, elite=self.elite)
+            white = Entity.assets.sprite(frame, flip=flip, white=True, elite=self.elite)
             for ox, oy in OUTLINE_BLINK_OFFSETS:
                 self.blit_posed(surf, white, pose, geom, left + ox, top + oy)
-            img = body_only(Entity.assets, self.sprite, flip, self.hit_flash_ms > 0, self.elite)
+            img = body_only(Entity.assets, frame, flip, self.hit_flash_ms > 0, self.elite)
+        elif self.hit_flash_ms <= 0 and self.rim_enabled():
+            img = rim_image(Entity.assets, frame, flip, self.rim_side())   # ── V42 ──
         self.blit_posed(surf, img, pose, geom, left, top, a)
 
     def draw_emissive(self, surf, cam, alpha):
@@ -597,7 +808,7 @@ class Enemy(Actor):
         if a <= 0:
             return
         sx, sy = self.screen_pos(cam, alpha)
-        eyes = Entity.assets.sprite(self.sprite, flip=self.facing == -1, eyes=True,
+        eyes = Entity.assets.sprite(self.frame_name(), flip=self.facing == -1, eyes=True,
                                     elite=self.elite)
         left, top = self.sprite_topleft(eyes, sx, sy)
         # Augun fá sömu umbreytingu og líkaminn (sama pose og rúmfræði), svo þau

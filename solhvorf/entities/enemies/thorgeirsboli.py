@@ -709,13 +709,18 @@ class Thorgeirsboli(Enemy):
         img = super().sprite_image()
         if not self.shielded:
             return img
-        key = (self.sprite, self.facing == -1, self.elite)
+        key = (self.frame_name(), self.facing == -1, self.elite,     # ── V42 ── rammi
+               self.hit_flash_ms > 0)
         shadow = _shadow_cache.get(key)
         if shadow is None:
             shadow = img.copy()
             shadow.fill(SHADOW_MULT, special_flags=pygame.BLEND_RGBA_MULT)
             _shadow_cache[key] = shadow
         return shadow
+
+    def rim_allowed(self):
+        """── V42 ── ljós brún aðeins á venjulegu myndinni, ekki skuggamyndinni."""
+        return not self.shielded
 
     def draw(self, surf, cam, alpha):
         if (self.sprite and Entity.assets is not None and self.seen()
