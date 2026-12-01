@@ -31,6 +31,17 @@ Allar línur eru í rödd Ömmu og skrifaðar af gervigreind; notandinn les þæ
 | `afford_garment` | Ég á garn í {flík}. Komdu og talaðu við mig. |
 | `new_weapon` | Það er eitthvað nýtt í vopnakistunni. |
 
+`{flík}` er nafn flíkurinnar í þolfalli með litlum staf (`GARMENT_NAMES_ACC`, ákvörðun X28):
+
+| id | `{flík}` |
+|---|---|
+| `vettlingar` | vettlinga |
+| `hufa` | húfu |
+| `skor` | sauðskinnsskó |
+| `sokkar` | sokka |
+| `trefill` | trefil |
+| `peysa` | lopapeysu |
+
 ## 3a · Hvað drap (`killed_by:<id>`, tvær línur til skiptis; lína 1 þegar `deaths_by_source[id] % 2 == 1`, annars lína 2)
 
 | id | Lína 1 | Lína 2 |

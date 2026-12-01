@@ -19,6 +19,10 @@ snjórinn glitrar. Í forgrunni er burstabærinn með reyk úr strompi og Sunna 
 á hlaðinu sem horfa á sólina; fuglar fljúga yfir. Yfirlitið kemur inn lið fyrir lið
 þegar sólin er komin upp og silfrið telur upp. Öll hreyfing er úr uppsöfnuðum tíma
 og kyrr lög eru teiknuð einu sinni (cache).
+
+v3 · V36: með `game.gating` fer „Í baðstofuna“ í eftirmálann (`states/epilogue.py`) eftir
+fyrsta sigur („sol“) og eftir sigur á Skammdegi 13 („threttandinn“), hvorn einu sinni
+(`meta/story.epilogue_variant`); eftirmálinn fer svo í baðstofuna. Annars beint þangað.
 """
 
 import math
@@ -420,6 +424,29 @@ class VictoryState(GameOverState):
     def advice_text(self):
         """v3 · V20: „RÁÐ ÖMMU“ er aðeins á Game over."""
         return None
+
+    # ── V36 ── „Í baðstofuna“: eftirmálinn eftir fyrsta sigur / Þrettándann
+    def epilogue_variant(self):
+        """"sol", "threttandinn" eða None (meta/story.epilogue_variant); aðeins með
+        game.gating (headless, --smoke og prófin sem eru til fara beint í baðstofuna)."""
+        game = self.game
+        if game is None or getattr(game, "gating", False) is not True:
+            return None
+        if getattr(game, "smoke", False):
+            return None
+        from ..meta import story
+        return story.epilogue_variant(getattr(game, "save_data", None))
+
+    def _to_hub(self):
+        if self.game is not None and getattr(self.game, "gating", False) is True:
+            self.game.events.flush()            # run_ended afhent: runs_won og endarnir
+        variant = self.epilogue_variant()
+        if variant is None:
+            super()._to_hub()
+            return
+        from .epilogue import EpilogueState
+        self.game.fade()
+        self.game.stack.switch(EpilogueState(self.game, variant))
 
     @property
     def progress(self):

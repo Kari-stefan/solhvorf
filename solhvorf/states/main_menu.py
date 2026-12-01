@@ -551,10 +551,19 @@ class MainMenuState(GameState):
         self._layers = None
         self._title = None              # (bjarmi, texti, staður, skraut, staður skrauts)
         self._story_imgs = {}
+        self._story_lines = None        # ── V36 ──
 
     @property
     def story_index(self):
-        return int(self.story_ms // STORY_LINE_MS) % len(strings.STORY)
+        return int(self.story_ms // STORY_LINE_MS) % len(self.story_lines())
+
+    def story_lines(self):
+        """── V36 ── sögulínurnar: STORY, og STORY_AFTER á eftir þegar story.year ≥ 1
+        (meta/story.story_lines); reiknað einu sinni í enter."""
+        if self._story_lines is None:
+            from ..meta import story
+            self._story_lines = story.story_lines(getattr(self.game, "save_data", None))
+        return self._story_lines
 
     def enter(self, **kwargs):
         M = strings.MENU
@@ -568,6 +577,7 @@ class MainMenuState(GameState):
         focus_first(self.buttons)
         self.story_ms = 0.0
         self.time_s = 0.0
+        self._story_lines = None        # ── V36 ── árin: lesið úr vistuninni
         self._mouse = tuple(self.game.input.mouse_pos) if self.game else None
         audio = getattr(self.game, "audio", None)
         if audio is not None:
@@ -613,13 +623,13 @@ class MainMenuState(GameState):
         return self._title
 
     def _story_img(self, assets, index):
-        img = self._story_imgs.get(index)
+        text = self.story_lines()[index]
+        img = self._story_imgs.get(text)            # ── V36 ── lykill: textinn (árin)
         if img is None:
             spec = L["story"]
-            img = assets.font(spec["size"]).render(strings.STORY[index], True,
-                                                   pygame.Color(UI["text"]))
+            img = assets.font(spec["size"]).render(text, True, pygame.Color(UI["text"]))
             img = img.copy()            # V13: set_alpha að neðan; myndin úr letrinu er sameiginleg
-            self._story_imgs[index] = img
+            self._story_imgs[text] = img
         return img
 
     def draw(self, surf, alpha):
