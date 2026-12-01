@@ -317,6 +317,9 @@ class RoomFightMixin:
     def _on_oil_empty(self, **_):
         if self.shadow is None and self._shadow_ms is None:
             self._shadow_ms = 0.0
+            # ── V37 ── shadow_warn: 8 s niðurtalningin byrjar
+            self._emit("shadow_near",
+                       ms=self.stat("shadow_delay_ms", LAMP["shadow_delay_ms"]))
 
     def _dismiss_shadow(self):
         self._shadow_ms = None

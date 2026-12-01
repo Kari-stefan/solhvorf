@@ -660,7 +660,8 @@ def test_dogun_reuses_valmynd_stems(built):
 # ── Stingers ──────────────────────────────────────
 def test_stinger_ids_and_recipes():
     assert v30_stingers.STING_IDS == STING_IDS
-    assert tuple(sounds.SOUND_IDS[-len(STING_IDS):]) == STING_IDS
+    i = sounds.SOUND_IDS.index(STING_IDS[0])                        # X31 (V37): raddir á eftir
+    assert tuple(sounds.SOUND_IDS[i:i + len(STING_IDS)]) == STING_IDS
     assert not any(sounds.is_loop(s) for s in STING_IDS)
     for sid in ("victory", "game_over", "seal", "rune"):
         assert sid in sounds.SOUND_IDS                  # prófin festa listann

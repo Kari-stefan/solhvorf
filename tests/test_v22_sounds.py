@@ -249,7 +249,8 @@ def test_resolvers():
     assert r("hit", target=None) == "hit"
     # Önnur id óbreytt, líka með gögnum
     assert r("crit", target=_Boss()) == "crit"
-    assert r("enemy_die", enemy_id="draugur") == "enemy_die"
+    assert r("enemy_die", enemy_id="draugur") == "die_spirit"       # X31 (V37): andi
+    assert r("enemy_die", enemy_id="stufur") == "enemy_die"         # þurs heldur enemy_die
     assert AudioManager(enabled=False).resolve("swing", weapon="atgeir") == "swing_atgeir"
 
 

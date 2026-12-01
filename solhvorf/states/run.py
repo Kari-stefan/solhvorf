@@ -589,6 +589,9 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.floor_elite()                  # ── V25 ── Elite hæðarinnar reiknað einu sinni (ctx)
         if self.player.lantern.empty and not self.player.dead:
             self._shadow_ms = 0.0       # lýsið enn 0: 8 s niðurtalningin byrjar aftur
+            # ── V37 ── shadow_warn
+            self._emit("shadow_near",
+                       ms=self.stat("shadow_delay_ms", LAMP["shadow_delay_ms"]))
         bus = self._bus
         prelit = bool(ctx.biome.prelit)
         for room in floor.rooms:
@@ -1332,6 +1335,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             if self._death_ms >= TIMING["game_over_fade_ms"] - _TIMER_EPS_MS:
                 self._pending_game_over = True
         self.addons.update_always(dt)       # viðbætur: rauntími, líka í hit stop
+        self._update_shadow_voice()         # ── V37 ── urr Skuggabaldurs (rás 7)
 
         # 9. EventBus.flush()
         self.game.events.flush()
@@ -1349,6 +1353,18 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             self._finish_run_victory()
         elif self._pending_next_floor:
             self._do_next_floor()
+
+    def _update_shadow_voice(self):
+        """── V37 ── urr Skuggabaldurs á rás 7: fjarlægð hans frá Sunnu (None: enginn)."""
+        audio = getattr(self.game, "audio", None)
+        set_shadow = getattr(audio, "set_shadow", None)
+        if set_shadow is None:
+            return
+        sh, player = self.shadow, self.player
+        if sh is None or not sh.alive or sh.dead or player is None or player.dead:
+            set_shadow(None)
+        else:
+            set_shadow((sh.pos - player.pos).length())
 
     def _update_particles(self, dt):
         ps = self.particles

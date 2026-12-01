@@ -137,7 +137,7 @@ def test_m9_feel_crit_enemy_die_dash_flare_ignite(m9_run_game):
     calls.clear()
     bus.emit("enemy_killed", enemy_id="draugur", elite=False, pos=Vector2(run.player.pos))
     bus.flush()
-    assert calls == ["enemy_die"]
+    assert calls == ["die_spirit"]          # V37: Draugur er andi (dauðahljóð eftir flokki)
     calls.clear()
     bus.emit("enemy_killed", enemy_id="draugur", elite=True, pos=Vector2(run.player.pos))
     bus.flush()

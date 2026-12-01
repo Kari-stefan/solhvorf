@@ -127,7 +127,8 @@ class RunFeelMixin:
 
     def _on_boss_phase(self, boss_id=None, phase=None, **_):
         boss = self.boss
-        self._apply_feel("boss_phase", Vector2(boss.pos) if boss is not None else None)
+        self._apply_feel("boss_phase", Vector2(boss.pos) if boss is not None else None,
+                         boss_id=boss_id)                       # ── V37 ── Grýla: cackle
         self.fx.flash(BOSS_PHASE_FLASH_COLOR, BOSS_PHASE_FLASH_ALPHA, BOSS_PHASE_FLASH_MS)
 
     def _on_boss_defeated(self, boss_id=None, **_):
