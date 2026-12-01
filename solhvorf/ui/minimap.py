@@ -29,6 +29,12 @@ v3 · V24: `blind` (kvöðin Villuljós): litla kortið teiknar aðeins rammann 
 v3 · V32: leyniherbergi (`floor.secrets`) sjást á kortunum aðeins eftir að þau opnast
 (`secret.opened`): fyllt eins og herbergi sem hefur sést, í lit SECRET_COLOR; gólf-tiles
 óopnaðs leyniherbergis eru ekki í tiles-lagi stóra kortsins (líka með reveal_all).
+
+v3 · V39 (Marbendill): `show(floor, rooms, secrets=False)` sýnir herbergin (index) á
+kortunum þótt þau hafi ekki sést (fyllt eins og séð herbergi, með tákni), og með
+`secrets=True` leyniherbergi hæðarinnar þótt þau séu óopnuð (útlína og dauf fylling í
+SECRET_COLOR; gólf þeirra fer ekki í tiles-lagið). Gildir aðeins um hæðina sem var gefin;
+`clear_shown()` (ný hæð) hreinsar. Ekkert er teiknað utan ramma litla kortsins.
 """
 
 import math
@@ -119,6 +125,24 @@ class Minimap:
         self.marks = []                 # v3 · V02: heimshnit vera sem varðhundurinn merkir
         self.blink = None               # v3 · V10: næsta tunna meðan Skuggabaldur er á ferli
         self.blind = False              # v3 · V24: Villuljós, kortið sýnir aðeins rammann
+        self.shown = frozenset()        # v3 · V39: herbergi (index) sem Marbendill sýnir
+        self.shown_secrets = False      # v3 · V39: óopnuð leyniherbergi sýnd
+        self._shown_floor = None        # v3 · V39: id hæðarinnar sem shown á við
+
+    # ── V39: Marbendill sýnir herbergi ────────────
+    def show(self, floor, rooms=(), secrets=False):
+        """Herbergin (index) og (secrets) leyniherbergi hæðarinnar sjást á kortunum."""
+        if self._shown_floor != id(floor):
+            self.shown, self.shown_secrets = frozenset(), False
+        self._shown_floor = id(floor)
+        self.shown = frozenset(self.shown) | frozenset(int(i) for i in rooms)
+        self.shown_secrets = self.shown_secrets or bool(secrets)
+
+    def clear_shown(self):
+        self.shown, self.shown_secrets, self._shown_floor = frozenset(), False, None
+
+    def _is_shown(self, floor, room):
+        return self._shown_floor == id(floor) and room.index in self.shown
 
     # ── Hjálparföll ───────────────────────────────
     @staticmethod
@@ -159,8 +183,9 @@ class Minimap:
             self.mark_stairs(floor)
 
     def icon_kind(self, floor, room):
-        """Tegund tákns herbergis (eða None): aðeins sérherbergi sem hafa sést."""
-        if room.state == "unseen":
+        """Tegund tákns herbergis (eða None): aðeins sérherbergi sem hafa sést (V39: eða
+        Marbendill sýnir)."""
+        if room.state == "unseen" and not self._is_shown(floor, room):
             return None
         if room.type == "boss" and self._stairs_floor == id(floor):
             return "stairs"
@@ -211,7 +236,7 @@ class Minimap:
             dim += PULSE_AMP * math.sin(2 * math.pi * t / PULSE_PERIOD_S)
         px = max(PX, snap(scale // ICON_PX_DIV))     # V13: tákn í heilum UI-pixlum
         for room in floor.rooms:
-            if not _room_visible(room, reveal_all):
+            if not _room_visible(room, reveal_all) and not self._is_shown(floor, room):
                 continue
             r = _grid_rect(ox + room.x * scale, oy + room.y * scale,
                            room.w * scale, room.h * scale)
@@ -231,18 +256,20 @@ class Minimap:
                 if r.w >= iw + 2 * ICON_MARGIN and r.h >= ih + 2 * ICON_MARGIN:
                     ir = icon.get_rect(center=r.center)
                     surf.blit(icon, (snap(ir.x), snap(ir.y)))
-        self._draw_secrets(surf, floor, ox, oy, scale)
+        self._draw_secrets(surf, floor, ox, oy, scale,
+                           shown=self.shown_secrets and self._shown_floor == id(floor))
 
     @staticmethod
-    def _draw_secrets(surf, floor, ox, oy, scale):
-        """v3 · V32: opnuð leyniherbergi (fyllt dauft, 2 px brún)."""
+    def _draw_secrets(surf, floor, ox, oy, scale, shown=False):
+        """v3 · V32: opnuð leyniherbergi (fyllt dauft, 2 px brún). V39: `shown`
+        (Marbendill): óopnuð líka."""
         secrets = getattr(floor, "secrets", None)
         if not secrets:
             return
         color = pygame.Color(SECRET_COLOR)
         panel = pygame.Color(UI["panel"])
         for secret in secrets:
-            if not secret.opened:
+            if not secret.opened and not shown:
                 continue
             x, y, w, h = secret.rect
             r = _grid_rect(ox + x * scale, oy + y * scale, w * scale, h * scale)

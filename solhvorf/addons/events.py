@@ -16,6 +16,17 @@ P21: auk atburðar hæðarinnar getur fundur (Fylgja, Óskasteinn) staðið í �
 bardagaherbergi (`EncounterProp`, ekki undirklasi EventProp). Sömu reglur: sést frá
 byrjun, nothæfur þegar herbergið er hreinsað, eigin slembiröð, sama spjald. Valið
 „Fylgja“ kallar á viðbótina `fylgja` (addons/fylgja.py).
+
+v3 · V39: tíu atburðir og þrír sjaldgæfir fundir. Ný vistun (`variety_on` ósatt) fær
+`allowed` = fimm atburðir P16 (sama dráttur og slembiröð og áður); annars opnu atburðirnir
+af tíu (`gate.allowed("event", EVENT_IDS)`). Sjaldgæfur fundur (`ev.rare_plan`, aðeins
+með `variety_on`) kemur í stað fyrsta fundar runsins. Áhrif sem gerast strax (silfur,
+lýsi, líf, hámarkslýsi, hámarkslíf, kort, óvinir með viðvörun) eru hér; áhrif sem endast
+(örugg verðlaun, aukatilberi, flutningur Nykursins, lestin, val Gráskinnu, sýn
+Marbendils) eru í viðbótinni `v39_atburdir`. Það sem þarf að spjaldið sé lokað (flutningur,
+lestin, stafaval) bíður `panel_closed` (`_later`). Hvert val sendir
+`event_met(event_id="event:<id>" | "encounter:<id>", option=…)` nákvæmlega einu sinni
+(V38). Verur sem V39-atburður kallar á fá `extra = True` (utan budget, I10).
 """
 
 import math
@@ -27,17 +38,38 @@ from ..config import COLORS, ENEMIES, TILE, VIEW
 from ..entities.entity import Entity
 from ..entities.props import Prop
 from ..world import events as ev
+from ..world.variety import variety_on
 from . import Addon
+
+V39_ADDON = "v39_atburdir"          # viðbót V39 (áhrif sem endast)
 
 # ── Útlit (ekki spilunartölur) ────────────────────
 GLOW_COLORS = {"alfasteinn": (60, 150, 200), "haugaeldur": (50, 120, 210),
                "krummi": (90, 80, 120), "dvergasteinn": (220, 150, 60),
                "draugaljos": (110, 230, 200),
-               "fylgja": (90, 130, 170), "oskasteinn": (130, 115, 80)}
+               "fylgja": (90, 130, 170), "oskasteinn": (130, 115, 80),
+               # V39
+               "dys": (110, 115, 140), "tilberasmjor": (200, 170, 60),
+               "nykurtjorn": (70, 130, 190), "baeli": (220, 120, 50),
+               "graskinna": (90, 170, 200), "saemundur": (150, 120, 60),
+               "marbendill": (60, 150, 170), "huldufolk": (80, 160, 230)}
 LIGHT_COLORS = {"alfasteinn": (40, 90, 130), "haugaeldur": (30, 70, 140),
                 "krummi": (40, 40, 60), "dvergasteinn": (130, 80, 30),
                 "draugaljos": (50, 120, 100),
-                "fylgja": (30, 45, 60), "oskasteinn": (45, 40, 28)}
+                "fylgja": (30, 45, 60), "oskasteinn": (45, 40, 28),
+                # V39
+                "dys": (40, 42, 55), "tilberasmjor": (90, 75, 30),
+                "nykurtjorn": (30, 55, 90), "baeli": (140, 70, 30),
+                "graskinna": (35, 70, 90), "saemundur": (60, 48, 28),
+                "marbendill": (25, 60, 70), "huldufolk": (30, 60, 110)}
+# V39: lög hlutanna [(nafn, ox, oy)] (efra vinstra horn miðað við akkeri; „spent“ í sviga)
+V39_LAYERS = {"dys": ("v39_dys", -12, -19), "tilberasmjor": ("v39_smjor", -8, -12),
+              "nykurtjorn": ("v39_nykur", -12, -20), "graskinna": ("v39_graskinna", -8, -14),
+              "saemundur": ("v39_saemundur", -12, -20),
+              "marbendill": ("v39_marbendill", -8, -15), "huldufolk": ("v39_bjalla", -8, -16)}
+V39_SPENT = {"dys": ("v39_dys_rofin", -12, -11), "tilberasmjor": ("v39_smjor_tomt", -8, -7),
+             "nykurtjorn": ("v39_tjorn", -12, -6)}
+BAELI_FIRE_HZ = 6                   # eldurinn í Útilegumannabæli flöktir
 FOX_ALPHA = 200                     # tófan er hálfgegnsæ
 FOX_GLOW_DIM = (70, 80, 95)         # dauf eigin mynd tófunnar í emissive-laginu (MULT)
 GLINT_S = 1.9                       # Óskasteinninn glitrar
@@ -117,6 +149,14 @@ def layers(event_id, t, state="idle"):
             return [("e_oskasteinn_tomt", -11, -12)]
         f = 1 if (t % GLINT_S) > GLINT_S * 0.55 else 0
         return [(f"e_oskasteinn_{f}", -11, -12)]
+    # ── V39 ──
+    if event_id == "baeli":
+        f = int(t * BAELI_FIRE_HZ) % 2
+        return [(f"v39_baeli_{f}", -12, -16)]
+    if spent and event_id in V39_SPENT:
+        return [V39_SPENT[event_id]]
+    if event_id in V39_LAYERS:
+        return [V39_LAYERS[event_id]]
     return []
 
 
@@ -143,6 +183,13 @@ class _EventPropBase(Prop):
         self.used = False
         self.hidden = False             # Krummi farinn, Draugaljós horfið
         self.fade_ms = None             # dofnar út (ms eftir)
+        self.look = None                # V39: "idle" / "spent" eftir val (None: regla P16)
+
+    def look_state(self):
+        """"spent" eða "idle": P16/P21 eftir notkun; V39 eftir valinu (`look`)."""
+        if not self.used or self.fade_ms is not None:
+            return "idle"
+        return "spent" if self.look is None else self.look
 
     @property
     def active(self):
@@ -188,7 +235,7 @@ class _EventPropBase(Prop):
             return
         sx, sy = self.screen_pos(cam, alpha)
         by = sy + PROP_RADIUS
-        state = "spent" if self.used and self.fade_ms is None else "idle"
+        state = self.look_state()
         a = self._alpha()
         if self.event_id == "fylgja":
             a = a * FOX_ALPHA // 255
@@ -206,7 +253,7 @@ class _EventPropBase(Prop):
         sx, sy = self.screen_pos(cam, alpha)
         by = sy + PROP_RADIUS
         spent = self.used and self.fade_ms is None
-        state = "spent" if spent else "idle"
+        state = self.look_state()
         k = 1.0 if self.fade_ms is None else self._alpha() / 255.0
         if not spent:
             pulse = 0.5 + 0.5 * math.sin(2 * math.pi * addon.t / GLOW_PULSE_S)
@@ -261,6 +308,7 @@ class EventsAddon(Addon):
         self._dims = {}
         self.encounter = None           # EncounterProp (P21) eða None
         self.enc_rng = None             # eigin slembiröð fundarins (SALT_ENC_CHOICE)
+        self._after = []                # V39: aðgerðir sem bíða þess að spjaldið lokist
 
     # ── Krókar ────────────────────────────────────
     def on_enter(self):
@@ -289,20 +337,23 @@ class EventsAddon(Addon):
         self.wisp = None
         self.encounter = None
         self.enc_rng = None
+        self._after = []
         self.pay_crow()                 # P28: Sunna fór niður stigann með ógreidd laun
         floor = run.floor
         if run.test_room or floor is None or not floor.rooms:
             return
         seed, n = run.ctx.seed, run.ctx.biome_index
         gate = self._gate()                         # V21: hlið á atburðum og fundum
+        variety = variety_on(run)                   # V39: ný vistun sér aðeins P16-atburðina
+        pool = ev.EVENT_IDS if variety else ev.ORIGINAL_IDS
         spot = ev.find_spot(floor, seed, n)
         if spot is not None:
             room, (tx, ty) = spot
             if gate.open_all:
-                self.event_id = ev.pick_event(seed, n)
+                self.event_id = ev.pick_event(seed, n, allowed=pool)
             else:
                 self.event_id = ev.pick_event(seed, n,
-                                              allowed=gate.allowed("event", ev.EVENT_IDS),
+                                              allowed=gate.allowed("event", pool),
                                               fresh=gate.fresh("event"))
             if self.event_id is not None:
                 self.rng = ev.event_rng(seed, n, ev.SALT_CHOICE)
@@ -311,11 +362,18 @@ class EventsAddon(Addon):
                 run.props.append(self.prop)
                 run.entities.append(self.prop)
         if gate.open_all:
-            enc = ev.pick_encounter(seed, n)
+            enc_allowed, enc_fresh = None, ()
         else:
-            enc = ev.pick_encounter(seed, n, allowed=gate.allowed("encounter",
-                                                                  ev.ENCOUNTER_IDS),
-                                    fresh=gate.fresh("encounter"))
+            enc_allowed = gate.allowed("encounter", ev.ENCOUNTER_IDS)
+            enc_fresh = gate.fresh("encounter")
+        enc = ev.pick_encounter(seed, n, allowed=enc_allowed, fresh=enc_fresh)
+        if variety:                                 # V39: sjaldgæfur fundur runsins
+            plan = ev.encounter_plan(seed, allowed=enc_allowed, fresh=enc_fresh)
+            rare = ev.rare_plan(seed, plan, None if gate.open_all
+                                else gate.allowed("encounter", ev.RARE_IDS),
+                                keep=enc_fresh)
+            if rare is not None and rare[0] == n:
+                enc = rare[1]
         if enc is not None:
             self._place_encounter(enc)
 
@@ -346,7 +404,7 @@ class EventsAddon(Addon):
         """Aðeins senur og próf: atburður hæðarinnar verður `event_id` (sami staður).
         Fundur (P21): fundur hæðarinnar verður `event_id`; ef enginn fundur er á hæðinni
         er hann settur í annað bardagaherbergi."""
-        if event_id in ev.ENCOUNTER_IDS:
+        if event_id in ev.ENCOUNTER_IDS or event_id in ev.RARE_IDS:
             return self.force_encounter(event_id)
         if self.prop is None or event_id not in ev.EVENT_IDS:
             return None
@@ -355,9 +413,11 @@ class EventsAddon(Addon):
         return self.prop
 
     def force_encounter(self, enc_id):
-        """Aðeins senur og próf: fundur hæðarinnar verður `enc_id`."""
+        """Aðeins senur og próf: fundur hæðarinnar verður `enc_id` (V39: líka sjaldgæfur
+        fundur)."""
         run = self.run
-        if enc_id not in ev.ENCOUNTER_IDS or run.test_room or run.floor is None:
+        if (enc_id not in ev.ENCOUNTER_IDS and enc_id not in ev.RARE_IDS) \
+                or run.test_room or run.floor is None:
             return None
         if self.encounter is None:
             return self._place_encounter(enc_id)
@@ -378,6 +438,11 @@ class EventsAddon(Addon):
                     enemy = run.spawn_enemy(item[0], item[2], elite=item[1])
                     if item[4] is not None and hasattr(enemy, "home"):
                         enemy.home = Vector2(item[4])   # Haugbúinn á heima í haugnum
+                    if len(item) > 5 and item[5]:       # V39: utan budget (I10)
+                        enemy.extra = True
+                        director = getattr(run, "director", None)
+                        if item[6] and director is not None and director.active:
+                            director.enemies.append(enemy)   # aukatilberi í bardaganum
                 else:
                     keep.append(item)
             self.pending = keep
@@ -440,7 +505,8 @@ class EventsAddon(Addon):
         oil = player.lantern.oil if player is not None else 0.0
         hp = player.hp if player is not None else 0
         max_hp = player.max_hp if player is not None else 0
-        return ev.available(eid, option, run.ctx.silver, oil, hp, max_hp)
+        return (ev.available(eid, option, run.ctx.silver, oil, hp, max_hp)
+                and self.can_choose_v39(eid, option))
 
     def choose(self, option, prop=None):
         """Beitir valinu einu sinni (atburðurinn er þá notaður). Skilar niðurstöðunni
@@ -450,10 +516,32 @@ class EventsAddon(Addon):
         if prop is None or prop.used or not self.can_choose(option, prop):
             return None
         rng = self.rng if prop is self.prop else self.enc_rng
-        outcome = ev.resolve(self._event_of(prop), option, rng)
+        eid = self._event_of(prop)
+        outcome = ev.resolve(eid, option, rng)
         prop.used = True
         self._apply(prop, outcome)
+        # ── V39 (fyrir V38) ── einu sinni á val, fyrir alla atburði og fundi
+        self.run._emit("event_met", event_id=ev.met_key(eid), option=option)
         return outcome
+
+    def _later(self, fn):
+        """V39: fn strax, eða þegar spjaldið lokast (panel_closed) ef það er opið."""
+        if self.open_state is not None:
+            self._after.append(fn)
+        else:
+            fn()
+
+    def _v39(self):
+        return self.run.addons.get(V39_ADDON) if self.run.addons is not None else None
+
+    def can_choose_v39(self, eid, option):
+        """V39: Gráskinna (lesa) er aðeins í boði ef stafur er til að bjóða (þegar
+        galdrastafirnir eru í runinu)."""
+        if eid == "graskinna" and option == "lesa":
+            v39 = self._v39()
+            if v39 is not None and not v39.stave_offer_possible():
+                return False
+        return True
 
     def _apply(self, prop, out):
         run = self.run
@@ -516,9 +604,13 @@ class EventsAddon(Addon):
                 run.spawn_pickup(kind, Vector2(prop.pos) + Vector2(0, 4), amount)
         if out["spawn"] is not None and eid != "draugaljos":
             home = prop.pos if eid == "haugaeldur" else None   # haugur atburðarins
-            self._queue_spawn(out["spawn"], prop.pos, home=home)
+            self._queue_spawn(out["spawn"], prop.pos, home=home,
+                              elite=out.get("spawn_elite", False),
+                              extra=out.get("extra", False), room=prop.room)
         if eid == "haugaeldur" and option in ("dig", "douse"):
             run.particles.emit("petrify", prop.pos, color=["#4A2F1D", "#7A4E2D"])
+        if eid in ev.V39_IDS or eid in ev.RARE_IDS:
+            self._apply_v39(prop, out)
         if out["banner"]:
             self.banner(out["banner"])
         if out["banner"] == "blessing" or out["banner"] == "sharpen":
@@ -526,6 +618,78 @@ class EventsAddon(Addon):
                                color=["#7FD3E8", "#FFF1B8"] if eid == "alfasteinn"
                                else ["#FFD166", "#F08A3C"])
         self._sounds(out["sounds"])
+
+    def _apply_v39(self, prop, out):
+        """V39: áhrif nýju atburðanna og sjaldgæfu fundanna (sjá ev.resolve)."""
+        run = self.run
+        player = run.player
+        ctx = run.ctx
+        eid, option = out["event"], out["option"]
+        v39 = self._v39()
+        if out["reward_safe"] and v39 is not None:
+            v39.safe_reward()
+        if out["max_oil"] and player is not None:
+            lantern = player.lantern
+            lantern.max_oil = max(lantern.max_oil, float(out["max_oil"]))
+        if out["floor_extra"] is not None and v39 is not None:
+            v39.floor_extra(*out["floor_extra"])
+        if out["hp_cost"] and player is not None:
+            player.pay_hp(int(out["hp_cost"]), eid)     # V32: ekki högg (ekkert player_hit)
+        if out["rob"]:
+            robbed = min(int(ctx.silver), int(out["rob"]))
+            if robbed > 0:
+                ctx.silver -= robbed
+                run._emit("silver_changed", silver=ctx.silver)
+                out["s"] = robbed
+            else:
+                out["result"], out["s"] = "borda_ok", None
+        if out["max_hp"] and player is not None:
+            cfg = ev.option_cfg(eid, option)
+            new = max(int(cfg["min_max_hp"]), player.max_hp + int(out["max_hp"]))
+            if new != player.max_hp:
+                player.max_hp = new
+                player.hp = min(player.hp, new)
+                player._emit("hp_changed", hp=player.hp, max_hp=player.max_hp)
+        if out["stave_offer"] and v39 is not None:
+            n = int(out["stave_offer"])
+            self._later(lambda: v39.open_staves(n))
+        if out["gamble"] is not None:
+            held = int(ctx.silver)
+            if held <= 0:
+                out["result"], out["n"] = "vedja_empty", None
+            else:
+                out["n"] = held
+                ctx.silver = held * 2 if out["gamble"] else 0
+                run._emit("silver_changed", silver=ctx.silver)
+                out["sounds"].append("silver" if out["gamble"] else "door_lock")
+        if out["show"] and v39 is not None:
+            v39.show_rooms(out["show"])
+        if out["ride"] and v39 is not None:
+            ms = int(out["fade_ms"])
+            self._later(lambda: v39.ride(ms))
+        if out["train"] and v39 is not None:
+            self._later(lambda: v39.start_train(prop))
+        # Útlit hlutarins eftir valið
+        if eid in ("dys",):
+            prop.look = "spent" if option == "rjufa" else "idle"
+        elif eid in ("tilberasmjor", "nykurtjorn"):
+            prop.look = "spent"
+        elif eid == "marbendill" or (eid == "graskinna" and option == "brenna"):
+            prop.fade_ms = float(FADE_MS)
+        else:
+            prop.look = "idle"
+
+    def open_result(self, prop, outcome):
+        """V39: spjaldið opnast aftur með niðurstöðu (lestin í Huldufólki). None ef annað
+        yfirlag er efst."""
+        run = self.run
+        if prop is None or not run.can_open_overlay():
+            return None
+        from ..states.event import EventState
+        state = EventState(run.game)
+        run.game.stack.push(state, run=run, addon=self, event_id=prop.event_id, prop=prop,
+                            outcome=outcome)
+        return state
 
     def banner(self, key):
         """Borði (hud.banner); meðan spjaldið er opið bíður hann þar til það lokast."""
@@ -542,6 +706,9 @@ class EventsAddon(Addon):
         key, self._late_banner = self._late_banner, None
         if key is not None:
             self.banner(key)
+        after, self._after = self._after, []        # V39: flutningur, lestin, stafaval
+        for fn in after:
+            fn()
 
     def _sounds(self, ids):
         audio = getattr(self.run.game, "audio", None)
@@ -551,10 +718,14 @@ class EventsAddon(Addon):
             audio.play(sid)
 
     # ── Óvinir með viðvörun ───────────────────────
-    def _queue_spawn(self, spawn, near, home=None):
+    def _queue_spawn(self, spawn, near, home=None, elite=False, extra=False, room=None,
+                     join=False):
+        """Óvinir með rauðri viðvörun (spawn_warn_ms). V39: `elite` (veran sjálf sem
+        Elite), `extra` (utan budget: extra = True), `room` (herbergið; annars herbergi
+        atburðarins) og `join` (fer í bardaga herbergisins: director.enemies)."""
         from ..entities.enemies import ENEMY_CLASSES
         enemy_id, fallback, fallback_elite, count = spawn
-        elite = False
+        elite = bool(elite)
         if enemy_id not in ENEMY_CLASSES:
             enemy_id, elite = fallback, fallback_elite
             home = None
@@ -563,20 +734,25 @@ class EventsAddon(Addon):
         leash = ENEMIES.get(enemy_id, {}).get("leash") if home is not None else None
         if leash is None:
             home = None                 # aðeins verur með taum (Haugbúi) eiga heimili
-        for i, pos in enumerate(self._spawn_spots(near, count, home=home, home_radius=leash)):
-            self.pending.append([enemy_id, elite, pos, warn + i * stagger,
-                                 None if home is None else Vector2(home)])
+        spots = self._spawn_spots(near, count, home=home, home_radius=leash, room=room)
+        for i, pos in enumerate(spots):
+            item = [enemy_id, elite, pos, warn + i * stagger,
+                    None if home is None else Vector2(home)]
+            if extra or join:
+                item += [bool(extra), bool(join)]
+            self.pending.append(item)
 
     def _open_room_tiles(self, room):
         floor = self.run.floor
         return [(tx, ty) for tx, ty in room.interior_tiles()
                 if floor.is_floor_tile(tx, ty) and not floor.is_wall(tx, ty)]
 
-    def _spawn_spots(self, near, count, home=None, home_radius=None):
+    def _spawn_spots(self, near, count, home=None, home_radius=None, room=None):
         """count staðir í herberginu; með home: aðeins innan home_radius frá heimilinu
         (taumur Haugbúans), svo hann birtist aldrei utan taumsins."""
         run = self.run
-        room = self.prop.room if self.prop is not None else run.floor.room_at(near)
+        if room is None:
+            room = self.prop.room if self.prop is not None else run.floor.room_at(near)
         tiles = self._open_room_tiles(room) if room is not None else []
         if not tiles:
             return [Vector2(near)] * count
@@ -757,7 +933,8 @@ class EventsAddon(Addon):
         # Viðvaranir á undan óvinum (rauður hringur sem blikkar, eins og í bardaga).
         if self.pending:
             color = pygame.Color(COLORS["danger"])
-            for _, _, pos, ms_left, _ in self.pending:
+            for item in self.pending:
+                pos, ms_left = item[2], item[3]
                 if not self.tile_visible(pos):
                     continue
                 if int(ms_left / (500.0 / WARN_BLINK_HZ)) % 2:

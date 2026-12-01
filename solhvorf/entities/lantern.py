@@ -12,6 +12,12 @@ Atburðir (ef `bus` er gefinn):
 v3 · V23: `min_radius_frac` (0.0 sjálfgefið; bandrúnin Miðnætursól setur 0.6): meðan lýsi
 er eftir fer lýsisradíusinn ekki undir min_radius_frac × radius_max (á undan light_mult,
 dim og dofnunum). Með 0.0 er radíusinn nákvæmlega sá sami og áður.
+
+v3 · V39: `max_oil` er eiginleiki (property) með sjálfgildið LAMP["max_oil"]. Tilberasmjör
+hækkar það út runið (100 → 120; lýsið sjálft hækkar ekki). Breyting sendir
+`max_oil_changed(max_oil)` (HUD og annað sem sýnir hlutfall les það); sé hámarkið lækkað
+fer lýsið ekki yfir það. Ljósradíusinn fylgir lýsinu eins og áður og fer ekki yfir
+radius_max (lýsi umfram LAMP["max_oil"] lengir tímann, ekki ljósið).
 """
 
 import math
@@ -32,6 +38,7 @@ _FLICKER_HASH_MASK = 0xFFFFFFFF
 def light_radius(oil):
     """r = radius_min + (radius_max − radius_min) × oil / max_oil (kafli 8)."""
     lo, hi = LAMP["radius_min"], LAMP["radius_max"]
+    oil = min(oil, LAMP["max_oil"])         # V39: lýsi umfram grunnhámarkið stækkar ekki ljósið
     return float(lo + (hi - lo) * oil / LAMP["max_oil"])
 
 
@@ -48,7 +55,7 @@ def _flicker_offset(step):
 class Lantern:
     def __init__(self, bus=None):
         self.bus = bus
-        self.max_oil = float(LAMP["max_oil"])
+        self._max_oil = float(LAMP["max_oil"])     # V39: eiginleikinn max_oil
         self.oil = float(LAMP["start_oil"])
         self.drain_mult = 1.0
         self.light_mult = 1.0
@@ -63,6 +70,23 @@ class Lantern:
         self._empty_sent = self.empty
 
     # ── Eiginleikar ───────────────────────────────
+    @property
+    def max_oil(self):
+        """Hámarkslýsi (V39; sjálfgefið LAMP["max_oil"])."""
+        return self._max_oil
+
+    @max_oil.setter
+    def max_oil(self, value):
+        value = float(value)
+        if value == self._max_oil:
+            return
+        self._max_oil = value
+        if self.oil > value:
+            delta = value - self.oil
+            self.oil = value
+            self._changed(delta, "max_oil")
+        self._emit("max_oil_changed", max_oil=value)
+
     @property
     def low(self):
         return self.oil < LAMP["low_oil"]

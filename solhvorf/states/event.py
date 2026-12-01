@@ -12,6 +12,10 @@ niðurstöðulína; Enter, Esc eða smellur lokar. Haugaeldur sýnir fyrst graft
 bíður þess að það lokist.
 
 Kyrrstæð lög (dimma, spjald, titill, texti) eru teiknuð einu sinni í cache.
+
+v3 · V39: `enter(..., outcome=…)` opnar spjaldið beint á niðurstöðu (lestin í Huldufólki
+lýkur); texti kosts með `{n}` fær kostnaðinn (`ev.option_label`); mynd V39-hluta eftir val
+fylgir `prop.look_state()`.
 """
 
 import math
@@ -67,7 +71,11 @@ STRIKE_PX = 2
 
 GLOW_COLORS = {"alfasteinn": PALETTE["c"], "haugaeldur": PALETTE["b"],
                "krummi": PALETTE["p"], "dvergasteinn": PALETTE["o"],
-               "draugaljos": "#B8FFE0", "fylgja": "#B8F0FF", "oskasteinn": PALETTE["Y"]}
+               "draugaljos": "#B8FFE0", "fylgja": "#B8F0FF", "oskasteinn": PALETTE["Y"],
+               # V39
+               "dys": PALETTE["s"], "tilberasmjor": PALETTE["y"], "nykurtjorn": PALETTE["c"],
+               "baeli": PALETTE["o"], "graskinna": PALETTE["C"], "saemundur": PALETTE["t"],
+               "marbendill": PALETTE["c"], "huldufolk": PALETTE["b"]}
 ART_BG = mix(UI["panel"], COLORS["bg"], 0.5)
 ART_HALO_R = 140
 ART_HALO_ALPHA = 90
@@ -139,14 +147,14 @@ class EventState(GameState):
         self._texts = {}
 
     # ── Líftími ───────────────────────────────────
-    def enter(self, run=None, addon=None, event_id=None, prop=None, **kwargs):
+    def enter(self, run=None, addon=None, event_id=None, prop=None, outcome=None, **kwargs):
         self.run = run
         self.addon = addon
         self.event_id = event_id
         self.prop = prop
         self.options = ev.options(event_id)
         self.age_ms = 0.0
-        self.outcome = None
+        self.outcome = outcome          # V39: niðurstaða strax (spjaldið opnað aftur)
         self.result_ms = 0.0
         self.closed = False
         self.focus = 0
@@ -376,6 +384,9 @@ class EventState(GameState):
             (eid in ("alfasteinn", "dvergasteinn")
              and self.outcome["option"] in ("knock", "leave")) or eid == "oskasteinn")
         state = "spent" if spent else "idle"
+        look = getattr(self.prop, "look", None)          # V39: mynd eftir valið
+        if self.outcome is not None and look is not None:
+            state = look
         clip = surf.get_clip()
         surf.set_clip(ART.inflate(-2 * PX, -2 * PX))
         for name, ox, oy in layers(eid, t, state):
@@ -412,7 +423,7 @@ class EventState(GameState):
         pygame.draw.rect(surf, pygame.Color(bc), badge, PX)
         num = self._text(str(i + 1), OPT_COST_SIZE, COLORS["focus"] if focused else text_c)
         surf.blit(num, anchored_rect(num.get_size(), badge.center))
-        label = self._text(ev.text(self.event_id)["options"][option], OPT_LABEL_SIZE, text_c)
+        label = self._text(ev.option_label(self.event_id, option), OPT_LABEL_SIZE, text_c)
         surf.blit(label, anchored_rect(label.get_size(), (badge.right + OPT_PAD, rect.centery),
                                        "left"))
         cost = ev.option_cost_text(self.event_id, option)

@@ -18,15 +18,29 @@ hæðarinnar (aðalhópurinn, fimm atburðir P16) er óbreyttur; auk hans stendu
 í ÖÐRU bardagaherbergi með líkunum EVENTS_P21["encounter_chance"] (`pick_encounter`,
 `find_encounter_spot`). Hver fundur kemur mest einu sinni í runi. Gögn P21 eru í
 config.py (EVENTS_P21), strings.py (EVENT_TEXT_P21, PROMPTS) og sprites.py (kafli P21).
+
+v3 · V39: fimm atburðir bætast við aðalhópinn (`EVENTS["order_v39"]`; `EVENT_IDS` 5 → 10)
+og þrír sjaldgæfir fundir (`EVENTS_P21["rare_order"]`, `RARE_IDS`), allt skráð í
+efnispakkanum `content/packs/v39_atburdir.py`. `ENCOUNTER_IDS` helst Fylgja og
+Óskasteinn; `ALL_IDS` og `PROMPT_KEYS` ná yfir alla. `ORIGINAL_IDS` eru fimm atburðir P16:
+ný vistun (`variety_on` ósatt) sér aðeins þá (`addons/events.py` sendir þá sem `allowed`),
+svo dráttur og slembiröð eru nákvæmlega eins og áður. `rare_plan(seed, plan, allowed)`:
+einn sjaldgæfur fundur í runi með líkunum `EVENTS_P21["rare_chance"]` (eigin slembiröð
+`Random(mix_seed(seed, 0) ^ rare_salt)`), í stað fyrsta fundar í `encounter_plan` eða á
+slembna hæð 1–3 ef planið er tómt. `encounter_plan` sjálft breytist ekki.
 """
 
 import random
 
-from ..config import EVENTS, EVENTS_P21
-from ..core.rng import mix_seed
-from ..sprites import EXTRA_SPRITES
-from ..strings import EVENT_TEXT, EVENT_TEXT_P21, PROMPTS  # noqa: F401
-from .floor import T_FLOOR
+from .. import content
+content.ensure_loaded()         # V39: atburðir og fundir efnispakkans eru skráðir
+
+from .. import strings as _strings                             # noqa: E402
+from ..config import EVENTS, EVENTS_P21                        # noqa: E402
+from ..core.rng import mix_seed                                # noqa: E402
+from ..sprites import EXTRA_SPRITES                            # noqa: E402
+from ..strings import EVENT_TEXT, EVENT_TEXT_P21, PROMPTS      # noqa: E402,F401
+from .floor import T_FLOOR                                     # noqa: E402
 
 # P21: gögn funda eru í config.py (EVENTS_P21), strings.py (EVENT_TEXT_P21, PROMPTS) og
 # sprites.py (kafli P21 í EXTRA_SPRITES). GRIDS_P21 er sýn á gridin þar.
@@ -51,15 +65,17 @@ GRIDS = {name: EXTRA_SPRITES[name] for name in (
     "e_hamar_0", "e_hamar_1", "e_draugaljos_0", "e_draugaljos_1", "e_draugaljos_2",
 )}
 
-# Ábendingar hlutanna ([E] …) eru í strings.PROMPTS undir þessum lyklum
-PROMPT_KEYS = {eid: f"event_{eid}" for eid in tuple(EVENTS["order"]) + tuple(EVENTS_P21["order"])}
-
-
 # ══ Rökfræði ══════════════════════════════════════
-EVENT_IDS = tuple(EVENTS["order"])                  # aðalhópurinn (P16): einn á hæð
+ORIGINAL_IDS = tuple(EVENTS["order"])               # atburðir P16 (ný vistun sér aðeins þá)
+V39_IDS = tuple(EVENTS.get("order_v39", ()))        # V39: fimm nýir atburðir
+EVENT_IDS = ORIGINAL_IDS + V39_IDS                  # aðalhópurinn: einn á hæð (5 → 10)
 ENCOUNTER_IDS = tuple(EVENTS_P21["order"])          # fundir (P21): mest einn á hæð
-ALL_IDS = EVENT_IDS + ENCOUNTER_IDS
+RARE_IDS = tuple(EVENTS_P21.get("rare_order", ()))  # V39: sjaldgæfir fundir (mest einn í runi)
+ALL_IDS = EVENT_IDS + ENCOUNTER_IDS + RARE_IDS
 HAZARD_FREE = (T_FLOOR,)            # aðeins venjulegt gólf (ekki sprunga, svell né bein)
+
+# Ábendingar hlutanna ([E] …) eru í strings.PROMPTS undir þessum lyklum
+PROMPT_KEYS = {eid: f"event_{eid}" for eid in ALL_IDS}
 
 # Salt fyrir hverja slembiröð (öll út frá EVENTS["seed_salt"])
 SALT_PICK = 0x01
@@ -88,7 +104,24 @@ def banner_text(key):
     banners = EVENT_TEXT["banners"]
     if key in banners:
         return banners[key]
-    return EVENT_TEXT_P21["banners"][key]
+    if key in EVENT_TEXT_P21["banners"]:
+        return EVENT_TEXT_P21["banners"][key]
+    return _v39_text()["banners"][key]
+
+
+def _v39_text():
+    """V39: tafla pakkans (borðar); tóm ef pakkinn er ekki skráður."""
+    return getattr(_strings, "EVENT_TEXT_V39", None) or {"banners": {}}
+
+
+def kind_of(event_id):
+    """"event" (aðalhópurinn) eða "encounter" (fundir P21 og sjaldgæfir fundir V39)."""
+    return "event" if event_id in EVENT_IDS else "encounter"
+
+
+def met_key(event_id):
+    """Auðkennið í atburðinum event_met (V38 les "event:<id>" og "encounter:<id>")."""
+    return f"{kind_of(event_id)}:{event_id}"
 
 
 def event_rng(seed, biome_index, salt):
@@ -143,6 +176,35 @@ def encounter_plan(seed, floors=3, allowed=None, fresh=()):
     return plan
 
 
+def rare_rng(seed):
+    """V39: eigin slembiröð sjaldgæfra funda: Random(mix_seed(seed, 0) ^ rare_salt)."""
+    return random.Random(mix_seed(seed, 0) ^ int(EVENTS_P21["rare_salt"]))
+
+
+def rare_plan(seed, plan=None, allowed=None, floors=3, keep=()):
+    """V39: (hæð, fundur) sjaldgæfs fundar runsins eða None. Með líkunum rare_chance er
+    einn af opnum sjaldgæfum fundum (`allowed`, None = allir; jafnar líkur) dreginn; hann
+    kemur í stað fyrsta fundar í `plan` (encounter_plan), eða á slembna hæð 1–floors ef
+    planið er tómt. `keep` (nýopnaðir fundir, V21): hæð þeirra víkur ekki; þá fyrsti annar
+    fundur í planinu, eða fyrsta hæð án fundar. Hreint: sama seed gefur sama svar."""
+    ids = list(RARE_IDS) if allowed is None else [e for e in RARE_IDS if e in allowed]
+    rng = rare_rng(seed)
+    roll = rng.random()
+    pick = rng.random()
+    where = rng.randrange(1, int(floors) + 1)
+    if roll >= float(EVENTS_P21["rare_chance"]) or not ids:
+        return None
+    enc = ids[min(len(ids) - 1, int(pick * len(ids)))]
+    plan = {} if plan is None else plan
+    if not plan:
+        return where, enc
+    free = [f for f in sorted(plan) if plan[f] not in keep]
+    if free:
+        return free[0], enc
+    empty = [f for f in range(1, int(floors) + 1) if f not in plan]
+    return (empty[0], enc) if empty else None
+
+
 def pick_encounter(seed, biome_index, allowed=None, fresh=()):
     """Fundur hæðar `biome_index` eða None (V21: allowed og fresh eins og í
     encounter_plan)."""
@@ -188,7 +250,11 @@ def available(event_id, option, silver, oil, hp=0, max_hp=0):
     """Má velja kostinn? Efni á honum og (Óskasteinn: líf) Sunna ekki með full líf."""
     if option not in options(event_id) or not can_afford(event_id, option, silver, oil):
         return False
-    if option_cfg(event_id, option).get("needs_hurt") and hp >= max_hp:
+    ocfg = option_cfg(event_id, option)
+    if ocfg.get("needs_hurt") and hp >= max_hp:
+        return False
+    floor_hp = ocfg.get("min_max_hp")       # V39 (Gráskinna): hámarkslíf fer ekki undir þetta
+    if floor_hp is not None and max_hp and max_hp <= int(floor_hp):
         return False
     return True
 
@@ -262,6 +328,12 @@ def resolve(event_id, option, rng):
     pickups  [(kind, amount)] sem birtast við hlutinn (eða felustaðinn)
     banner   lykill í EVENT_TEXT["banners"] eða None;  sounds: hljóð-id sem eru til
     stash    True/False/None (Draugaljós);  dig_ms: graftartími (Haugaeldur)
+
+    V39: spawn_elite / extra (vera atburðarins sem Elite / utan budget), reward_safe
+    (Dys), max_oil og floor_extra (Tilberasmjör), ride / hp_cost / fade_ms (Nykurinn),
+    rob (Útilegumannabæli; upphæðin dregst í viðbótinni), max_hp og stave_offer
+    (Gráskinna), gamble (Sæmundur), show (Marbendill), train (Huldufólk), line_banner
+    (niðurstöðulínan er borðinn), hp / oil / s (tölurnar {hp}, {oil}, {s} í línunni).
     """
     if option not in options(event_id):
         raise KeyError(f"{event_id}: óþekktur kostur {option!r}")
@@ -271,9 +343,17 @@ def resolve(event_id, option, rng):
            "pay_silver": cost_s, "pay_oil": cost_o, "lose_oil": 0.0, "gain_oil": 0.0,
            "heal": 0, "damage_bonus": 0.0, "reveal": False, "follow": False,
            "crow_reward": 0, "spawn": None, "pickups": [], "banner": None, "sounds": [],
-           "stash": None, "dig_ms": 0, "companion": None, "pickup_at_player": False}
+           "stash": None, "dig_ms": 0, "companion": None, "pickup_at_player": False,
+           # V39
+           "spawn_elite": False, "extra": False, "reward_safe": False, "max_oil": 0.0,
+           "floor_extra": None, "ride": None, "hp_cost": 0, "fade_ms": 0, "rob": 0,
+           "max_hp": 0, "stave_offer": 0, "gamble": None, "show": (), "train": False,
+           "line_banner": None, "hp": None, "oil": None, "s": None}
     if cost_s:
         out["sounds"].append("silver")
+    if event_id in V39_IDS or event_id in RARE_IDS:
+        _resolve_v39(event_id, option, cfg, rng, out)
+        return out
     if event_id == "alfasteinn":
         if option == "offer":
             kind = rng.choice(cfg["blessings"])
@@ -357,14 +437,120 @@ def resolve(event_id, option, rng):
     return out
 
 
+def _resolve_v39(event_id, option, cfg, rng, out):
+    """V39: niðurstöður nýju atburðanna og sjaldgæfu fundanna (hreint; aðeins `rng`)."""
+    if event_id == "dys":
+        if option == "kasta":
+            out["reward_safe"] = True
+            out["sounds"].append("rune")
+        elif option == "rjufa":
+            silver = int(cfg["silver"])
+            out["n"] = silver
+            out["pickups"] = [("silver", silver)]
+            out["spawn"] = (cfg["spawn"], cfg["fallback"], bool(cfg["elite"]), int(cfg["count"]))
+            out["spawn_elite"] = bool(cfg["elite"])
+            out["extra"] = True
+            out["banner"] = "dys"
+            out["sounds"].append("door_lock")
+    elif event_id == "tilberasmjor":
+        if option == "borda":
+            out["max_oil"] = float(cfg["max_oil"])
+            out["n"] = int(cfg["max_oil"])
+            out["floor_extra"] = (cfg["spawn"], int(cfg["count"]))
+            out["sounds"].append("oil")
+        elif option == "krossa":
+            out["gain_oil"] = out["n"] = cfg["oil"]
+            out["sounds"].append("oil")
+    elif event_id == "nykurtjorn":
+        if option == "setjast":
+            ride = rng.random() < float(cfg["ride_chance"])
+            out["ride"] = ride
+            if ride:
+                out["result"] = "setjast_ride"
+                out["fade_ms"] = int(cfg["fade_ms"])
+            else:
+                out["result"] = "setjast_fall"
+                out["hp_cost"] = out["hp"] = int(cfg["fall_hp"])
+                out["lose_oil"] = float(cfg["fall_oil"])
+                out["oil"] = cfg["fall_oil"]
+                out["sounds"].append("door_lock")
+        elif option == "nefna":
+            silver = int(cfg["silver"])
+            out["n"] = silver
+            out["pickups"] = [("silver", silver)]
+            out["sounds"].append("silver")
+    elif event_id == "baeli":
+        if option == "borda":
+            out["heal"] = out["n"] = int(cfg["heal"])
+            if rng.random() < float(cfg["rob_chance"]):
+                out["result"] = "borda_rob"
+                out["rob"] = out["s"] = int(cfg["rob_silver"])
+            else:
+                out["result"] = "borda_ok"
+            out["sounds"].append("rune")
+        elif option == "stela":
+            out["heal"] = out["n"] = int(cfg["heal"])
+            out["spawn"] = (cfg["spawn"], cfg["spawn"], False, int(cfg["count"]))
+            out["extra"] = True
+            out["banner"] = "baeli"
+            out["sounds"].append("door_lock")
+    elif event_id == "graskinna":
+        if option == "lesa":
+            out["max_hp"] = int(cfg["max_hp"])
+            out["n"] = abs(int(cfg["max_hp"]))
+            out["stave_offer"] = int(cfg["offer"])
+            out["sounds"].append("rune")
+        elif option == "brenna":
+            out["gain_oil"] = out["n"] = cfg["oil"]
+            out["sounds"].append("oil")
+    elif event_id == "saemundur":
+        if option == "vedja":
+            win = rng.random() < float(cfg["win_chance"])
+            out["gamble"] = win
+            out["result"] = "vedja_win" if win else "vedja_lose"
+        elif option == "rad":
+            out["reveal"] = bool(cfg["reveal"])
+    elif event_id == "marbendill":
+        if option == "borga":
+            out["show"] = tuple(cfg["show"])
+            out["banner"] = "marbendill"
+    elif event_id == "huldufolk":
+        if option == "kyrr":
+            out["train"] = True
+            out["line_banner"] = "huldufolk"
+
+
+def _num(value):
+    value = float(value)
+    return int(value) if value.is_integer() else value
+
+
 def result_text(outcome):
-    """Niðurstöðulínan úr EVENT_TEXT (talan n sett inn)."""
+    """Niðurstöðulínan úr EVENT_TEXT (tölurnar {n}, og V39: {hp}, {oil}, {s}, settar inn).
+    V39: `line_banner` (Huldufólk: „Stattu kyrr.“) í stað línu úr results."""
+    key = outcome.get("line_banner")
+    if key is not None:
+        return banner_text(key)
     line = text(outcome["event"])["results"][outcome["result"]]
     n = outcome.get("n")
-    if n is not None and "{n}" in line:
-        n = int(n) if float(n).is_integer() else n
-        line = line.format(n=n)
+    for name in ("n", "hp", "oil", "s"):
+        mark = "{" + name + "}"
+        if mark not in line:
+            continue
+        value = outcome.get(name)
+        if value is None:
+            value = n
+        if value is not None:
+            line = line.replace(mark, str(_num(value)))
     return line
+
+
+def option_label(event_id, option):
+    """Texti kostsins; V39: `{n}` verður kostnaðurinn í silfri (Sæmundur, Marbendill)."""
+    label = text(event_id)["options"][option]
+    if "{n}" in label:
+        label = label.replace("{n}", str(costs(event_id, option)[0]))
+    return label
 
 
 def option_cost_text(event_id, option):
