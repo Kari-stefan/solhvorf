@@ -31,7 +31,8 @@ WALK_KEYS = ("d", "s", "a", "w")
 WALK_PER = 42                       # skref per átt (0,7 s), eins og V01
 SETTLE_STEPS = 400                  # mest þetta mörg skref þar til fasaskiptin eru búin
 BOSS_BIOME = {"natttroll": 1, "jolakottur": 2, "gryla": 3,
-              "djakni": 1}                              # X29 (b7): varaboss V34
+              "djakni": 1,                              # X29 (b7): varaboss V34
+              "ormur": 2}                               # V35: varaboss
 
 
 def _steps(s):
@@ -122,7 +123,7 @@ def boss_cases():
 
 def test_boss_cases_cover_13_patterns_and_all_phases():
     cases = boss_cases()
-    assert len(cases) == 17                             # X29 (b7): + fjögur mynstur Djáknans (V34)
+    assert len(cases) == 21                             # X29 (b7) + V35: mynstur Djáknans og Ormsins
     for boss_id in BOSSES:
         assert {phase for b, _, phase in cases if b == boss_id} == {1, 2, 3}
 
@@ -148,6 +149,9 @@ def test_boss_pattern_in_real_hall_breaks_no_rules(boss_id, pattern, phase):
         if boss_id == "djakni":                         # X29 (b7): salur með Djáknann þvingaðan
             from solhvorf.scenes.v34_djakni import djakni_hall
             run, boss = djakni_hall(game)
+        elif boss_id == "ormur":                        # V35: salur með Orminn þvingaðan
+            from solhvorf.scenes.v35_ormur import ormur_hall
+            run, boss = ormur_hall(game)
         else:
             run, boss = boss_hall(game, biome=BOSS_BIOME[boss_id])
         assert boss.boss_id == boss_id

@@ -417,6 +417,18 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
         shown = bool(e.show_sprite()) if hasattr(e, "show_sprite") else lit
         hidden = bool(getattr(e, "hidden", False))
         eyes_only = not shown
+        # ── V35 ── Lagarfljótsormurinn: upplýstur sést hann (skugginn undir ísnum eða
+        # höfuðið); í kafi utan ljóss sést ekkert af honum (viðvaranir hans sjást samt, svo
+        # `hidden` sjálft er óbreytt), og í kafi bítur ekkert á hann (leikmaður sér
+        # „Ósæranlegur“)
+        view_hidden = hidden
+        view_invuln = bool(getattr(e, "invulnerable", False))
+        if is_boss and getattr(e, "boss_id", None) == "ormur":
+            shown = lit or see_all
+            eyes_only = not shown
+            if getattr(e, "submerged", False):
+                view_hidden = hidden or not shown
+                view_invuln = True
         key = memory.key(e)
         x, y = float(e.pos.x), float(e.pos.y)
         if eyes_only and not is_boss and eyes_mode == EYES_NONE:
@@ -429,9 +441,9 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
                 key, str(e.boss_id), x, y, vx, vy, float(e.radius), int(e.phase),
                 "" if (eyes_only and eyes_mode == EYES_NONE) else str(e.fsm.state),
                 float(e.fsm.time_ms), str(e.pattern or ""), str(e.last_pattern or ""),
-                _hp_frac(e), eyes_only, bool(e.invulnerable),
+                _hp_frac(e), eyes_only, view_invuln,                        # ── V35 ──
                 bool(getattr(e, "dazed", False)), bool(getattr(e, "daybreak", False)),
-                bool(getattr(e, "shielded", False)), hidden,
+                bool(getattr(e, "shielded", False)), view_hidden,           # ── V35 ──
                 bool(getattr(e, "revealed", False)), lit, False)
         else:
             eid = str(e.enemy_id)
@@ -443,6 +455,15 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
                 _room_index(floor, x, y), id(e) in fight_set,
                 bool(getattr(e, "invulnerable", False)) and not eyes_only,
                 eid in SHOOTERS))
+        # ── V35 ── opna vök Ormsins sést (vatnið er teiknað): ófært svæði sem botinn
+        # forðast (mjúk hætta: meiðir ekki, aldrei Dash), líka þegar Ormurinn sjálfur sést ekki
+        water = getattr(e, "water_attack", None) if is_boss else None
+        if callable(water):
+            wa = water()
+            if wa is not None:
+                wkey = _episode_key(key, 11, memory.first_seen((key, "vok"), step))
+                threats.append(_attack_threat(memory, wa, e.enemy_id)._replace(
+                    key=wkey, soft=True, t_left=0.0))
         if hidden:
             continue
         # Viðvaranir utan CollisionSystem (V06) og miðunarlínur

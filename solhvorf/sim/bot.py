@@ -1635,6 +1635,8 @@ class Bot:
                 want_light = True
             elif boss.boss_id == "jolakottur" and mode in ("boss", "worth"):
                 want_light = p.oil >= cost + 30.0
+            elif boss.boss_id == "ormur" and mode in ("boss", "worth"):     # ── V35 ──
+                want_light = p.oil >= cost + 30.0
             elif boss.boss_id == "natttroll" and boss.phase >= 3 and mode in ("boss", "worth"):
                 want_light = p.oil >= cost + 30.0
             elif mode == "worth" and boss.boss_id == "natttroll":

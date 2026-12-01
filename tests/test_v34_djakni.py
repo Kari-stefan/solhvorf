@@ -432,8 +432,8 @@ def test_selection_rules(capsys):
     # þvingaður
     ctx = SimpleNamespace(seed=1, forced_boss={1: BID})
     assert boss_select.select(new, ctx, 1) == BID
-    # aðrar hæðir: engir varabossar (enn)
-    assert boss_select.select(_fake({"natttroll": 2, "jolakottur": 2}),
+    # aðrar hæðir: upprunalegi Bossinn meðan hann er ósigraður (V35: Ormurinn er varaboss 2. hæðar)
+    assert boss_select.select(_fake({"natttroll": 2, "jolakottur": 0}),
                               SimpleNamespace(seed=3), 2) == "jolakottur"
     # sama seed, sama val; snertir ekki random-einingu leiksins
     g = _fake({"natttroll": 1, "djakni": 1})

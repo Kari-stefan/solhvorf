@@ -44,7 +44,7 @@ NEW_IDS = ("first_night", "draugar10", "flares10", "weather", "treasure", "dodge
 # Taflan „Opnar: til í dag“ í pakkalýsingunni (afrek → hlutir í röð).
 OPENS_TODAY = {
     "daybreak": [("enemy", "thorgeirsboli"), ("enemy", "hverafugl")],       # X21: V29
-    "new_clothes": [("encounter", "oskasteinn")],
+    "new_clothes": [("encounter", "oskasteinn"), ("boss", "ormur")],        # V35
     "untouched": [("stave", "rosahringur"), ("elite", "finngalkn")],          # X15: V25
     "in_the_dark": [("rune", "aegishjalmur"), ("rune", "perd")],             # X15: V23
     "thief_caught": [("stave", "thjofastafur"), ("elite", "tilberamodir")],  # X15: V25
