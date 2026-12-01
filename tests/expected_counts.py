@@ -20,7 +20,7 @@ EXPECTED = {
     "runes_half": 18,
     "staves": 6,
     # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
-    "achievements": 33,           # V21: 15 ný afrek; V26: 2 (Skammdegi)
+    "achievements": 34,           # V21: 15 ný afrek; V26: 2 (Skammdegi); V38: codex_full
     "stat_keys": 20,
     "history_keys": 11,
     "settings": 9,
@@ -79,6 +79,8 @@ EXPECTED = {
         "natttroll2",
         # V26
         "skammdegi3", "threttandinn",
+        # V38
+        "codex_full",
     },
     "stat_key_names": {
         "runs_started", "runs_won", "total_kills", "kills_by_enemy", "bosses_defeated",
