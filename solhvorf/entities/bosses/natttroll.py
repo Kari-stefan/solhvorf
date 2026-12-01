@@ -74,6 +74,20 @@ DEATH_CRUMBLE_MS = (1600, 2500)
 DEATH_FADE_FROM = 2200
 DEATH_CRUMBLE_STEPS = 4
 
+# ── V33 · teiknaðir rammar (gridin í content/packs/v33_bossar.py; X17: settið er fyllt
+# hér, þar sem pygame er þegar til staðar). Gangan: grunnur, step_0, grunnur, step_1. ──
+anim.FRAMESETS.setdefault("natttroll", {
+    "walk": ("natttroll", "natttroll_step_0", "natttroll", "natttroll_step_1"),
+    "telegraph_slam": ("natttroll_slam_up",),           # eftir SLAM_RISE_FROM (frame_key)
+    "active_slam": ("natttroll_slam_down",),
+    "recover_slam": ("natttroll_slam_down",),           # fyrstu 140 ms hvíldar
+    "telegraph_boulders": ("natttroll_throw",),
+    "telegraph_charge": ("natttroll_charge",),
+    "active_charge": ("natttroll_charge",),
+    "telegraph_roar": ("natttroll_roar",),
+    "active_roar": ("natttroll_roar",),
+})
+
 PHASE_CRACK_STARTS = (          # grid-hnit (x, y, hliðarstefna); fyrstu 3 í 2. fasa
     (23, 17, -1), (40, 16, 1), (8, 16, -1), (29, 23, 1),
     (3, 26, 1), (44, 27, -1), (15, 36, 1), (32, 36, -1),
@@ -552,7 +566,14 @@ class Natttroll(Boss):
 
     # ── Teikning: ástand sýningarinnar (aðeins lesið úr stöðu Bossins) ──
     def shape(self):
-        return body_shape(self.sprite)
+        return body_shape(self.frame_name())
+
+    def frame_key(self):
+        """V33: fyrri hluti aðdraganda Jarðhöggs (hnipur) er grunngridið; hrammurinn fer
+        á loft frá SLAM_RISE_FROM."""
+        if self.pattern == "slam" and self.fsm.state == "telegraph" and not self.dead                 and (self.tele_ms <= 0 or self.fsm.time_ms / self.tele_ms < SLAM_RISE_FROM):
+            return None
+        return super().frame_key()
 
     def intro_ms(self):
         """Tími frá upphafi innkomu (ms) meðan tröllið er í innkomu, annars None."""
@@ -798,7 +819,7 @@ class Natttroll(Boss):
         geom = self.anim_geometry(False)
         flip = self.facing == -1
         shape = self.shape()
-        eyes = Entity.assets.sprite(self.sprite, flip=flip, eyes=True)
+        eyes = Entity.assets.sprite(self.frame_name(), flip=flip, eyes=True)
         left, top = self.sprite_topleft(eyes, sx, sy)
         top -= self.lift_px()
         ga = self.glow_alpha()

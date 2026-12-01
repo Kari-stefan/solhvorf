@@ -15,6 +15,7 @@ from pygame.math import Vector2
 
 from ...combat.collision import Attack, circle_hits_wall, move_circle, raycast_wall
 from ...config import COLORS, FLARE, OUTLINE, PALETTE, TILE
+from ...render import anim
 from ...render.lighting import LIT_KINDS
 from ..enemies.utilegumadur import AIM_DASH_PX, AIM_GAP_PX, AIM_LINE_WIDTH
 from ..entity import Entity
@@ -47,6 +48,22 @@ FLARE_OUTLINE_COLORS = ("#FFFFFF", "#7FD3E8")
 
 _fur_cache = {}
 _outline_cache = {}
+
+# ── V33 · teiknaðir rammar (gridin í content/packs/v33_bossar.py; X17: settið er fyllt
+# hér). Gangan: grunnur, walk_0, grunnur, walk_1. ──
+anim.FRAMESETS.setdefault("jolakottur", {
+    "walk": ("jolakottur", "jolakottur_walk_0", "jolakottur", "jolakottur_walk_1"),
+    "telegraph_pounce": ("jolakottur_crouch",),
+    "active_pounce": ("jolakottur_leap",),
+    "recover_pounce": ("jolakottur_crouch",),           # fyrstu 140 ms hvíldar
+    "telegraph_snuff": ("jolakottur_crouch",),
+    "active_snuff": ("jolakottur_leap",),
+    "recover_snuff": ("jolakottur_crouch",),
+    "telegraph_claw": ("jolakottur_claw",),
+    "active_claw": ("jolakottur_claw",),
+    "telegraph_hiss": ("jolakottur_hiss",),
+    "active_hiss": ("jolakottur_hiss",),
+})
 
 
 def _grid_inside(name):
@@ -586,7 +603,7 @@ class Jolakottur(Boss):
         ruffled = self.ruffled()
         if light is None and not ruffled:
             return super().sprite_image()
-        return fur_image(Entity.assets, self.sprite, self.facing == -1, light, ruffled)
+        return fur_image(Entity.assets, self.frame_name(), self.facing == -1, light, ruffled)
 
     def flare_outline_color(self):
         """Litur útlínunnar sem Blossi kveikir (fyrstu FLARE_OUTLINE_MS), annars None."""
@@ -608,13 +625,14 @@ class Jolakottur(Boss):
         pose = self.anim_pose()
         geom = self.anim_geometry()
         color = self.flare_outline_color()
+        frame = self.frame_name()
         if color is not None:
-            ring = outline_image(Entity.assets, self.sprite, flip, self.ruffled(), color)
+            ring = outline_image(Entity.assets, frame, flip, self.ruffled(), color)
             left, top = self.sprite_topleft(ring, sx, sy)
             self.blit_posed(surf, ring, pose, geom, left, top, a)
-        eyes = Entity.assets.sprite(self.sprite, flip=flip, eyes=True)
+        eyes = Entity.assets.sprite(frame, flip=flip, eyes=True)
         if self.eyes_red:
-            eyes = red_eyes(eyes, (self.sprite, flip))
+            eyes = red_eyes(eyes, (frame, flip))
         left, top = self.sprite_topleft(eyes, sx, sy)
         # Augun fá sömu umbreytingu og líkaminn (sama pose og rúmfræði).
         self.blit_posed(surf, eyes, pose, geom, left, top, a)

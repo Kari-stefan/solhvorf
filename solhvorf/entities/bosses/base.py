@@ -26,6 +26,7 @@ from pygame.math import Vector2
 
 from ...config import BOSSES, SILVER
 from ...render import anim
+from ...sprites import EXTRA_SPRITES, SPRITES
 from ..actor import Actor
 from ..enemies.base import Enemy
 from ..entity import Entity
@@ -37,6 +38,9 @@ QUAKE_MS = 40                   # skjálfti í fasaskiptum: ±QUAKE_PX á 40 ms 
 QUAKE_PX = 2
 DEATH_SHAKE_UNTIL = 0.5         # hrunið skelfur fyrri helming dauðans
 _TIMER_EPS_MS = 1e-6
+# ── V33 · teiknaðir rammar Bossa (render.anim.FRAMESETS[grunnnafn]), aðeins útlit ──
+RECOVER_FRAME_MS = 140          # árásarramminn helst fyrstu 140 ms hvíldar
+FRAME_STATES = ("telegraph", "active")
 
 
 
@@ -262,6 +266,7 @@ class Boss(Enemy):
             self.fsm.set_state("active")
 
     def enter_active(self):
+        self._emit("boss_attack", boss_id=self.boss_id, pattern=self.pattern)
         self._hook("enter_active")
 
     def state_active(self, dt):
@@ -383,9 +388,48 @@ class Boss(Enemy):
             pose = anim.hit_pose(pose)
         return pose
 
+    # ── Teiknaðir rammar (V33) ────────────────────
+    def frame_key(self):
+        """(lykill, i) í anim.FRAMESETS[self.sprite] fyrir stöðuna, eða None (grunngridið).
+        Aðdragandi og árás mynsturs: `<staða>_<mynstur>`; fyrstu RECOVER_FRAME_MS hvíldar:
+        `recover_<mynstur>`; á ferð: `walk` (skref eftir anim_dist). Innkoma, fasaskipti,
+        dauði, vank og Dagar uppi: grunngridið. Undirklasi má þrengja."""
+        if self.dead or getattr(self, "daybreak", False) or getattr(self, "dazed", False):
+            return None
+        state = self.fsm.state
+        if state in ("intro", "transition", "death"):
+            return None
+        if self.pattern is not None:
+            if state in FRAME_STATES:
+                return (f"{state}_{self.pattern}", 0)
+            if state == "recover" and self.fsm.time_ms < RECOVER_FRAME_MS:
+                return (f"recover_{self.pattern}", 0)
+        if self.moving:
+            stride = anim.STRIDE_PX.get(anim.style_of(self.sprite), anim.STRIDE_PX[anim.HEAVY])
+            return ("walk", int(self.anim_dist // stride))
+        return None
+
+    def frame_name(self):
+        """Grid-nafn rammans sem er teiknaður núna; grunnnafnið (self.sprite) ef stöðuna,
+        settið eða gridið vantar. self.sprite breytist ekki."""
+        name = self.sprite
+        if not name or name not in anim.FRAMESETS:
+            return name
+        key = self.frame_key()
+        if key is None:
+            return name
+        frame = anim.pick(name, key[0], key[1])
+        if frame != name and frame not in EXTRA_SPRITES and frame not in SPRITES:
+            return name
+        return frame
+
+    def anim_geometry(self, elite=False):
+        return anim.geometry(Entity.assets, self.frame_name(), flip=self.facing == -1,
+                             elite=elite)
+
     def sprite_image(self):
         white = self.hit_flash_ms > 0 or self.transition_white()
-        return Entity.assets.sprite(self.sprite, flip=self.facing == -1, white=white)
+        return Entity.assets.sprite(self.frame_name(), flip=self.facing == -1, white=white)
 
 
 def surface_tint(img, color, cache, key):

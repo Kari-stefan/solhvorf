@@ -293,7 +293,8 @@ def test_daybreak_beam_and_stone_spreads_then_normal():
         assert not boss.daybreak and boss.fsm.state != "recover"
         boss.hit_flash_ms = 0
         img = boss.sprite_image()
-        base = Entity.assets.sprite(boss.sprite, flip=boss.facing == -1)
+        # V33: ramminn fylgir stöðunni (var: assets.sprite(boss.sprite, …))
+        base = Entity.assets.sprite(boss.frame_name(), flip=boss.facing == -1)
         assert pygame.image.tobytes(img, "RGBA") == pygame.image.tobytes(base, "RGBA")
         assert any(e.kind == "debris" for e in a.effects)          # steinskelin brotnar af
     finally:

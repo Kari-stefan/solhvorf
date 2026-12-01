@@ -41,6 +41,20 @@ _EPS_MS = 1e-6
 
 # ── Útlit (P13): aðeins teikning ──
 DAZED_SPRITE = "g_gryla_dazed"  # hendur fyrir augum (grid í kafla P13)
+
+# ── V33 · teiknaðir rammar (gridin í content/packs/v33_bossar.py; X17: settið er fyllt
+# hér). Bolur og höfuð eru eins í öllum römmum (augun á sama stað: EYE_GRID_PX).
+# Vönkuð notar hún áfram DAZED_SPRITE. ──
+anim.FRAMESETS.setdefault("gryla", {
+    "walk": ("gryla", "gryla_walk_0", "gryla", "gryla_walk_1"),
+    "telegraph_sack": ("gryla_sack_back",),
+    "active_sack": ("gryla_sack_swing",),
+    "recover_sack": ("gryla_sack_swing",),              # fyrstu 140 ms hvíldar
+    "telegraph_ladles": ("gryla_ladle",),
+    "active_ladles": ("gryla_ladle",),
+    "telegraph_stomp": ("gryla_stomp_up",),
+    "active_stomp": ("gryla_stomp_down",),
+})
 INTRO_RISE_MS = (800, 2800)     # rís upp úr gufunni (innkoman, kafli 12)
 INTRO_RISE_PX = 22              # hve djúpt hún byrjar
 INTRO_ALPHA_STEPS = (70, 130, 190, 255)
