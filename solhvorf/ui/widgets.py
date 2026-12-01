@@ -20,6 +20,7 @@ import pygame
 
 from .. import content, strings
 from ..config import COLORS, PALETTE, UI
+from . import keylabels
 from . import layout as _layout
 from .layout import BUTTON_FONT, SETTINGS_ROW
 
@@ -305,7 +306,8 @@ class Button:
             self.on_click()
 
     def _label_img(self, assets, color):
-        key = (self.label, tuple(color), id(assets.font(BUTTON_FONT)))
+        # ── V40 ── lykill: textinn eftir skiptingu takkaheita (ui/keylabels.py)
+        key = (keylabels.render(self.label), tuple(color), id(assets.font(BUTTON_FONT)))
         if key != self._img_key:
             self._img = assets.font(BUTTON_FONT).render(self.label, True, color)
             self._img_key = key

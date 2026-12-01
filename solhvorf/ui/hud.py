@@ -35,6 +35,7 @@ from .layout import (BOSS_BAR_MARK_W, BOSS_BAR_NAME_POS, DIM_ALPHA, HUD as L,
                      SLOT_COST_INSET, SLOT_COST_SIZE, SLOT_LABEL_GAP,
                      TAB_MAP_SCALE, TOAST as TOAST_L)
 from ..world.run_context import SEALS_REQUIRED
+from . import keylabels
 from .glyphs import draw_glyph_px
 from .widgets import (BORDER_PX, KNOT_CELLS, KNOT_CENTER, KNOT_COLOR, PX, anchored_rect,
                       draw_panel, snap)
@@ -136,6 +137,11 @@ HUD_GRID_SCALE = 2                # takkamerki og logi: einn grid-pixill = einn 
 DASH_ICON = "hud_dash"            # Dash-táknið (10 × 8) ×HUD_SPRITE_SCALE eins og önnur tákn
 SLOT_KEY_SPRITES = {"slot_lmb": "hud_key_lmb", "slot_rmb": "hud_key_rmb",
                     "slot_flare": "hud_key_q", "slot_dash": "hud_key_bil"}
+# ── V40 ── aðgerð hvers reits: merkið fylgir bindingunni; með sjálfgefnum lykli (heitið
+# eins og strings.HUD[reitur]) er gridið teiknað eins og áður, annars texti
+SLOT_ACTIONS = {"slot_lmb": "primary", "slot_rmb": "secondary", "slot_flare": "flare",
+                "slot_dash": "dash"}
+SLOT_LABEL_TEXT_SIZE = 16
 # Hornhnútar reita: holur tígull úr 5 × 5 UI-pixlum með miðju 2 UI-pixla inn frá horni
 SLOT_KNOT_CELLS = ((2, 0), (1, 1), (3, 1), (0, 2), (4, 2), (1, 3), (3, 3), (2, 4))
 SLOT_KNOT_CORE = (2, 2)
@@ -863,6 +869,7 @@ class HUD:
         return img
 
     def _text(self, text, size, color):
+        text = keylabels.render(text)       # ── V40 ── lykill: textinn eftir skiptingu
         key = (text, size, color)
         img = self._texts.get(key)
         if img is None:
@@ -1342,9 +1349,14 @@ class HUD:
                                 (rect.right - ix, rect.y + iy), SLOT_COST_SIZE,
                                 self.rmb_cost_color(), "right")
             # V13: takkamerki sem grid (mús, Q, BIL) í stað texta (strings.HUD[key])
+            # ── V40 ── annar lykill en sjálfgefinn: heiti hans sem texti (í cache)
+            pos = (rect.centerx, rect.bottom + SLOT_LABEL_GAP)
+            text = keylabels.label(SLOT_ACTIONS[key], upper=True)
+            if text != strings.HUD[key]:
+                self._blit_text(surf, text, pos, SLOT_LABEL_TEXT_SIZE, UI["text"])
+                continue
             label = self._grid(SLOT_KEY_SPRITES[key])
-            surf.blit(label, anchored_rect(label.get_size(),
-                                           (rect.centerx, rect.bottom + SLOT_LABEL_GAP)))
+            surf.blit(label, anchored_rect(label.get_size(), pos))
 
     def _draw_dash_icon(self, surf, rect):
         """V13: tvöföld ör sem grid (hud_dash) ×HUD_SPRITE_SCALE, eins og önnur tákn."""

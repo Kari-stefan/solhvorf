@@ -30,6 +30,14 @@ v3 · V19:
   við. Svo `game.reset_save()` (stillingarnar haldast) og aðalvalmyndin opnuð upp á nýtt.
 - B10: sleðinn Hljóðbrellur spilar `hit`; Tónlist `sting_run` ef það hljóð er til og
   engin tónlist er í gangi, annars `ui_move`.
+
+v3 · V40 (skref 1):
+- Fimmti flipinn „Stýring“ (`CONTROLS_TAB`): línur færanlegu aðgerðanna ellefu
+  (`config.CONTROLS["rebindable"]`) með tveimur reitum hver og neðst „Sjálfgefnir takkar“.
+  W/S velja línu, A/D reit; Enter eða smellur á reit → „Ýttu á takka …“; næsti lykill
+  eða músartakki (ekki hjól) bindur (`InputManager.rebind`, víxl við aðra aðgerð), Esc
+  hættir við. Fleiri en 9 línur: W/S og hjólið skruna. Breyttar bindingar fara strax í
+  `save_data["controls"]["keys"]` (`changed_bindings`) og vistast.
 """
 
 import math
@@ -70,14 +78,16 @@ ROWS = (
 )
 
 # ── V19: flipar og línur þeirra ───────────────────
-TAB_IDS = ("almennt", "leikur", "adgengi", "leidarvisir")
+TAB_IDS = ("almennt", "leikur", "adgengi", "leidarvisir", "styring")    # ── V40 ── Stýring
 GUIDE_TAB = "leidarvisir"
+CONTROLS_TAB = "styring"                 # ── V40 ──
 TAB_ROWS = {
     "almennt": ROWS,
     "leikur": (("hints", Toggle), ("auto_pause", Toggle), ("crosshair", Toggle),
                ("mute_unfocused", Toggle)),
     "adgengi": (("flash", Slider), ("clear_warnings", Toggle), ("telegraph_blink", Toggle)),
     "leidarvisir": (),
+    "styring": (),                       # ── V40 ── teiknað sér (_draw_controls)
 }
 EXTRA_KINDS = {"toggle": Toggle, "slider": Slider}    # config.SETTINGS_ROWS_EXTRA[...]["kind"]
 CONTEXT_MENU, CONTEXT_PAUSE = "menu", "pause"
@@ -85,7 +95,7 @@ RESET_KEY = "reset_save"     # „Eyða vistun“ neðst á „Leikur“ (aðein
 RESET_TAB = "leikur"
 RESET_ROW = 8                # neðsta línan í listanum
 RESET_BUTTON_W = 320
-KEEP_ON_RESET = ("settings", "version")
+KEEP_ON_RESET = ("settings", "version", "controls")   # ── V40 ── takkarnir haldast eins og stillingar
 # B10: sleðar sem spila sitt eigið hljóð þegar þeim er breytt með A/D
 SFX_SLIDER_SOUND = "hit"
 MUSIC_SLIDER_SOUND = "sting_run"
@@ -187,6 +197,11 @@ RESET_HINT_SIZE = 18
 RESET_DIM_ALPHA = 150
 HOLD_KEY, HOLD_MOUSE = "key", "mouse"
 
+# ── V40: flipinn „Stýring“ ────────────────────────
+CTRL_EMPTY = "–"             # tómur reitur (tákn, ekki texti)
+CTRL_EMPTY_COLOR = UI["text_dim"]
+UI_DENY = "ui_deny"          # lykill sem má ekki binda (F11, M, debug)
+
 
 def row_rect(i):
     """Lína i (0..8): (252, 154 + i × 46), 776 × 40."""
@@ -220,6 +235,36 @@ def preview_target_y(focus, rect=None):
     rect = row_rect(focus) if rect is None else pygame.Rect(rect)
     y = rect.centery - PREVIEW_SIZE[1] // 2
     return max(lst.top, min(lst.bottom - PREVIEW_SIZE[1], y))
+
+
+def controls_actions():
+    """── V40 ── færanlegu aðgerðirnar í röð línanna (config.CONTROLS, annars input.py)."""
+    from ..core.input import REBINDABLE
+    return tuple(getattr(config, "CONTROLS", {}).get("rebindable", REBINDABLE))
+
+
+def controls_spec():
+    from ..content.packs.v40_controls import CONTROLS_CONFIG
+    spec = dict(CONTROLS_CONFIG)
+    spec.update(getattr(config, "CONTROLS", {}))
+    return spec
+
+
+def control_cell_rect(row, slot):
+    """── V40 ── reitur `slot` (0/1) í línunni `row` (Rect): tveir reitir hægra megin."""
+    spec = controls_spec()
+    w, h, gap = spec["cell_w"], spec["cell_h"], spec["cell_gap"]
+    row = pygame.Rect(row)
+    x0 = row.right - spec["cell_right_dx"] - 2 * w - gap
+    r = pygame.Rect(x0 + slot * (w + gap), 0, w, h)
+    r.centery = row.centery
+    return r
+
+
+def control_reset_rect(row):
+    r = pygame.Rect(row)
+    w = controls_spec()["reset_w"]
+    return pygame.Rect(r.centerx - w // 2, r.y, w, r.h)
 
 
 def tab_label(tab):
@@ -257,8 +302,8 @@ def default_value(key):
 
 
 def reset_save_data(game):
-    """Hver efsti lykill vistunarinnar nema settings og version hreinsaður Á STAÐNUM úr
-    default_save() (dict .clear() + .update(), listi [:]), svo MetaProgression,
+    """Hver efsti lykill vistunarinnar nema settings, version og controls (V40) hreinsaður
+    Á STAÐNUM úr default_save() (dict .clear() + .update(), listi [:]), svo MetaProgression,
     StatsTracker og AchievementManager haldi tilvísunum sínum; svo vistað.
     Notað ef Game hefur ekki reset_save() (samsetning V19 setur það í game.py)."""
     from ..meta.save import default_save
@@ -341,6 +386,12 @@ class SettingsState(GameState):
                                config.MENUS["reset_hold_ms"])
         self._hold_src = None
         self._reset_dim = None
+        # ── V40 ── flipinn „Stýring“
+        self.ctrl_focus = 0          # lína (0..10 aðgerðir, 11 „Sjálfgefnir takkar“)
+        self.ctrl_slot = 0           # reitur 0/1
+        self.ctrl_scroll = 0
+        self.capture = None          # (aðgerð, reitur) meðan beðið er eftir takka
+        self.ctrl_reset = Button(row_rect(0), "", self.reset_controls)
 
     # ── Líftími ───────────────────────────────────
     def enter(self, context=None, tab=None, **kwargs):
@@ -353,6 +404,7 @@ class SettingsState(GameState):
         self.hold.release()
 
     def exit(self):
+        self.capture = None                  # ── V40 ──
         if self.game is not None:
             for action in BUFFERED_ACTIONS:
                 self.game.input.consume(action)
@@ -391,6 +443,8 @@ class SettingsState(GameState):
         self.focus = 0
         self._drag = None
         self.guide_scroll = 0
+        self.ctrl_focus = self.ctrl_slot = self.ctrl_scroll = 0     # ── V40 ──
+        self.capture = None
         if self.game is not None:
             self._sync()
         self.preview_y = float(self._preview_target())
@@ -527,6 +581,10 @@ class SettingsState(GameState):
         if self.reset_open:
             self._reset_input(inp)
             return
+        if self.capture is not None:         # ── V40 ── tekur næsta takka
+            self._capture_input(inp)
+            self._mouse = tuple(inp.mouse_pos)
+            return
         mouse = tuple(inp.mouse_pos)
         self.close_button.hover(mouse)
         self.tabs.hover = self.tabs.hit(mouse)
@@ -546,6 +604,10 @@ class SettingsState(GameState):
             return
         if self.tab == GUIDE_TAB:
             self._guide_input(inp)
+            self._mouse = mouse
+            return
+        if self.tab == CONTROLS_TAB:         # ── V40 ──
+            self._controls_input(inp, mouse)
             self._mouse = mouse
             return
         self._rows_input(inp, mouse)
@@ -633,6 +695,184 @@ class SettingsState(GameState):
         if not self.rows or not (0 <= self.focus < len(self.rows)):
             return preview_target_y(0)
         return preview_target_y(self.focus, self.rows[self.focus][1].rect)
+
+    # ── V40: Stýring ──────────────────────────────
+    def ctrl_rows(self):
+        """Fjöldi lína á flipanum: aðgerðirnar og „Sjálfgefnir takkar“."""
+        return len(controls_actions()) + 1
+
+    def ctrl_max_scroll(self):
+        return max(0, self.ctrl_rows() - self.guide_visible_rows())
+
+    def _ctrl_show_focus(self):
+        vis = self.guide_visible_rows()
+        if self.ctrl_focus < self.ctrl_scroll:
+            self.ctrl_scroll = self.ctrl_focus
+        elif self.ctrl_focus >= self.ctrl_scroll + vis:
+            self.ctrl_scroll = self.ctrl_focus - vis + 1
+        self.ctrl_scroll = max(0, min(self.ctrl_max_scroll(), self.ctrl_scroll))
+
+    def ctrl_row_rect(self, index):
+        """Rammi línu `index` miðað við skrunið, eða None ef hún sést ekki."""
+        i = index - self.ctrl_scroll
+        if not 0 <= i < self.guide_visible_rows():
+            return None
+        return row_rect(i)
+
+    def _ctrl_hit(self, pos):
+        """(lína, reitur) undir `pos`: reitur 0/1, -1 fyrir „Sjálfgefnir takkar“; None."""
+        actions = controls_actions()
+        for index in range(self.ctrl_rows()):
+            r = self.ctrl_row_rect(index)
+            if r is None:
+                continue
+            if index == len(actions):
+                if control_reset_rect(r).collidepoint(pos):
+                    return index, -1
+                continue
+            for slot in range(2):
+                if control_cell_rect(r, slot).collidepoint(pos):
+                    return index, slot
+        return None
+
+    def start_capture(self, index=None, slot=None):
+        """Reiturinn bíður eftir takka („Ýttu á takka …“)."""
+        actions = controls_actions()
+        index = self.ctrl_focus if index is None else index
+        slot = self.ctrl_slot if slot is None else slot
+        if not 0 <= index < len(actions):
+            return False
+        self.ctrl_focus, self.ctrl_slot = index, slot
+        self._ctrl_show_focus()
+        self.capture = (actions[index], slot)
+        play_ui(self.game, UI_SELECT)
+        return True
+
+    def cancel_capture(self):
+        self.capture = None
+
+    def _capture_input(self, inp):
+        """Næsti lykill eða músartakki (ekki hjól) bindur; Esc hættir við."""
+        action, slot = self.capture
+        for name in inp.typed_keys(mouse=True):
+            if name == "escape":
+                play_ui(self.game, UI_BACK)
+                self.capture = None
+                return
+            if inp.rebind(action, name, slot):
+                self.capture = None
+                play_ui(self.game, UI_SELECT)
+                self.save_controls()
+                return
+            play_ui(self.game, UI_DENY)
+
+    def save_controls(self):
+        """Breyttar bindingar í save_data["controls"]["keys"] og vistað."""
+        game = self.game
+        data = game.save_data
+        controls = data.get("controls")
+        if not isinstance(controls, dict):
+            from ..content.packs.v40_controls import clamp_controls
+            controls = data["controls"] = clamp_controls(None)
+        controls["keys"] = game.input.changed_bindings()
+        game.save()
+
+    def reset_controls(self):
+        """„Sjálfgefnir takkar“: allar færanlegar aðgerðir fá sjálfgefna lykla."""
+        self.capture = None
+        self.game.input.reset_bindings()
+        self.save_controls()
+
+    def _controls_input(self, inp, mouse):
+        n = self.ctrl_rows()
+        n_actions = n - 1
+        before = (self.ctrl_focus, self.ctrl_slot)
+        if inp.pressed("move_up"):
+            self.ctrl_focus = (self.ctrl_focus - 1) % n
+        if inp.pressed("move_down"):
+            self.ctrl_focus = (self.ctrl_focus + 1) % n
+        if self.ctrl_focus < n_actions:
+            if inp.pressed("move_left"):
+                self.ctrl_slot = 0
+            if inp.pressed("move_right"):
+                self.ctrl_slot = 1
+        if (self.ctrl_focus, self.ctrl_slot) != before:
+            self._ctrl_show_focus()
+        wheel = getattr(inp, "wheel", 0)
+        if wheel:
+            self.ctrl_scroll = max(0, min(self.ctrl_max_scroll(),
+                                          self.ctrl_scroll - wheel * config.MENUS["wheel_lines"]))
+        hit = self._ctrl_hit(mouse)
+        if hit is not None and self._mouse is not None and mouse != self._mouse:
+            self.ctrl_focus = hit[0]
+            if hit[1] >= 0:
+                self.ctrl_slot = hit[1]
+        if (self.ctrl_focus, self.ctrl_slot) != before:
+            play_ui(self.game, UI_MOVE)
+        if inp.pressed("primary") and hit is not None:
+            index, slot = hit
+            if slot < 0:
+                play_ui(self.game, UI_SELECT)
+                self.reset_controls()
+            else:
+                self.start_capture(index, slot)
+            return
+        if inp.pressed("confirm"):
+            if self.ctrl_focus >= n_actions:
+                play_ui(self.game, UI_SELECT)
+                self.reset_controls()
+            else:
+                self.start_capture()
+
+    def _draw_controls(self, surf):
+        assets = self.game.assets
+        spec = controls_spec()
+        actions = controls_actions()
+        names = self.game.input.bindings()
+        texts = self._texts
+        C = strings.CONTROLS
+        from ..ui import keylabels
+        for index in range(self.ctrl_rows()):
+            r = self.ctrl_row_rect(index)
+            if r is None:
+                continue
+            focused_row = index == self.ctrl_focus
+            if index == len(actions):
+                b = self.ctrl_reset
+                b.rect = control_reset_rect(r)
+                b.label = C["reset"]
+                b.focused = focused_row
+                b.draw(surf, assets)
+                continue
+            action = actions[index]
+            blit_panel(surf, r, "normal")
+            color = LABEL_FOCUS if focused_row else UI["text"]
+            img = texts.get(C["action_" + action], spec["label_size"], color)
+            surf.blit(img, anchored_rect(img.get_size(), (r.x + spec["label_dx"], r.centery),
+                                         "left"))
+            keys = names.get(action, [])
+            for slot in range(2):
+                cell = control_cell_rect(r, slot)
+                focused = focused_row and slot == self.ctrl_slot
+                blit_panel(surf, cell, "focus" if focused else "normal")
+                if self.capture == (action, slot):
+                    text, tcolor = C["press_key"], UI["focus"]
+                elif slot < len(keys):
+                    text = keylabels.key_label(keys[slot], long=True)
+                    tcolor = UI["focus"] if focused else UI["text"]
+                else:
+                    text, tcolor = CTRL_EMPTY, CTRL_EMPTY_COLOR
+                img = texts.get(text, spec["cell_text_size"], tcolor)
+                surf.blit(img, anchored_rect(img.get_size(), cell.center))
+        total, vis = self.ctrl_rows(), self.guide_visible_rows()
+        if total > vis:
+            lst = pygame.Rect(L["list"]["rect"])
+            track = pygame.Rect(SCROLL_X, lst.y + PX, SCROLL_W, lst.h - 2 * PX)
+            h = max(3 * PX, int(round(track.h * vis / total)))
+            y = track.y + int(round((track.h - h) * self.ctrl_scroll
+                                    / max(1, self.ctrl_max_scroll())))
+            surf.fill(pygame.Color(SCROLL_TRACK), track)
+            surf.fill(pygame.Color(SCROLL_THUMB), (track.x, y, track.w, h))
 
     # ── Leiðarvísir ───────────────────────────────
     def guide_ids(self):
@@ -785,6 +1025,8 @@ class SettingsState(GameState):
         self.close_button.draw(surf, assets)
         if self.tab == GUIDE_TAB:
             self._draw_guide(surf)
+        elif self.tab == CONTROLS_TAB:       # ── V40 ──
+            self._draw_controls(surf)
         else:
             self._sync()
             if self.tab == TAB_IDS[0]:

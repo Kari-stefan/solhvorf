@@ -14,12 +14,17 @@ eins og pygame-letur (`assets.font(n)`):
 - `get_height()` = scale × cell; `get_linesize()` = scale × (cell + 1).
 
 Óþekktur stafur verður 1 px breiður kassi (hæð hástafa).
+
+v3 · V40: `render` og `size` senda textann fyrst í `ui/keylabels.render` (takkaheitin
+fylgja bindingunni og tækinu); cache-lykillinn er textinn EFTIR skiptinguna. Með
+sjálfgefnum tökkum og lyklaborði er textinn óbreyttur.
 """
 
 from collections import OrderedDict
 
 import pygame
 
+from . import keylabels
 from .font_data import FACES
 
 CACHE_MAX = 512                 # myndir texta í sameiginlega skyndiminninu
@@ -92,6 +97,7 @@ class PixelFont:
         return sum(len(self.grid(ch)[0]) for ch in text) + self.gap * (len(text) - 1)
 
     def size(self, text):
+        text = keylabels.render(str(text))          # ── V40 ──
         return (self.scale * self.text_width_px(text), self.scale * self.cell)
 
     def get_height(self):
@@ -124,7 +130,7 @@ class PixelFont:
         return img
 
     def render(self, text, antialias=False, color=(255, 255, 255), background=None):
-        text = str(text)
+        text = keylabels.render(str(text))          # ── V40 ── á undan cache
         rgba = _rgba(color)
         bg = None if background is None else _rgba(background)
         key = (self.face, self.scale, text, rgba, bg)

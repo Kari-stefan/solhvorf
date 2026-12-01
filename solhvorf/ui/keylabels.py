@@ -1,0 +1,164 @@
+"""Takkamerki (v3 · V40): takkaheitin í textum leiksins fylgja bindingunni og tækinu.
+
+- `label(action, device=None, upper=False, long=False)`: heiti fyrsta lykils aðgerðar
+  („E“, „Bil“, „LMB“, „Esc“, „Upp“ …); `upper=True` (merkin undir reitunum fjórum:
+  „LMB“, „RMB“, „Q“, „BIL“); `long=True` á flipanum „Stýring“ („Vinstri smellur“).
+- `render(text)`: skiptir út táknunum „[E]“, „[Esc]“, „[Enter]“, „[W/S]“, „[A/D]“ hvar sem
+  er í textanum og forskeytunum „WASD:“, „LMB:“, „RMB:“, „Bil:“, „E:“, „Q:“, „Tab:“ í
+  upphafi hans. `PixelFont.render`/`size` kalla á þetta á undan cache, svo allur texti fer
+  hér um. Með lyklaborði og sjálfgefnum tökkum er úttakið stafrétt eins og inntakið.
+
+Heiti lykla eru í `strings.KEY_NAMES` (efnispakkinn v40_controls); stakir stafir verða
+hástafir og önnur nöfn fá hástaf fremst. Niðurstöður eru geymdar eftir texta og
+hreinsaðar þegar bindingar eða tæki breytast (`InputManager.version`), svo ekkert er
+reiknað aftur í hverjum ramma.
+"""
+
+from .. import strings
+
+KBM, PAD = "kbm", "pad"
+CACHE_MAX = 2048
+ARROWS = ("up", "down", "left", "right")
+WASD_ORDER = ("move_up", "move_left", "move_down", "move_right")      # W A S D
+LONG_PREFIX = "long:"
+
+# Tákn hvar sem er í texta: tákn → aðgerðir (fleiri en ein: heitin með „/“)
+TOKENS = (
+    ("[E]", ("interact",)),
+    ("[Esc]", ("pause",)),
+    ("[Enter]", ("confirm",)),
+    ("[W/S]", ("move_up", "move_down")),
+    ("[A/D]", ("move_left", "move_right")),
+)
+# Forskeyti í upphafi strengs: forskeyti → aðgerð ("wasd": áttirnar fjórar)
+PREFIXES = (
+    ("WASD:", "wasd"),
+    ("LMB:", "primary"),
+    ("RMB:", "secondary"),
+    ("Bil:", "dash"),
+    ("E:", "interact"),
+    ("Q:", "flare"),
+    ("Tab:", "map"),
+)
+
+# Sjálfgefin nöfn ef enginn InputManager er til (sama og core/input.default_names)
+_FALLBACK = {"move_up": ["w", "up"], "move_down": ["s", "down"], "move_left": ["a", "left"],
+             "move_right": ["d", "right"], "primary": ["mouse1"], "secondary": ["mouse3"],
+             "dash": ["space"], "flare": ["q"], "interact": ["e"], "map": ["tab"],
+             "pause": ["escape"], "confirm": ["return"]}
+
+_state = {"src": None, "ver": None, "dev": None}
+_render_cache = {}
+_label_cache = {}
+
+
+_ACTIVE_FN = []
+
+
+def _source():
+    if not _ACTIVE_FN:
+        from ..core.input import active_input
+        _ACTIVE_FN.append(active_input)
+    return _ACTIVE_FN[0]()
+
+
+def _check():
+    """Cache hreinsað ef annar InputManager, aðrar bindingar eða annað tæki."""
+    src = _source()
+    ver = getattr(src, "version", None)
+    dev = getattr(src, "device", KBM)
+    st = _state
+    if st["src"] is not src or st["ver"] != ver or st["dev"] != dev:
+        st["src"], st["ver"], st["dev"] = src, ver, dev
+        _render_cache.clear()
+        _label_cache.clear()
+    return src
+
+
+def clear_cache():
+    _state["src"] = _state["ver"] = _state["dev"] = None
+    _render_cache.clear()
+    _label_cache.clear()
+
+
+def _names(src, action):
+    if src is not None:
+        return src.names(action)
+    return list(_FALLBACK.get(action, []))
+
+
+def _key_names():
+    table = getattr(strings, "KEY_NAMES", None)
+    if table is None:
+        from .. import content
+        content.ensure_loaded()
+        table = getattr(strings, "KEY_NAMES", {})
+    return table
+
+
+def key_label(name, long=False):
+    """Heiti eins lykils / músartakka (nafn úr pygame.key.name eða „mouse1“–„mouse5“)."""
+    table = _key_names()
+    if long and (LONG_PREFIX + name) in table:
+        return table[LONG_PREFIX + name]
+    if name in table:
+        return table[name]
+    if len(name) == 1:
+        return name.upper()
+    return name[:1].upper() + name[1:]
+
+
+def label(action, device=None, upper=False, long=False):
+    """Heiti fyrsta lykils aðgerðarinnar (tómt ef hún hefur engan)."""
+    src = _check()
+    key = (action, device, upper, long)
+    out = _label_cache.get(key)
+    if out is None:
+        names = _names(src, action)
+        out = key_label(names[0], long) if names else ""
+        if upper:
+            out = out.upper()
+        _label_cache[key] = out
+    return out
+
+
+def _wasd(src):
+    firsts = []
+    for action in WASD_ORDER:
+        names = _names(src, action)
+        firsts.append(names[0] if names else "")
+    if all(len(n) == 1 for n in firsts):
+        return "".join(n.upper() for n in firsts)
+    if sorted(firsts) == sorted(ARROWS):
+        return key_label("arrows")
+    return "/".join(key_label(n) if n else "" for n in firsts)
+
+
+def _substitute(text, src):
+    for prefix, action in PREFIXES:
+        if text.startswith(prefix):
+            head = _wasd(src) if action == "wasd" else label(action)
+            text = head + ":" + text[len(prefix):]
+            break
+    if "[" in text:
+        for token, actions in TOKENS:
+            if token in text:
+                text = text.replace(token, "[" + "/".join(label(a) for a in actions) + "]")
+    return text
+
+
+def render(text):
+    """Textinn með takkaheitunum sem bindingarnar og tækið gefa (sjá docstring)."""
+    if not text or not isinstance(text, str):
+        return text
+    src = _check()
+    out = _render_cache.get(text)
+    if out is None:
+        out = _substitute(text, src)
+        if len(_render_cache) >= CACHE_MAX:
+            _render_cache.clear()
+        _render_cache[text] = out
+    return out
+
+
+__all__ = ["label", "key_label", "render", "clear_cache", "TOKENS", "PREFIXES"]
