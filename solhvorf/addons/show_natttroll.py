@@ -874,6 +874,9 @@ class ShowNatttroll(Addon):
         if getattr(run, "test_room", False) or run.floor is None \
                 or run.floor.boss_room is None:
             return False
+        fn = getattr(run, "floor_boss", None)           # ── V34 ──
+        if callable(fn):
+            return fn() == BOSS_ID
         biome = getattr(run.ctx, "biome", None)
         return getattr(biome, "boss", None) == BOSS_ID
 

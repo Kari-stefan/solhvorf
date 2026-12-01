@@ -71,6 +71,7 @@ OPENS_TODAY = {
     # X21 (samsetning b6): V29 (verur); kvaðirnar tvær (V24) fylgja svo mengið sé nákvæmt
     "boli_slain": [("kvod", "brothaett"), ("kvod", "gustur"), ("enemy", "svipur")],
     "dancer": [("enemy", "skyrgamur")],
+    "natttroll2": [("boss", "djakni")],                                      # X21: V34
 }
 # X15 (b5, V23 F2): BASE_UNLOCKS og rúnir efnisskrárinnar sem eru læstar með unlock=
 LOCKED_RUNES = {i for (k, i) in U.unlock_table() if k == "rune"}
@@ -754,8 +755,9 @@ def test_pacing_beginner_path():
     # efni V21 eingöngu (síðari pakkar fylla „opnar síðar“). Sjá skýrslu V21: „minnst 1 í
     # hverju runi 1–15“ stenst ekki í runum 7, 8, 13 og 15 án efnis síðari pakka.
     # X15 (samsetning b5): opnanir V23 (rúnir) og V25 (afbrigði) bætast við
-    assert counts == [1, 1, 1, 1, 2, 2, 1, 0, 1, 1, 2, 2, 0, 1, 1], counts
-    assert sum(counts) == 17
+    # X21 (samsetning b7): natttroll2 opnar Djáknann (V34), vísir 6: 1 → 2
+    assert counts == [1, 1, 1, 1, 2, 2, 2, 0, 1, 1, 2, 2, 0, 1, 1], counts
+    assert sum(counts) == 18
     assert env.data["meta"]["unlocks_new"] == []
     opened = set(env.data["meta"]["unlocks"])
     assert {"enemy:utburdur", "stave:ginfaxi", "event:draugaljos", "rune:yr"} <= opened

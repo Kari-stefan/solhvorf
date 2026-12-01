@@ -79,6 +79,7 @@ def parse_args(argv):
     ap.add_argument("--no-audio", action="store_true", help=C["play_no_audio"])
     ap.add_argument("--max-minutes", type=float, default=DEFAULT_MAX_MINUTES,
                     help=C["play_max_minutes"])
+    ap.add_argument("--boss", default=None, metavar="ID", help=C["play_boss"])   # ── V34 ──
     return ap.parse_args([a for a in argv])
 
 
@@ -215,7 +216,8 @@ def main(argv=None):
     payload = [{"seed": seed, "weapon": w, "skill": s, "biome": args.biome,
                 "garments": args.garments, "audio": not args.no_audio,
                 "max_minutes": args.max_minutes, "veteran": args.veteran,
-                "gating": True if args.fresh else None}            # ── V27 ──
+                "gating": True if args.fresh else None,            # ── V27 ──
+                "boss": args.boss}                                  # ── V34 ──
                for (_k, seed, w, s) in runs]
     lines = [None] * len(payload)
     out_fh = open(args.play_out, "w", encoding="utf-8") if args.play_out else None

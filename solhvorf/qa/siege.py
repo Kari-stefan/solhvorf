@@ -279,7 +279,28 @@ class SiegeDirector:
         if self._hall_wait < SIEGE_HALL_STEPS:
             return None
         self._hall_wait = 0
+        self._force_boss(run)                   # ── V34 ──
         return run.debug_boss_step()            # "stairs" eða "hall"
+
+    # ── V34 ──
+    def _force_boss(self, run):
+        """V34: á hæð þar sem fleiri en einn Boss kemur til greina (upprunalegi og
+        varabossar, world/boss_select.py) er sá þvingaður (ctx.forced_boss) sem sjaldnast
+        hefur fengið umsátur; jafnt: röðin upprunalegi, svo varabossar. Einu sinni á hæð."""
+        ctx = run.ctx
+        floor = ctx.biome_index
+        forced = getattr(ctx, "forced_boss", None)
+        if isinstance(forced, dict) and floor in forced:
+            return
+        from ..world import boss_select
+        cands = [b for b in [boss_select.original(floor)] + boss_select.alternates(floor)
+                 if b in self.records]
+        if len(cands) < 2:
+            return
+        pick = min(cands, key=lambda b: (self.records[b].fights, cands.index(b)))
+        if not isinstance(forced, dict):
+            forced = ctx.forced_boss = {}
+        forced[floor] = pick
 
     @staticmethod
     def _protect(player):

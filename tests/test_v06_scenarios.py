@@ -30,7 +30,8 @@ ROOMS = (0, 1)                      # fyrstu tvö bardagaherbergi hæðarinnar
 WALK_KEYS = ("d", "s", "a", "w")
 WALK_PER = 42                       # skref per átt (0,7 s), eins og V01
 SETTLE_STEPS = 400                  # mest þetta mörg skref þar til fasaskiptin eru búin
-BOSS_BIOME = {"natttroll": 1, "jolakottur": 2, "gryla": 3}
+BOSS_BIOME = {"natttroll": 1, "jolakottur": 2, "gryla": 3,
+              "djakni": 1}                              # X29 (b7): varaboss V34
 
 
 def _steps(s):
@@ -121,7 +122,7 @@ def boss_cases():
 
 def test_boss_cases_cover_13_patterns_and_all_phases():
     cases = boss_cases()
-    assert len(cases) == 13
+    assert len(cases) == 17                             # X29 (b7): + fjögur mynstur Djáknans (V34)
     for boss_id in BOSSES:
         assert {phase for b, _, phase in cases if b == boss_id} == {1, 2, 3}
 
@@ -144,7 +145,11 @@ def test_boss_pattern_in_real_hall_breaks_no_rules(boss_id, pattern, phase):
     game = _new_game()
     try:
         inv = Invariants(game, only=BOSS_RULES)
-        run, boss = boss_hall(game, biome=BOSS_BIOME[boss_id])
+        if boss_id == "djakni":                         # X29 (b7): salur með Djáknann þvingaðan
+            from solhvorf.scenes.v34_djakni import djakni_hall
+            run, boss = djakni_hall(game)
+        else:
+            run, boss = boss_hall(game, biome=BOSS_BIOME[boss_id])
         assert boss.boss_id == boss_id
         _force_phase(game, run, boss, phase)
         force_pattern(boss, pattern)

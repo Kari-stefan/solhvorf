@@ -95,6 +95,10 @@ SWEEP_POINT_S = 8.0             # v3-b6: leitarpunktur sem næst ekki svona leng
 PATH_STALL_S = 4.0              # engin framvinda eftir leið svona lengi: hnikað
 CRACK_STEP_PENALTY = 0.05       # skref inn á sprungu (meiðir aðeins ef staðið er á henni)
 BRAZIER_COST = float(LAMP["brazier_cost"])
+# ── V34 ── Djákninn: klukkan
+BELL_SAFE_PX = 56.0
+BELL_BRAZIER_PX = 30.0
+BELL_RETRY_S = (9.0, 9.0, 7.0)
 
 
 def brazier_cost(snap):
@@ -137,6 +141,7 @@ class KeyState:
         self.release = []           # [("k", kóði) | ("m", takki)] næsta ramma
         self.sent_codes = []        # allir lykilkóðar sem hafa farið niður (próf)
         self._codes = {}
+        self.holds = ()             # ── V34 ── lyklar haldið niðri (E við klukkuna)
 
     def code(self, action):
         c = self._codes.get(action)
@@ -150,15 +155,16 @@ class Action:
     RMB smellt, og lyklar sem ýtt er á einu sinni (dash, flare, interact, pick_1–3, confirm,
     pause, move_*)."""
 
-    __slots__ = ("move", "aim", "lmb", "rmb", "taps", "keys")
+    __slots__ = ("move", "aim", "lmb", "rmb", "taps", "keys", "hold")     # ── V34 ── hold
 
-    def __init__(self, keys, move=(), aim=None, lmb=False, rmb=False, taps=()):
+    def __init__(self, keys, move=(), aim=None, lmb=False, rmb=False, taps=(), hold=()):
         self.keys = keys
         self.move = tuple(move)
         self.aim = aim
         self.lmb = bool(lmb)
         self.rmb = bool(rmb)
         self.taps = tuple(taps)
+        self.hold = tuple(hold)             # ── V34 ──
 
     def to_events(self, camera):
         """Sömu pygame-atburðir og lyklaborð og mús. `camera`: Camera (offset()) eða
@@ -212,6 +218,18 @@ class Action:
             out.append(pygame.event.Event(pygame.KEYDOWN, key=code, mod=0, unicode="",
                                           scancode=0))
             k.release.append(("k", code))
+        # ── V34 ── lyklar haldið niðri (hold): KEYUP þegar sleppt, KEYDOWN þegar byrjað
+        for name in k.holds:
+            if name not in self.hold:
+                out.append(pygame.event.Event(pygame.KEYUP, key=k.code(name), mod=0,
+                                              unicode="", scancode=0))
+        for name in self.hold:
+            if name not in k.holds:
+                code = k.code(name)
+                k.sent_codes.append(code)
+                out.append(pygame.event.Event(pygame.KEYDOWN, key=code, mod=0, unicode="",
+                                              scancode=0))
+        k.holds = self.hold
         return out
 
 
@@ -478,6 +496,10 @@ class Bot:
         self.chasing = False
         self.chase_visited = set()      # leitarreitir herbergisins sem Sunna hefur staðið á
         self.mode = "start"
+        # ── V34 ── klukka Djáknans
+        self.bell_hold = False
+        self.bell_fell = False
+        self.bell_retry_t = -1.0
 
     # ── Viðmótið ──────────────────────────────────
     def wants_snapshot(self, step):
@@ -498,12 +520,13 @@ class Bot:
             return self.cont
         self.last_step = snap.step
         act = self._think(snap)
-        self.cont = Action(self.keys, move=act.move, aim=None, lmb=act.lmb)
+        self.cont = Action(self.keys, move=act.move, aim=None, lmb=act.lmb,
+                           hold=act.hold)       # ── V34 ──
         return act
 
     def _continue(self):
         c = self.cont
-        return Action(self.keys, move=c.move, aim=None, lmb=c.lmb)
+        return Action(self.keys, move=c.move, aim=None, lmb=c.lmb, hold=c.hold)   # ── V34 ──
 
     # ── Hættur ────────────────────────────────────
     def _roll(self, key):
@@ -854,6 +877,7 @@ class Bot:
 
     # ── Hugsunin ──────────────────────────────────
     def _think(self, snap):
+        self.bell_hold = False                                  # ── V34 ──
         p = snap.player
         self.nav.sync(snap)
         self.no_path = False if snap.time_s >= self.goal_until else self.no_path
@@ -937,6 +961,10 @@ class Bot:
                     self.visited_merchant.add((snap.floor_key, goal_prop.key))
         act = Action(self.keys, move=self._moves(move_dir), aim=aim, lmb=lmb, rmb=rmb,
                      taps=taps)
+        if self.bell_hold and snap.boss_fight:                  # ── V34 ── E haldið við klukkuna
+            act.taps = tuple(t for t in act.taps if t != "interact")
+            act.hold = ("interact",)
+            act.move = ()
         return self.tactics.adjust(snap, tgt, targets, threats, act)    # ── V28 ──
 
     # ── v3-b6 · stöðnunarbrjótur ──────────────────
@@ -1545,6 +1573,39 @@ class Bot:
         return best[1] if best is not None else None
 
     # ── Boss ──────────────────────────────────────
+    # ── V34 ──
+    def _djakni_goal(self, snap, boss, bd, cost):
+        """V34: logi eldstæðið við klukkuna og Djákninn er á baki: að klukkunni og E haldið
+        (`self.bell_hold`); slökkt: kveikt á því (ef færnistigið kveikir). Tíminn þar til
+        hringja má aftur er munaður frá því að hann féll (leikmaður sér það)."""
+        self.bell_hold = False
+        p = snap.player
+        bell = next((b for b in snap.props if b.kind == "bell" and b.in_hall), None)
+        if boss.dazed:
+            if not self.bell_fell:
+                self.bell_fell = True
+                self.bell_retry_t = snap.time_s + BELL_RETRY_S[max(0, boss.phase - 1)]
+            return None
+        self.bell_fell = False
+        if bell is None or boss.state in ("intro", "transition", "death")                 or snap.time_s < self.bell_retry_t:
+            return None
+        safe = bd > BELL_SAFE_PX or boss.state == "recover"
+        if not bell.lit:
+            if self.cfg["brazier"] == "never" or p.oil < cost + 1:
+                return None
+            brz = min((b for b in snap.props if b.kind == "brazier" and b.in_hall
+                       and not b.lit), default=None,
+                      key=lambda b: math.hypot(b.x - bell.x, b.y - bell.y))
+            if brz is None or math.hypot(brz.x - bell.x, brz.y - bell.y) > BELL_BRAZIER_PX:
+                return None
+            return self._go_prop(snap, brz) if safe else None
+        d = math.hypot(bell.x - p.x, bell.y - p.y)
+        if d > INTERACT_PX:
+            return (self._steer(snap, bell.x, bell.y), None) if safe or d < 40.0 else None
+        if snap.prompt == bell.key:
+            self.bell_hold = True
+        return (None, None)
+
     def _boss_goal(self, snap, tgt, targets):
         p = snap.player
         boss = snap.boss
@@ -1564,6 +1625,10 @@ class Bot:
         bd = math.hypot(boss.x - p.x, boss.y - p.y)
         mode = self.cfg["brazier"]
         cost = brazier_cost(snap)          # ── V23 ── D
+        if boss.boss_id == "djakni":                            # ── V34 ──
+            goal = self._djakni_goal(snap, boss, bd, cost)
+            if goal is not None:
+                return goal
         want_light = False
         if mode != "never" and unlit:
             if boss.boss_id == "gryla" and boss.shielded:

@@ -41,7 +41,7 @@ import random
 import time
 import traceback
 
-from ..config import FIXED_DT, GARMENTS, WEAPONS
+from ..config import BOSSES, FIXED_DT, GARMENTS, WEAPONS    # ── V34 ── BOSSES
 from ..core.metrics import ReactionMeter, RunMetrics
 from ..core.rng import mix_seed
 
@@ -107,7 +107,7 @@ def _load_save(game, data):
 class Sim:
     def __init__(self, seed, weapon, skill, biome=1, garments="none", start="run",
                  audio=True, max_minutes=40, veteran=False, runes=(), gating=None,
-                 metrics=True, save=None):
+                 metrics=True, save=None, boss=None):
         self.seed = int(seed)
         self.weapon = weapon
         self.skill = skill
@@ -122,6 +122,7 @@ class Sim:
         self.gating = gating
         self.metrics_on = bool(metrics)
         self.save = save
+        self.boss = boss                    # ── V34 ── þvingaður Boss á hæð self.biome
         self.metrics = None
         self.meter = None
         self.game = None
@@ -184,7 +185,8 @@ class Sim:
         run = self.run_state = RunState(game)
         if self.metrics is not None:
             self.metrics.bind(run)
-        game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon)
+        game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon,
+                          forced_boss={self.biome: self.boss} if self.boss else None)  # V34
         for rune_id in self.runes:          # ── V27 ── þvinguð rún, eins og valin í rúnavali
             run.take_rune(rune_id)
         game.fx.clear()
@@ -294,7 +296,7 @@ class Sim:
             self.killed_by = data.get("source_id") or self.last_hit_by
         elif event == "enemy_killed":
             if data.get("enemy_id") not in self.bosses and data.get("enemy_id") not in (
-                    "natttroll", "jolakottur", "gryla"):
+                    tuple(BOSSES)):                 # ── V34 ── allir Bossar, líka varabossar
                 self.kills += 1
         elif event == "watchdog":
             self.watchdog += 1
@@ -493,11 +495,11 @@ class Sim:
 
 
 def run_one(seed, weapon, skill, biome=1, garments="none", audio=True, max_minutes=40,
-            veteran=False, runes=(), gating=None, metrics=True):
+            veteran=False, runes=(), gating=None, metrics=True, boss=None):
     """Eitt run í þessu ferli (play.py kallar á þetta í eigin ferli)."""
     return Sim(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
                max_minutes=max_minutes, veteran=veteran, runes=runes, gating=gating,
-               metrics=metrics).run()
+               metrics=metrics, boss=boss).run()       # ── V34 ── boss
 
 
 def shop_options(meta):

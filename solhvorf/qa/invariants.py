@@ -597,7 +597,8 @@ def check_I14(game, run, st):
         if n > 1 or (entered and n != 1):
             bad = bad or {}
             bad[kind] = _msg("I14_count", n=n, kind=kind, biome=ctx.biome_index)
-    if stairs and (entered or ctx.biome.boss not in ctx.bosses_defeated):
+    floor_boss = run.floor_boss() if hasattr(run, "floor_boss") else ctx.biome.boss  # V34
+    if stairs and (entered or floor_boss not in ctx.bosses_defeated):
         bad = bad or {}
         bad["stairs"] = _msg("I14_stairs", biome=ctx.biome_index)
     return _report(st, "I14", bad)

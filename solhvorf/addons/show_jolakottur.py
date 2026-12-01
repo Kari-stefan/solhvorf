@@ -568,7 +568,9 @@ class JolakotturShow(Addon):
         if getattr(run.floor, "boss_room", None) is None:
             return False
         biome = run.ctx.biome
-        return getattr(biome, "id", None) == BIOME_ID and getattr(biome, "boss", None) == BOSS_ID
+        fn = getattr(run, "floor_boss", None)           # ── V34 ──
+        boss = fn() if callable(fn) else getattr(biome, "boss", None)
+        return getattr(biome, "id", None) == BIOME_ID and boss == BOSS_ID
 
     def on_floor(self):
         self._reset()

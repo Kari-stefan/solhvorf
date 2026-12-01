@@ -602,7 +602,8 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
 _PROP_KINDS = {"Brazier": "brazier", "Barrel": "barrel", "Chest": "chest",
                "RuneStone": "rune_stone", "Npc": "merchant", "Stairs": "stairs",
                "StavePage": "page", "EventProp": "event", "EncounterProp": "event",
-               "BoliHide": "hide"}
+               "BoliHide": "hide",
+               "Bell": "bell"}                  # ── V34 ── klukka Djáknans (lit = eldstæðið logar)
 
 
 def _episode_key(key, n, first):

@@ -409,17 +409,17 @@ def _context(game, kind):
 
 
 ALL = EXPECTED["addon_names"]
-NOT_APPLICABLE = {
+NOT_APPLICABLE = {      # V34 (b7): show_djakni bætist við öll nema test_room (ALL)
     "test_room": ALL,
     "start_b1": ("boli", "boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll"),
+                 "show_natttroll", "show_djakni"),
     "start_b2": ("boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll"),
+                 "show_natttroll", "show_djakni"),
     "start_b3": ("boli", "boss_frame", "fylgja", "moods", "show_gryla", "show_jolakottur",
-                 "show_natttroll"),
-    "boss_b1": ("boli", "fylgja", "moods", "show_gryla", "show_jolakottur"),
-    "boss_b2": ("fylgja", "moods", "show_gryla", "show_natttroll"),
-    "boss_b3": ("boli", "fylgja", "moods", "show_jolakottur", "show_natttroll"),
+                 "show_natttroll", "show_djakni"),
+    "boss_b1": ("boli", "fylgja", "moods", "show_gryla", "show_jolakottur", "show_djakni"),
+    "boss_b2": ("fylgja", "moods", "show_gryla", "show_natttroll", "show_djakni"),
+    "boss_b3": ("boli", "fylgja", "moods", "show_jolakottur", "show_natttroll", "show_djakni"),
 }
 
 
