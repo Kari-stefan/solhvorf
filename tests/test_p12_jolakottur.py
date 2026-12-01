@@ -14,6 +14,7 @@ from solhvorf.config import FIXED_DT, FLARE, LAMP, TILE, WORLD
 from solhvorf.entities.bosses import Jolakottur
 from solhvorf.entities.bosses import jolakottur as jk
 from solhvorf.entities.entity import Entity
+from solhvorf.render import anim
 from solhvorf.render.assets import AssetFactory
 from solhvorf.world.floor import T_ICE
 
@@ -428,6 +429,10 @@ def test_no_new_surfaces_per_frame():
         frame(game, 240)
         assert sj.alloc_count() == n
         assert len(sj._HALO_CACHE) == k
-        assert jk.fur_cache_size() <= 4 * 2 * 2 + 2 * 2 * len(jk.FLARE_OUTLINE_COLORS) + 8
+        # X30 (V33): kötturinn hefur nú sjö grid og hvert á eigin tilbrigði í cache;
+        # mörkin á grid eru þau sömu og áður (voru reiknuð fyrir eitt grid: 32)
+        grids = {f for fs in anim.FRAMESETS["jolakottur"].values() for f in fs} | {"jolakottur"}
+        assert jk.fur_cache_size() <= ((4 * 2 * 2 + 2 * 2 * len(jk.FLARE_OUTLINE_COLORS))
+                                       * len(grids) + 8)
     finally:
         game.close()

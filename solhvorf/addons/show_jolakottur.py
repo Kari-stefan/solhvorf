@@ -662,7 +662,7 @@ class JolakotturShow(Addon):
         í hnitum rammans) eins og Jolakottur.draw_emissive teiknar þau."""
         assets = Entity.assets
         flip = cat.facing == -1
-        eyes = assets.sprite(cat.sprite, flip=flip, eyes=True)
+        eyes = assets.sprite(cat.frame_name(), flip=flip, eyes=True)    # ── V33 ──
         pose = cat.anim_pose()
         frame, ox, oy = anim.frame(eyes, pose, cat.anim_geometry())
         rects = self._rect_cache.get(frame)
