@@ -99,7 +99,7 @@ def _tile(pos):
 def test_addon_discovered_and_data():
     names = [addons.addon_name(c) for c in addons.discover()]
     assert "events" in names and "fylgja" in names
-    assert ev.EVENT_IDS == tuple(ev.EVENTS["order"])            # aðalhópurinn óbreyttur
+    assert ev.EVENT_IDS == tuple(ev.EVENTS["order"]) + tuple(ev.EVENTS["order_v39"])   # V39: 5 → 10
     assert set(ev.ENCOUNTER_IDS) == {"fylgja", "oskasteinn"}
     for eid in ev.ENCOUNTER_IDS:
         assert strings.PROMPTS[ev.PROMPT_KEYS[eid]] == ev.text(eid)["prompt"]

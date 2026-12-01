@@ -48,7 +48,7 @@ OPENS_TODAY = {
     "untouched": [("stave", "rosahringur"), ("elite", "finngalkn")],          # X15: V25
     "in_the_dark": [("rune", "aegishjalmur"), ("rune", "perd")],             # X15: V23
     "thief_caught": [("stave", "thjofastafur"), ("elite", "tilberamodir")],  # X15: V25
-    "perseverance": [("rune", "madur")],
+    "perseverance": [("rune", "madur"), ("event", "graskinna")],             # X21: V39
     "first_night": [("enemy", "utburdur"), ("elite", "eyvindur")],           # X15: V25
     "draugar10": [("stave", "ginfaxi"), ("enemy", "afturganga")],           # X21: V29
     "flares10": [("event", "draugaljos"), ("variant", "leyniherbergi")],    # X21: V32
@@ -58,8 +58,8 @@ OPENS_TODAY = {
     "dodge25": [("rune", "hagall"), ("rune", "jor")],                        # X15: V23
     "fylgja5": [("encounter", "fylgja"), ("variant", "blotsteinn")],        # X21: V32
     "near_death": [("rune", "naud"), ("rune", "elgur")],                     # X15: V23
-    "rooms40": [("stave", "draumstafur")],
-    "sling": [("rune", "yr")],
+    "rooms40": [("stave", "draumstafur"), ("event", "nykurtjorn")],         # X21: V39
+    "sling": [("rune", "yr"), ("event", "baeli")],                          # X21: V39
     "floor3": [("rune", "vegvisir"), ("elite", "giljagaur"),                 # X15: V25
                ("enemy", "bjugnakraekir")],                                  # X21: V29
     # X15 (samsetning b5): opnanir V23 (rúnir), V25 (afbrigði) og V26 (Skammdegi)
@@ -70,9 +70,10 @@ OPENS_TODAY = {
     "solstice": [("rune", "dagur"), ("elite", "gattathefur"), ("system", "skammdegi")],
     # X21 (samsetning b6): V29 (verur); kvaðirnar tvær (V24) fylgja svo mengið sé nákvæmt
     "boli_slain": [("kvod", "brothaett"), ("kvod", "gustur"), ("enemy", "svipur")],
-    "dancer": [("enemy", "skyrgamur")],
+    "dancer": [("enemy", "skyrgamur"), ("encounter", "huldufolk")],         # X21: V39
     "threttandinn": [("decor", "jolastjarna")],                              # X21: V36
     "natttroll2": [("boss", "djakni")],                                      # X21: V34
+    "first_light": [("event", "dys")], "last_drop": [("event", "tilberasmjor")], "master": [("encounter", "saemundur")], "collector": [("encounter", "marbendill")],   # X21: V39
 }
 # X15 (b5, V23 F2): BASE_UNLOCKS og rúnir efnisskrárinnar sem eru læstar með unlock=
 LOCKED_RUNES = {i for (k, i) in U.unlock_table() if k == "rune"}
@@ -205,8 +206,8 @@ def _ref_offer(owned, count, rng):
     return out
 
 
-def _ref_pick_event(seed, n):
-    order = list(ev.EVENT_IDS)
+def _ref_pick_event(seed, n, ids=None):
+    order = list(ev.EVENT_IDS if ids is None else ids)
     ev.event_rng(seed, 0, ev.SALT_PICK).shuffle(order)
     return order[(int(n) - 1) % len(order)]
 
@@ -325,7 +326,7 @@ def test_gating_off_real_run_matches_reference():
             run = run_on(game, seed, biome)
             events = run.addons.get("events")
             if events.prop is not None:
-                assert events.event_id == _ref_pick_event(seed, biome)
+                assert events.event_id == _ref_pick_event(seed, biome, ev.ORIGINAL_IDS)   # V39: ný vistun
             moods = run.addons.get("moods")
             assert (moods.room, moods.mood_id) == _ref_pick_mood(seed, biome, run.floor)
             haunts = run.addons.get("haunts")
@@ -429,7 +430,7 @@ def test_checks_evaluated_at_run_end_and_purchase():
     assert env.meta.buy_weapon("slongva")
     env.bus.flush()
     assert env.am.unlocked("sling")
-    assert env.data["meta"]["unlocks_new"] == ["rune:yr"]            # bíður næsta runs
+    assert env.data["meta"]["unlocks_new"] == ["rune:yr", "event:baeli"]            # bíður næsta runs (V39)
     assert env.um.status("sling") == "waiting"
     assert [a["aid"] for a in env.end()] == ["sling"]
     # AchievementManager einn og sér (content_checks af): ekkert nýtt opnast
@@ -603,10 +604,10 @@ def test_old_save_gets_v22_content_open():
     assert env.events == [] and env.toasts == []
     assert all(env.um.gate.is_open(k, i) for k, i in U.BASE_UNLOCKS)
     assert env.um.gate.fresh("rune") == ()
-    assert env.end() == [{"aid": "first_night",             # v3-efni afreks sem vistunin á (X15)
-                          "items": [("elite", "eyvindur", "Fjalla-Eyvindur")]},
-                         {"aid": "draugar10",               # X21 (samsetning b6): V29
-                          "items": [("enemy", "afturganga", "Afturganga")]}]
+    assert env.end() == [{"aid": "first_light",             # X21: V39
+                          "items": [("event", "dys", "Dys")]},
+                         {"aid": "first_night",
+                          "items": [("elite", "eyvindur", "Fjalla-Eyvindur")]}]
     # Sama gegnum SaveManager á diski (notendamappa prófanna, build/test_home/<pid>)
     home = os.environ["SOLHVORF_HOME"]
     folder = os.path.join(home, "v21_old_save")
@@ -618,8 +619,7 @@ def test_old_save_gets_v22_content_open():
     assert loaded["meta"]["unlocks"] == keys and loaded["achievements"]["first_night"]["unlocked"]
     # Keyrir aðeins einu sinni
     again, _ = apply_upgrades(copy.deepcopy(data))
-    assert again["meta"]["unlocks"] == keys + [U.key_of("elite", "eyvindur"),
-                                               U.key_of("enemy", "afturganga")]  # í env.end()
+    assert again["meta"]["unlocks"] == keys + [U.key_of("event", "dys"), U.key_of("elite", "eyvindur")]  # í env.end()
 
 
 def test_old_save_v3_items_queue_two_by_two(monkeypatch):
@@ -757,9 +757,12 @@ def test_pacing_beginner_path():
     # hverju runi 1–15“ stenst ekki í runum 7, 8, 13 og 15 án efnis síðari pakka.
     # X15 (samsetning b5): opnanir V23 (rúnir) og V25 (afbrigði) bætast við
     # X21 (samsetning b7): natttroll2 opnar Djáknann (V34), vísir 6: 1 → 2
-    assert counts == [1, 1, 1, 1, 2, 2, 2, 0, 1, 1, 2, 2, 0, 1, 1], counts
-    assert sum(counts) == 18
-    assert env.data["meta"]["unlocks_new"] == []
+    # X21 (samsetning b8): first_light opnar Dys (V39), vísir 0: 1 → 2
+    assert counts == [2, 1, 1, 1, 2, 2, 2, 0, 1, 1, 2, 2, 0, 1, 1], counts
+    assert sum(counts) == 19
+    # X21 (samsetning b8): síðasta vopnið, keypt eftir run 15, opnar collector → Marbendill
+    # (V39), sem bíður næsta runs
+    assert env.data["meta"]["unlocks_new"] == ["encounter:marbendill"]
     opened = set(env.data["meta"]["unlocks"])
     assert {"enemy:utburdur", "stave:ginfaxi", "event:draugaljos", "rune:yr"} <= opened
     assert len(opened) >= 10

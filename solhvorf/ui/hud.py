@@ -238,6 +238,7 @@ class HUD:
         self.hp = 0
         self.max_hp = 0
         self.oil = 0.0
+        self.max_oil = float(LAMP["max_oil"])   # ── V39 ── hámarkslýsi (Tilberasmjör)
         self.silver = 0
         self.floor_index = 1
         self.biome_name = ""
@@ -281,6 +282,7 @@ class HUD:
         self._clear_anims()
         if bus is not None:
             bus.subscribe("oil_changed", self._on_oil_changed, owner=self)
+            bus.subscribe("max_oil_changed", self._on_max_oil_changed, owner=self)   # ── V39 ──
             bus.subscribe("oil_low", self._on_oil_low, owner=self)
             bus.subscribe("oil_empty", self._on_oil_empty, owner=self)
             bus.subscribe("hp_changed", self._on_hp_changed, owner=self)
@@ -569,6 +571,9 @@ class HUD:
         return _guide("addon_banner_ms")
 
     # ── Hlustendur ────────────────────────────────
+    def _on_max_oil_changed(self, max_oil, **_):     # ── V39 ──
+        self.max_oil = max(1.0, float(max_oil))
+
     def _on_oil_changed(self, oil, **_):
         old, new = self.oil, float(oil)
         self.oil = new
@@ -1149,7 +1154,7 @@ class HUD:
         """Fyllingin innan rammans í hlutfalli við lýsi."""
         rect = pygame.Rect(L["oil_bar"]["rect"])
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
-        frac = max(0.0, min(1.0, self.oil / LAMP["max_oil"]))
+        frac = max(0.0, min(1.0, self.oil / self.max_oil))
         inner.w = _even(inner.w * frac)                  # V13: heilir UI-pixlar
         return inner
 
@@ -1160,7 +1165,7 @@ class HUD:
         rect = pygame.Rect(L["oil_bar"]["rect"])
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
         fill = self.oil_fill_rect()
-        frac = max(0.0, min(1.0, self.oil_ghost_value() / LAMP["max_oil"]))
+        frac = max(0.0, min(1.0, self.oil_ghost_value() / self.max_oil))
         right = inner.x + _even(inner.w * frac)
         if right <= fill.right:
             return None
