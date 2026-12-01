@@ -23,6 +23,8 @@ skráir sig í (`reg`) er geymd í `_STATE` svo hlustendurnir og `check` sjái a
 - Sprite `v38_kver`: kverið á gólfinu í baðstofunni (`hub_features/sagnakver.py`).
 """
 
+import weakref
+
 from ...config import PALETTE
 
 # ── Tilvísanir í texta sem eru til (efnisskjalið, „Hvernig taflan er lesin“) ──
@@ -728,8 +730,33 @@ MAX_TIER = 3
 MERCHANT_KINDS = ("flask", "heart", "rune")   # kaup hjá Huldukonunni (states/merchant.py)
 SAVE_PATH = ("meta", "codex")
 SEEN, NEW, COUNTS, TIERS = "seen", "new", "counts", "tiers"
-GAME_FLOOR_ATTR = "_v38_rooms"               # (hæð, mengi herbergja sem hafa talist)
-GAME_CROSS_ATTR = "_v38_cross"               # (viðbót Krossgatna, fjöldi vala talinn)
+GAME_FLOOR_ATTR = "_v38_rooms"               # (vísir á hæð, mengi herbergja sem hafa talist)
+GAME_CROSS_ATTR = "_v38_cross"               # (vísir á viðbót Krossgatna, fjöldi vala talinn)
+# Minni (bylgja 8): eigindin geyma `weakref.ref`, ekki hæðina né viðbótina sjálfa (viðbótin
+# vísar í runið, svo leikurinn hélt dauðu runi lifandi), og eru hreinsuð við `run_ended`.
+
+
+def _weak(obj):
+    """Vísir sem heldur `obj` ekki lifandi (strangur vísir aðeins ef hluturinn leyfir ekki weakref)."""
+    try:
+        return weakref.ref(obj)
+    except TypeError:
+        return lambda: obj
+
+
+def _alive(ref):
+    """Hluturinn sem vísirinn bendir á, eða None (dauður, eða ekki vísir)."""
+    return ref() if callable(ref) else None
+
+
+def _forget(game):
+    """run_ended: hvorki hæð né viðbót runsins lifir í eigindum leiksins."""
+    for attr in (GAME_FLOOR_ATTR, GAME_CROSS_ATTR):
+        try:
+            if attr in vars(game):
+                delattr(game, attr)
+        except (AttributeError, TypeError):
+            pass
 
 _STATE = {"reg": None, "cache": None}
 
@@ -1163,8 +1190,8 @@ def on_room_entered(game, room_type=None, index=None, **_):
         vid = getattr(room, "variant", None) if room is not None else None
         if isinstance(vid, str):
             mark = getattr(game, GAME_FLOOR_ATTR, None)
-            if mark is None or mark[0] is not floor:
-                mark = (floor, set())
+            if mark is None or _alive(mark[0]) is not floor:
+                mark = (_weak(floor), set())
                 try:
                     setattr(game, GAME_FLOOR_ATTR, mark)
                 except (AttributeError, TypeError):
@@ -1281,10 +1308,10 @@ def _crossroads(game, save):
         if not isinstance(history, list):
             return []
         mark = getattr(game, GAME_CROSS_ATTR, None)
-        done = mark[1] if mark is not None and mark[0] is addon else 0
+        done = mark[1] if mark is not None and _alive(mark[0]) is addon else 0
         fresh = len(history) - done
         try:
-            setattr(game, GAME_CROSS_ATTR, (addon, len(history)))
+            setattr(game, GAME_CROSS_ATTR, (_weak(addon), len(history)))
         except (AttributeError, TypeError):
             pass
         if fresh > 0:
@@ -1304,6 +1331,12 @@ def on_progress(game, **_):
     _touch(save, _sveinn_keys(reg))
 
 
+def on_run_ended(game, **data):
+    """run_ended: gleymir hæð og Krossgötum runsins (minni), svo eins og on_progress."""
+    _forget(game)
+    on_progress(game, **data)
+
+
 LISTENERS = (
     ("enemy_killed", on_enemy_killed),
     ("player_hit", on_player_hit),
@@ -1319,7 +1352,7 @@ LISTENERS = (
     ("run_started", on_run_started),
     ("purchase", on_purchase),
     ("floor_entered", on_floor_entered),
-    ("run_ended", on_progress),
+    ("run_ended", on_run_ended),
     ("unlocks_announced", on_progress),
 )
 

@@ -376,6 +376,12 @@ def _glow_levels(radius, color, falloff=1.7, peak=1.0):
 _GO_CACHE = {}
 
 
+def clear_cache():
+    """Minni (bylgja 8): ljómamyndir skjásins losaðar þegar hann hættir (`exit`); næsta
+    teikning smíðar þær aftur eins og í fyrsta sinn (sömu bæti)."""
+    _GO_CACHE.clear()
+
+
 def _cached(key, build):
     v = _GO_CACHE.get(key)
     if v is None:
@@ -425,6 +431,10 @@ class GameOverState(GameState):
         if not self._ended_sent and self.game is not None:
             self._ended_sent = True
             self.game.events.emit("run_ended", **self.run_ended_data())
+
+    def exit(self):
+        """Minni (bylgja 8): skyndiminni skjásins tæmt þegar hann hættir."""
+        clear_cache()
 
     def run_ended_data(self):
         """Gögn run_ended (result, time_s, silver, biome); biome er hæðin sem náðist (1–3)."""

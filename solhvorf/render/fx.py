@@ -160,6 +160,34 @@ def flash_scale():
     return _FLASH["scale"]
 
 
+# Minni (bylgja 8): svarta myndin og myndin fyrir Blossann eru búnar til við fyrstu notkun og
+# deilt milli allra PostFX-eintaka (Game.fx og RunState.fx), ein á stærð. Myndin er sú sama
+# því `set_alpha` er sett fyrir hvert blit og Blossamyndin er fyllt þegar liturinn breytist.
+_FULL = {}                      # ("black" | "flash", stærð) -> Surface
+_FLASH_FILL = {}                # stærð -> litur sem Blossamyndin er fyllt með
+
+
+def _black_surf(size):
+    img = _FULL.get(("black", size))
+    if img is None:
+        img = pygame.Surface(size)
+        img.fill(BLACK)
+        _FULL[("black", size)] = img
+    return img
+
+
+def _flash_surf(size, color):
+    img = _FULL.get(("flash", size))
+    if img is None:
+        img = pygame.Surface(size)
+        _FULL[("flash", size)] = img
+        _FLASH_FILL.pop(size, None)
+    if _FLASH_FILL.get(size) != color:
+        img.fill(color)
+        _FLASH_FILL[size] = color
+    return img
+
+
 class PostFX:
     # ── V19 ── `fx.flash_scale = k` (hvaða eintak sem er) setur sameiginlega gildið.
     @property
@@ -177,14 +205,10 @@ class PostFX:
         self._flash_alpha = 0.0
         self._flash_ms = 0.0
         self._flash_t = 0.0
-        self._flash_surf = pygame.Surface(self.size)
-        self._flash_fill = None
         # Fade
         self._fade_snapshot = None
         self._fade_ms = 0.0
         self._fade_t = 0.0
-        self._black = pygame.Surface(self.size)
-        self._black.fill(BLACK)
         # Fade út (Game over): svart sem vex og helst
         self._out_ms = 0.0
         self._out_t = 0.0
@@ -366,13 +390,11 @@ class PostFX:
 
         alpha = self.flash_alpha()
         if alpha > 0:
-            if self._flash_fill != self._flash_color:
-                self._flash_surf.fill(self._flash_color)
-                self._flash_fill = self._flash_color
             a = int(round(alpha))
             if a > 0:
-                self._flash_surf.set_alpha(a)
-                surf.blit(self._flash_surf, (0, 0))
+                img = _flash_surf(self.size, self._flash_color)
+                img.set_alpha(a)
+                surf.blit(img, (0, 0))
 
         if self.fading:
             ms, t = self._fade_ms, self._fade_t
@@ -384,13 +406,15 @@ class PostFX:
                 a = int(round(ALPHA_MAX * (1.0 - (t - ms) / ms)))
             a = max(0, min(ALPHA_MAX, a))
             if a > 0:
-                self._black.set_alpha(a)
-                surf.blit(self._black, (0, 0))
+                black = _black_surf(self.size)
+                black.set_alpha(a)
+                surf.blit(black, (0, 0))
 
         a = self.fade_out_alpha()
         if a > 0:
-            self._black.set_alpha(a)
-            surf.blit(self._black, (0, 0))
+            black = _black_surf(self.size)
+            black.set_alpha(a)
+            surf.blit(black, (0, 0))
 
 
 # ── Damage numbers (kafli 16; kafli 24, pool-taflan) ──

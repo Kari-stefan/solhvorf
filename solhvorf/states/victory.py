@@ -409,6 +409,11 @@ class VictoryState(GameOverState):
     def silver_amount(self):
         return victory_silver(self.summary.get("silver", 0))
 
+    def exit(self):
+        """Minni (bylgja 8): kyrr lög sigurskjásins losuð þegar hann hættir (og Game over)."""
+        super().exit()
+        clear_shared()
+
     def run_ended_data(self):
         data = super().run_ended_data()
         data["result"] = "victory"
@@ -664,6 +669,11 @@ class VictoryState(GameOverState):
 
 
 _SHARED = {}
+
+
+def clear_shared():
+    """Minni (bylgja 8): `_SHARED` tæmt; næsta teikning smíðar lögin aftur (sömu bæti)."""
+    _SHARED.clear()
 
 
 def _shared_layers(size, assets):

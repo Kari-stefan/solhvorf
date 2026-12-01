@@ -312,6 +312,9 @@ class BossFrameAddon(Addon):
         self._kill_pos = None       # staður Bossins í heiminum við banahöggið
         self._cache = {}
         self._card = {}             # boss_id -> (skraut, staður)
+        # Minni (bylgja 8): eitt heilskjás-biðminni (SRCALPHA) fyrir kastljósið, ljósbylgjuna,
+        # þvottinn og hringinn við banahöggið; hver notkun fyllir það frá grunni.
+        self._full = None
 
     # ── Líftími ───────────────────────────────────
     def on_enter(self):
@@ -379,6 +382,8 @@ class BossFrameAddon(Addon):
         ms = dt * 1000.0
         boss = self._boss()
         if boss is None:
+            if self._cache or self._card or self._full is not None:
+                self.release()          # minni (bylgja 8): Bossinn horfinn
             self._lb_out_ms = 0.0
             self._was_intro = False
             self._phase_ms = None
@@ -448,11 +453,11 @@ class BossFrameAddon(Addon):
                 // UI_PX * UI_PX)
         a = int(255 * (1.0 - u) ** 0.8 * flash)
         if r > w and a > 0:
-            layer = self._get("wave_layer", lambda: pygame.Surface(WINDOW, pygame.SRCALPHA))
-            box = pygame.Rect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4).clip(layer.get_rect())
+            box = pygame.Rect(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4).clip(
+                pygame.Rect((0, 0), WINDOW))
             if box.w <= 0 or box.h <= 0:
                 return
-            layer.fill((0, 0, 0, 0), box)
+            layer = self._screen_buf((0, 0, 0, 0))
             pygame.draw.circle(layer, (*KILL_RING_COLOR, a), (x, y), r, w)
             surf.blit(layer, box.topleft, box)
 
@@ -462,6 +467,23 @@ class BossFrameAddon(Addon):
             return assets.sprite_size(name) if assets is not None and name else 16
         except KeyError:
             return 16
+
+    def release(self):
+        """Minni (bylgja 8): myndir viðbótarinnar losaðar þegar Bossinn er horfinn
+        (`update_always`: enginn Boss-bardagi, líka á nýrri hæð); þær eru smíðaðar aftur
+        eins og í fyrsta sinn ef Boss birtist aftur."""
+        self._cache.clear()
+        self._card.clear()
+        self._full = None
+
+    def _screen_buf(self, fill):
+        """Sameiginlega heilskjás-biðminnið, fyllt með `fill` og án alpha yfirborðsins."""
+        buf = self._full
+        if buf is None:
+            buf = self._full = pygame.Surface(WINDOW, pygame.SRCALPHA)
+        buf.set_alpha(255)
+        buf.fill(fill)
+        return buf
 
     def _get(self, key, build):
         v = self._cache.get(key)
@@ -576,7 +598,7 @@ class BossFrameAddon(Addon):
         a = int(SPOT_ALPHA * k)
         if a <= 0:
             return
-        dark = self._get("spot_dark", lambda: self._solid((0, 0, 0, SPOT_ALPHA)))
+        dark = self._screen_buf((0, 0, 0, SPOT_ALPHA))
         hole = self._get("spot_hole", lambda: _radial(
             2 * SPOT_RADIUS, (0, 0, 0),
             lambda f: SPOT_ALPHA * max(0.0, min(1.0, (f - (1 - SPOT_SOFT)) / SPOT_SOFT)) ** 1.2))
@@ -678,20 +700,21 @@ class BossFrameAddon(Addon):
             surf.blit(buf, pos)
 
     def _draw_wave(self, surf, boss, k):
-        layer = self._get("wave_layer", lambda: pygame.Surface(WINDOW, pygame.SRCALPHA))
-        layer.fill((0, 0, 0, 0))
         x, y, _ = self._screen_of(boss)
         r = int(WAVE_REACH * _ease_out(k))
         fade = (1.0 - k) ** 1.2 * flash_scale()      # ── V19 ── Skjáleiftur (0 % slekkur)
+        # Þvotturinn fyrst (sama röð á skjánum: þvottur, svo hringirnir) því hringirnir
+        # eru teiknaðir í sama biðminni (minni, bylgja 8).
+        wash = int(WAVE_WASH * math.sin(math.pi * min(1.0, k * 1.15)) * fade ** 0.5)
+        if wash > 0:
+            inner = self._screen_buf((*WAVE_COLOR, 255))
+            inner.set_alpha(wash)
+            surf.blit(inner, (0, 0))
+        layer = self._screen_buf((0, 0, 0, 0))
         for inset, a in WAVE_RINGS:
             rr = r - inset
             if rr > WAVE_RING_W:
                 pygame.draw.circle(layer, (*WAVE_COLOR, int(a * fade)), (x, y), rr, WAVE_RING_W)
-        wash = int(WAVE_WASH * math.sin(math.pi * min(1.0, k * 1.15)) * fade ** 0.5)
-        if wash > 0:
-            inner = self._get("wave_wash", lambda: self._solid((*WAVE_COLOR, 255)))
-            inner.set_alpha(wash)
-            surf.blit(inner, (0, 0))
         surf.blit(layer, (0, 0))
 
 

@@ -198,6 +198,14 @@ def card_text_lines(assets, rune_id):
 # ── Kyrrstæðar myndir (cache yfir alla skjái) ─────
 _CARD_CACHE = {}
 _SHARED = {}
+CARD_CACHE_MAX = 8          # minni (bylgja 8): mest 8 spjöld (0,43 MB hvert); boðin eru 1–4
+
+
+def clear_cache():
+    """Minni (bylgja 8): spjöld og sameiginlegar myndir losaðar þegar skjárinn hættir;
+    næsta teikning smíðar þær aftur eins og í fyrsta sinn (sömu bæti)."""
+    _CARD_CACHE.clear()
+    _SHARED.clear()
 
 
 def _text(surf, assets, text, pos, size, color):
@@ -296,6 +304,8 @@ def card_surface(assets, rune_id):
     img = _CARD_CACHE.get(key)
     if img is None:
         img = build_card(assets, rune_id)
+        while len(_CARD_CACHE) >= CARD_CACHE_MAX:
+            del _CARD_CACHE[next(iter(_CARD_CACHE))]       # elsta fyrst
         _CARD_CACHE[key] = img
     return img
 
@@ -414,6 +424,7 @@ class RuneChoiceState(GameState):
         self._focus_k = []
         self._chrome = None
         self._title = None
+        self._flip_bufs = {}                # minni (bylgja 8): innkoma, biðminni á spjald
 
     # ── Líftími ───────────────────────────────────
     def enter(self, run=None, offer=(), can_skip=True, on_done=None, source="rune_stone",
@@ -435,6 +446,8 @@ class RuneChoiceState(GameState):
         if self.game is not None:
             for action in BUFFERED_ACTIONS:
                 self.game.input.consume(action)
+        self._flip_bufs = {}
+        clear_cache()                       # minni (bylgja 8)
 
     # ── Rammar ────────────────────────────────────
     def card_rects(self):
@@ -643,7 +656,15 @@ class RuneChoiceState(GameState):
         """Innkoma: spjaldið snýst fram (breidd 0 → full), rennur upp og fær glampa."""
         flip = ease_out(min(1.0, p / FLIP_END))
         w = max(FLIP_MIN_W, int(round(rect.w * flip)))
-        card = body.copy()
+        # Minni (bylgja 8): eitt biðminni á spjald (afrit af body einu sinni) í stað
+        # body.copy() í hverjum ramma; fyllt aftur úr body svo myndin sé sú sama.
+        card = self._flip_bufs.get(i)
+        if card is None or card.get_size() != body.get_size():
+            card = body.copy()
+            self._flip_bufs[i] = card
+        else:
+            card.set_alpha(None)
+            card.blit(body, (0, 0))
         card.blit(sharp, frame.topleft)
         g = (p - GLARE_START) / (1.0 - GLARE_START)
         if 0.0 < g < 1.0:

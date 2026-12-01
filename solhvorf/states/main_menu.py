@@ -383,6 +383,12 @@ def _sun_glow():
     return top, (cx - r, ground_y - r)
 
 
+def clear_layers():
+    """Minni (bylgja 8): lög valmyndarinnar losuð þegar hún hættir (`exit`); næsta
+    teikning smíðar þau aftur eins og í fyrsta sinn (sömu bæti)."""
+    _LAYERS.clear()
+
+
 def _layers(size):
     lay = _LAYERS.get(size)
     if lay is None:
@@ -583,6 +589,11 @@ class MainMenuState(GameState):
         if audio is not None:
             audio.set_music(None)       # aðalvalmyndin er án dróns
             audio.set_track("valmynd")  # ── V15 ── leiðarstefið
+
+    def exit(self):
+        """Minni (bylgja 8): lögin lifa ekki meðan valmyndin er ekki virk."""
+        self._layers = None
+        clear_layers()
 
     # ── Aðgerðir ──────────────────────────────────
     def _play(self):

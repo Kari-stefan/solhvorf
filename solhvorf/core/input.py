@@ -31,6 +31,8 @@ vinstri pinna (dauðsvæði `deadzone`). `aim_world(cam, origin)`: með pinna `o
 pinni / kross `move_*` eftir 350 ms og svo á 120 ms fresti.
 """
 
+import weakref
+
 import pygame
 from pygame.math import Vector2
 
@@ -62,11 +64,26 @@ _SHIFT_KEYS = (pygame.K_LSHIFT, pygame.K_RSHIFT)
 _RELEASE_ALL_EVENTS = (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED)
 
 _ACTIVE = [None]                         # ── V40 ── síðasti InputManager (ui/keylabels.py)
+# Minni (bylgja 8): `_ACTIVE` geymir `weakref.ref`, svo síðasti InputManager (og `bus`, þ.e.
+# Game.events og þar með leikurinn) lifi ekki eftir að eigandinn er farinn. Sé hann farinn
+# skilar `active_input` einum sameiginlegum InputManager með sjálfgefnum bindingum (`_SPARE`),
+# eins og sá sem var síðast búinn til og hent (t.d. `InputManager()` í prófum) hefði gert.
+_SPARE = [None]
 
 
 def active_input():
     """── V40 ── InputManager sem var síðast búinn til (Game.input), eða None."""
-    return _ACTIVE[0]
+    ref = _ACTIVE[0]
+    if ref is None:
+        return None
+    inp = ref()
+    if inp is None:
+        inp = _SPARE[0]
+        if inp is None:
+            inp = InputManager()            # sjálfgefnar bindingar, engin bus
+            _SPARE[0] = inp
+        _ACTIVE[0] = ref                    # aukamaðurinn tekur ekki sætið
+    return inp
 
 
 def name_to_input(name):
@@ -121,7 +138,7 @@ class InputManager:
         self.device = "kbm"         # ── V40 ── "kbm" / "pad" (skref 2)
         self._typed = []            # hrá inntök sem fóru niður í rammanum (í röð)
         self._rebuild()
-        _ACTIVE[0] = self
+        _ACTIVE[0] = weakref.ref(self)
         # ── V40 (skref 2) ── stýripinni
         self.bus = None             # Game.events (bútur í game.py); None: engir atburðir
         self._menu_mode = False
