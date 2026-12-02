@@ -146,6 +146,14 @@ FILE_SECONDS = {
     "test_v40_gamepad.py": 1.0,
     "test_v40_rebind.py": 1.0,
     "test_v42_verur.py": 27.0,
+    # ── bylgja 9 (samsetning b9) ──
+    "test_v41_saga.py": 14.0,
+    "test_v43_nesti.py": 2.0,
+    "test_v44_replay.py": 30.0,
+    "test_v44_seed.py": 15.0,
+    "test_v45_ambience.py": 10.0,
+    "test_v45_positional.py": 4.0,
+    "test_v46_feel.py": 3.0,
     "test_weapons.py": 0.1,
 }
 
@@ -251,6 +259,14 @@ FAST_SECONDS = {
     "test_v40_gamepad.py": 1.0,
     "test_v40_rebind.py": 1.0,
     "test_v42_verur.py": 27.0,
+    # ── bylgja 9 (samsetning b9) ──
+    "test_v41_saga.py": 14.0,
+    "test_v43_nesti.py": 2.0,
+    "test_v44_replay.py": 30.0,
+    "test_v44_seed.py": 15.0,
+    "test_v45_ambience.py": 10.0,
+    "test_v45_positional.py": 4.0,
+    "test_v46_feel.py": 3.0,
     "test_weapons.py": 0.2,
 }
 
@@ -281,6 +297,8 @@ SERIAL_FILES = (
     "test_v32_templates.py",         # versta smíði < 30 ms
     "test_v36_amma.py",              # ── bylgja 7 ── blaðran < 3 ms (test_bubble_cached_…)
     "test_v38_sagnakver.py",         # ── bylgja 8 ── Sagnakverið < 3 ms (test_codex_draw_…)
+    "test_v43_nesti.py",             # ── bylgja 9 ── spjöldin hröð (test_panels_draw_inside_and_fast)
+    "test_v46_feel.py",              # ── bylgja 9 ── void < 1,0 ms (test_void_frame_time)
 )
 
 _COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")
