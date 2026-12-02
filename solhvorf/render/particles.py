@@ -47,6 +47,17 @@ PRESETS = {
     "pickup":     dict(spread=60, home=True, colors=("#FFD166",)),
     "boss_death": dict(spread=360, waves=3, wave_ms=400, colors=(_WHITE,)),
     "ambient":    dict(spread=360, colors=(_WHITE,)),             # litur biome (kafli 13)
+    # ── V46 ── átta nýjar forskriftir (tölurnar í content/packs/v46_feel.py; kveikjur
+    # í addons/vfx.py). Rautt er ekki notað.
+    "dust_step":  dict(spread=140, direction=(0, -1), drag=4.0,
+                       colors=("#544C63",)),                      # litur gólfs biome
+    "spark_wall": dict(spread=120, colors=("#FFD166", "#F4EFE2")),
+    "snow_puff":  dict(spread=360, drag=3.0, rise=6.0, colors=("#F4EFE2", "#B9BED0")),
+    "ash_puff":   dict(spread=360, drag=3.0, rise=-8.0, colors=("#555A6E", "#8B90A3")),
+    "ecto":       dict(spread=360, rise=-10.0, colors=("#7FD3E8",)),
+    "bone_chip":  dict(spread=360, rise=40.0, colors=("#F4EFE2", "#B9BED0")),
+    "coin_burst": dict(spread=90, home=True, colors=("#FFD166",)),
+    "heal":       dict(spread=360, rise=-24.0, colors=("#FFF1B8", "#F4EFE2")),
 }
 
 
@@ -280,4 +291,13 @@ class ParticleSystem:
                 continue
             f = life[i] / max_life[i]
             r, g, b = colors[i]
-            fill((int(r * f), int(g * f), int(b * f)), (px, py, s, s))
+            # ── V46 ── klippt á flötinn (venjulegt pygame fyllir of stórt við neikvætt x/y)
+            sw = s
+            sh = s
+            if px < 0:
+                sw += px
+                px = 0
+            if py < 0:
+                sh += py
+                py = 0
+            fill((int(r * f), int(g * f), int(b * f)), (px, py, sw, sh))

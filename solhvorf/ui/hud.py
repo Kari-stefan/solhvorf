@@ -150,6 +150,10 @@ SLOT_KNOT_SIZE = 5
 BOSS_KNOT_CORE = COLORS["heart"]
 BOSS_MARK_ROWS = (1, 3, 5, 3, 1)  # tígull fasamerkis: breidd hverrar raðar í UI-pixlum
 BOSS_MARK_EDGE = COLORS["bg"]     # dökk brún um tígulinn
+# ── V46 ── lítið lýsi: lýsisstikan kippist (dregst saman um 2 px á hæð í 80 ms og aftur
+# á 80 ms, einu sinni) við oil_low
+OIL_TWITCH_MS = 80
+OIL_TWITCH_PX = 2
 
 
 def _guide(key):
@@ -337,6 +341,7 @@ class HUD:
         self._oil_ghost = None              # [upphafsgildi, aldur]
         self._oil_glint = None              # aldur
         self._oil_bump = None               # aldur
+        self._oil_twitch = None             # ── V46 ── aldur kippsins við oil_low
         self._silver_count = None           # [frá, aldur, lengd]
         self._silver_bump = None            # aldur
         self._silver_popup = None           # [n, aldur]
@@ -362,7 +367,7 @@ class HUD:
                         self._heart_shake, self._oil_ghost, self._oil_glint, self._oil_bump,
                         self._silver_count, self._silver_bump, self._silver_popup,
                         self._seal_anim, self._boss_fill, self._boss_ghost,
-                        self._boss_phase_fx, self._banner_in))
+                        self._boss_phase_fx, self._banner_in, self._oil_twitch))
                     or self._hint_animating()
                     or bool(self._deny_slots) or self._oil_deny is not None
                     or self._prompt_deny is not None or self.shadow_active)
@@ -423,6 +428,7 @@ class HUD:
         self._heart_shake = tick(self._heart_shake, HEART_SHAKE_MS)
         self._oil_glint = tick(self._oil_glint, OIL_GLINT_MS)
         self._oil_bump = tick(self._oil_bump, NUMBER_BUMP_MS)
+        self._oil_twitch = tick(self._oil_twitch, 2 * OIL_TWITCH_MS)     # ── V46 ──
         self._silver_bump = tick(self._silver_bump, NUMBER_BUMP_MS)
         self._seal_anim = tick(self._seal_anim, SEAL_ANIM_MS)
         self._banner_in = tick(self._banner_in, BANNER_IN_MS)
@@ -592,6 +598,16 @@ class HUD:
 
     def _on_oil_low(self, **_):
         self.banner(strings.BANNERS["low_oil"])
+        self._oil_twitch = 0.0              # ── V46 ── einn kippur
+
+    def oil_twitch_px(self):
+        """── V46 ── Hve mikið (UI-px, 0 eða 2) lýsisstikan hefur dregist saman á hæð: rís
+        í OIL_TWITCH_PX á OIL_TWITCH_MS og fellur aftur á OIL_TWITCH_MS (á 2 px neti)."""
+        age = self._oil_twitch
+        if age is None:
+            return 0
+        k = age / OIL_TWITCH_MS if age < OIL_TWITCH_MS else 2.0 - age / OIL_TWITCH_MS
+        return _even(max(0.0, min(1.0, k)) * OIL_TWITCH_PX)
 
     def _on_oil_empty(self, **_):
         self.banner(strings.BANNERS["no_oil"])
@@ -1156,6 +1172,10 @@ class HUD:
         inner = rect.inflate(-2 * BORDER_PX, -2 * BORDER_PX)
         frac = max(0.0, min(1.0, self.oil / self.max_oil))
         inner.w = _even(inner.w * frac)                  # V13: heilir UI-pixlar
+        twitch = self.oil_twitch_px()                    # ── V46 ── kippur (innan rammans)
+        if twitch:
+            inner.y += twitch // 2 if twitch > PX else twitch
+            inner.h -= twitch
         return inner
 
     def oil_ghost_rect(self):

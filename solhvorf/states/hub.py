@@ -21,6 +21,13 @@ v3 · V21: `HubState(game, features=None)` hýsir einingar `solhvorf/hub_feature
 `bake_room` á kyrrstæðu myndina, ljós, uppfærsla, teiknilögin, `draw_screen` og eigin
 spjald (`hub.open_panel(panel_id)`, Esc lokar). Án eininga er allt óbreytt.
 
+v3 · V46: baðstofan er ekki lengur eyja í svörtu. Svarta svæðið umhverfis herbergið fær
+torfvegg (strengir og klömbruhleðsla) og timburþil ofan við norðurvegginn út að jöðrum
+skjás, í tveimur litum (SURROUND_COLORS), með sömu dekkingu út að jöðrum og bergmassinn
+(addons/void.py). Myndin er bökuð einu sinni (sameiginleg, eftir stöðu myndavélar) og lögð
+ADD á emissive-lagið utan við mynd herbergisins, þar sem heimurinn er svartur. Heimshnit
+herbergisins og hlutanna breytast ekki.
+
 v3 · V28: sjö vopn. Vopnakistan sýnir fjórar línur í sömu hnitum og áður
 (`weapon_row_rect(i)` er rammi SÝNILEGRAR línu i = 0–3) og skrunar (`weapon_scroll`) svo
 fókusinn sjáist; W/S og músarhjólið færa fókusinn, ▲ og ▼ sjást þegar meira er til.
@@ -89,6 +96,14 @@ ROOM_SEED = 0x5B0F                       # fjalir, kvistir og þil (fast)
 SHADOW_NORTH = (110, 85, 60, 40, 22, 10) # skuggi á gólfi undir norðurvegg (alpha per px-röð)
 SHADOW_SIDE = (80, 50, 26, 10)           # skuggi við hliðarveggi
 FURNITURE_SHADOW = (1, 2, 70)            # skuggi húsgagna: dx, dy, alpha
+# ── V46 ── umgjörð baðstofunnar (svarta svæðið umhverfis herbergið)
+SURROUND_COLORS = ((24, 19, 13), (18, 14, 10))     # torf/timbur og rifur
+SURROUND_MARGIN = 8                      # px utan sýnar (hristingur) sem bakast með
+SURROUND_ROW = 6                         # hæð torfstrengs (px)
+SURROUND_BLOCK = (8, 15)                 # lengd torfhnauss (min, max)
+SURROUND_BOARD = 6                       # breidd fjalar í þilinu (px)
+SURROUND_SEED = 0x7055
+_SURROUND = {}                           # (x, y, w, h) bökunarinnar -> Surface (ein)
 
 SHELF_POS = (22, -13)
 WINDOW_POS = (82, -14)
@@ -489,11 +504,87 @@ class HubRoom:
         self._weapon_glow = {}
         self._patch = None
         self._window_panes = []
+        self._surround = None       # ── V46 ── (Surface, (x, y) í heimshnitum)
 
     # ── Cache ─────────────────────────────────────
     def cache_size(self):
         return (len(self._aurora) + len(self._glows) + len(self._weapon_glow)
-                + (self._base is not None) + (self._image is not None) + (self._patch is not None))
+                + (self._base is not None) + (self._image is not None) + (self._patch is not None)
+                + (self._surround is not None))
+
+    # ── V46 · umgjörðin ───────────────────────────
+    def surround(self, cam):
+        """(mynd, heimsstaða) umgjarðarinnar fyrir myndavélina cam; bökuð einu sinni og
+        aftur aðeins ef myndavélin hefur færst meira en SURROUND_MARGIN."""
+        cur = self._surround
+        if cur is not None:
+            img, (bx, by) = cur
+            m = SURROUND_MARGIN
+            if 0 <= cam[0] - bx <= 2 * m and 0 <= cam[1] - by <= 2 * m:
+                return cur
+        from ..config import VIEW
+        m = SURROUND_MARGIN
+        key = (int(cam[0]) - m, int(cam[1]) - m, VIEW[0] + 2 * m, VIEW[1] + 2 * m)
+        img = _SURROUND.get(key)
+        if img is None:
+            _SURROUND.clear()
+            img = self._bake_surround(key)
+            _SURROUND[key] = img
+        self._surround = (img, (key[0], key[1]))
+        return self._surround
+
+    def _bake_surround(self, key):
+        """Torfveggur og timburþil í tveimur litum; gat þar sem mynd herbergisins er; sama
+        dekking út að jöðrum sýnar og bergmassinn (addons/void.py)."""
+        from ..addons.void import _edge_surface
+        from ..config import VIEW
+        bx, by, w, h = key
+        base, seam = SURROUND_COLORS
+        img = pygame.Surface((w, h))
+        img.fill(base)
+        rng = random.Random(SURROUND_SEED)
+        ox, oy = self.origin
+        rw, rh = self.size
+        line = pygame.draw.line
+        # Torfstrengir: lárétt rifa neðst í hverjum streng; klömbruhleðsla (skáhnausar,
+        # stefnan víxlast milli strengja) og strengir (lengjur) til skiptis.
+        y0 = -((by % SURROUND_ROW + SURROUND_ROW) % SURROUND_ROW)
+        row = (by + y0) // SURROUND_ROW
+        y = y0
+        while y < h:
+            img.fill(seam, (0, y + SURROUND_ROW - 1, w, 1))
+            x = -rng.randrange(SURROUND_BLOCK[1])
+            klombra = row % 3 != 2
+            slope = 1 if row % 2 else -1
+            while x < w:
+                n = rng.randrange(SURROUND_BLOCK[0], SURROUND_BLOCK[1] + 1)
+                if klombra:
+                    for k in range(0, n, 3):
+                        xa = x + k
+                        if slope > 0:
+                            line(img, seam, (xa, y), (xa + SURROUND_ROW - 2, y + SURROUND_ROW - 2))
+                        else:
+                            line(img, seam, (xa + SURROUND_ROW - 2, y), (xa, y + SURROUND_ROW - 2))
+                img.fill(seam, (max(0, x + n - 1), y, 1, SURROUND_ROW - 1))
+                x += n
+            y += SURROUND_ROW
+            row += 1
+        # Timburþil ofan við norðurvegginn (gaflinn), jafnbreitt herberginu.
+        top = oy - by
+        if top > 0:
+            x0, x1 = ox - bx, ox - bx + rw
+            img.fill(base, (max(0, x0), 0, max(0, min(w, x1) - max(0, x0)), top))
+            for x in range(x0, x1, SURROUND_BOARD):
+                if 0 <= x < w:
+                    img.fill(seam, (x, 0, 1, top))
+            img.fill(seam, (max(0, x0), max(0, top - 2), max(0, min(w, x1) - max(0, x0)), 2))
+        # Dekking út að jöðrum sýnar (sama og bergmassinn) og gat fyrir herbergið.
+        img.blit(_edge_surface(tuple(VIEW)), (SURROUND_MARGIN, SURROUND_MARGIN),
+                 special_flags=pygame.BLEND_RGB_MULT)
+        hole = pygame.Rect(ox - bx, oy - by, rw, rh).clip(img.get_rect())
+        if hole.w > 0 and hole.h > 0:
+            img.fill((0, 0, 0), hole)
+        return img
 
     def build(self):
         assets = Entity.assets
@@ -954,6 +1045,8 @@ class HubRoom:
     def draw_emissive(self, surf, cam, alpha):
         if self._image is None:
             return
+        img, (bx, by) = self.surround(cam)          # ── V46 ── umgjörðin (ADD á svart)
+        surf.blit(img, (bx - cam[0], by - cam[1]), special_flags=pygame.BLEND_RGB_ADD)
         self._draw_emissive_room(surf, cam, alpha)
         for feature in self._features():          # V21
             feature.draw_emissive(surf, cam, alpha)

@@ -105,19 +105,23 @@ class RunFeelMixin:
         self.ctx.damage_dealt += amount
         if pos is None or (target is not None and target is self.player):
             return                  # damage sem Sunna tekur sýnir enga tölu
-        if self._setting("damage_numbers", True):
-            self.damage_numbers.spawn(amount, pos, crit)
-        if dot:          # ── V23 ── Sólbruni: aðeins tala, ekkert hit stop, hristingur, agnir né hljóð
-            return
-        if crit:
-            self._apply_feel("crit", pos, target=target)       # ── V22 ──
-            return
         direction = None
         src = None if isinstance(source, str) else getattr(source, "pos", None)
         if src is not None:
             d = Vector2(pos) - Vector2(src)
             if d.length_squared() > 0:
                 direction = d
+        if self._setting("damage_numbers", True):
+            # ── V46 ── samlagning á sömu veru, grá tala með tungli utan ljóss, hliðrun
+            # frá höggstefnu
+            self.damage_numbers.spawn(amount, pos, crit, key=target,
+                                      dark=getattr(target, "lit", None) is False,
+                                      direction=direction)
+        if dot:          # ── V23 ── Sólbruni: aðeins tala, ekkert hit stop, hristingur, agnir né hljóð
+            return
+        if crit:
+            self._apply_feel("crit", pos, target=target)       # ── V22 ──
+            return
         colors = None
         sprite = getattr(target, "sprite", None)
         if self.game is not None and sprite:

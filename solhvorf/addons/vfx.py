@@ -13,6 +13,22 @@ Lög:
 Áhrif uppfærast í update(dt) og frjósa því í hit stop. Ekkert er teiknað á tile
 sem er ekki sýnilegt (run.visible), og án virkra áhrifa er ekkert teiknað.
 Engin ný Surface per ramma: reykhnoðrar eru forteiknaðir í cache (fáir lyklar).
+
+v3 · V46: kveikjur nýju agnaforskriftanna (ParticleSystem run.particles; `PRESETS` í
+render/particles.py, tölur í content/packs/v46_feel.py), lesnar af eigindum veranna:
+- `dust_step`: þungt skref (hreyfistíll HEAVY, eða radíus ≥ HEAVY_RADIUS og hvorki svif né
+  skrið), á skrefi verunnar (þegar göngurammi `anim_dist // stride` skiptir), upplýst og
+  sýnileg; og rykgusa við dyr í biome 1 við room_cleared.
+- `snow_puff` / `ash_puff`: rykgusa við hverjar dyr við room_cleared í biome 2 / 3.
+- `spark_wall`: skot lendir á vegg (projectile_hit_wall), sýnilegt tile.
+- `ecto`: upplýst svífandi vera (HOVER) á ferð, 6/s; aldrei óupplýst.
+- `bone_chip`: enemy_killed á upplýstri veru í flokknum andi (audio/voices.py), eða þurs með
+  þung skref (Haugbúi).
+- `coin_burst`: pickup_taken með kind == "silver" (min(8, amount) agnir) að silfurtákninu.
+- `heal`: hp_changed þegar hp hækkar.
+- `ember` (6) úr lampanum við oil_low.
+Síðasta dráp herbergis (room_cleared): rykgusa við hverjar dyr (slow motion var skorið,
+ákvörðun aðallotu: hann breytti atburðarás eftir hreinsun).
 """
 
 import math
@@ -20,8 +36,13 @@ import random
 
 import pygame
 
+from pygame.math import Vector2
+
+from .. import config
+from ..audio import voices
 from ..config import FLARE, PALETTE, RARITY_COLORS, RUNES, TILE
 from ..render import anim
+from ..ui import layout
 from . import Addon
 
 # ══ Sjónrænir fastar ════════════════════════════════
@@ -197,6 +218,15 @@ BOSS_BURST_MS = 300
 
 GRAVITY = 260.0                 # px/s² fyrir brot og mynt
 
+# ── V46 ── kveikjur nýju agnanna (sjónrænir fastar)
+HEAVY_RADIUS = 9                # vera með þennan radíus eða stærri stígur þungt
+STEP_STYLES_LIGHT = (anim.HOVER, anim.CRAWL)    # svífa / skríða: engin þung skref
+DOOR_GUST_COUNT = 10            # agnir rykgusunnar við hverjar dyr (room_cleared)
+DOOR_GUST_PRESET = {1: "dust_step", 2: "snow_puff", 3: "ash_puff"}
+COIN_BURST_MAX = 8
+OIL_LOW_EMBERS = 6              # lampinn hóstar: ember með count=6
+LAMP_EMBER_OFFSET = (4, -3)     # eins og í runi ef teiknaður rammi gefur engan loga
+
 EMISSIVE = 0
 OVER = 1
 CHAIN = 2                       # ósýnilegt: sendir frá sér áhrif (dauði Boss)
@@ -266,6 +296,14 @@ class VfxAddon(Addon):
         self._last_ppos = None
         self._walk_px = 0.0
         self._was_dash = False
+        self._reset_v46()
+
+    # ── V46 ── ástand kveiknanna (veikt: haldið aðeins um verur sem lifa núna)
+    def _reset_v46(self):
+        self._steps = {}            # vera -> síðasti gönguramminn (anim_dist // stride)
+        self._ecto = {}             # vera -> brot sem safnast (6/s)
+        player = self._player()
+        self._hp = getattr(player, "hp", None)
 
     def _reseed(self):
         ctx = getattr(self.run, "ctx", None)
@@ -286,8 +324,10 @@ class VfxAddon(Addon):
                 ("room_cleared", self._on_room_cleared), ("doors_locked", self._on_doors),
                 ("projectile_hit_wall", self._on_wall), ("projectile_exploded", self._on_blast),
                 ("player_hit", self._on_player_hit), ("player_revived", self._on_revive),
-                ("boss_phase", self._on_boss_phase), ("boss_defeated", self._on_boss_dead)):
+                ("boss_phase", self._on_boss_phase), ("boss_defeated", self._on_boss_dead),
+                ("hp_changed", self._on_hp_v46), ("oil_low", self._on_oil_low_v46)):
             bus.subscribe(event, fn, owner=self)
+        self._reset_v46()
 
     def on_floor(self):
         self.clear()
@@ -297,6 +337,8 @@ class VfxAddon(Addon):
     def on_exit(self):
         self.run.bus.unsubscribe_owner(self)
         self.clear()
+        self._steps = {}
+        self._ecto = {}
 
     # ── Pool ──────────────────────────────────────
     def clear(self):
@@ -558,6 +600,8 @@ class VfxAddon(Addon):
     def _on_killed(self, enemy_id=None, elite=False, lit=True, had_loot=False, pos=None, **_):
         if pos is None:
             return
+        if lit and bones_of(enemy_id) and self.visible(pos.x, pos.y):      # ── V46 ──
+            self._emit("bone_chip", (pos.x, pos.y - self._sprite_h(enemy_id) * 0.3))
         k = ELITE_MULT if elite else 1.0
         h = self._sprite_h(enemy_id)
         cy = pos.y - h * 0.3
@@ -653,6 +697,10 @@ class VfxAddon(Addon):
         if p is None:
             return
         color = PICKUP_COLORS.get(kind, CREAM)
+        if kind == "silver":                                            # ── V46 ──
+            n = min(COIN_BURST_MAX, int(amount or 0))
+            if n > 0:
+                self._emit("coin_burst", (p.x, p.y - 3), count=n, target=self._silver_target())
         self.spawn("glint", (p.x, p.y - 3), GLINT_MS, color=color)
         rng = self.rng
         motes = [(rng.uniform(-4, 4), rng.uniform(8, 14), rng.uniform(0, 6.28))
@@ -706,6 +754,7 @@ class VfxAddon(Addon):
         room = self._room(index)
         if room is None:
             return
+        self._last_kill(room)                                           # ── V46 ──
         cx, cy = room.center_px()
         doors = [((tx + 0.5) * TILE, (ty + 0.5) * TILE)
                  for group in room.doors for (tx, ty) in group]
@@ -736,6 +785,12 @@ class VfxAddon(Addon):
         if pos is None:
             return
         proj = self._find_projectile(pos)
+        if self.visible(pos.x, pos.y):                                  # ── V46 ──
+            v = getattr(proj, "velocity", None)
+            back = None
+            if v is not None and v.length_squared() > 0:
+                back = Vector2(-v.x, -v.y)
+            self._emit("spark_wall", (pos.x, pos.y), direction=back)
         if proj is None or proj.owner != "player":
             return
         color = _proj_color(proj)
@@ -822,6 +877,7 @@ class VfxAddon(Addon):
                 self._run_chain(e)
         self._track_player()
         self._track_projectiles()
+        self._track_creatures(dt)                                       # ── V46 ──
 
     def _run_chain(self, e):
         i, times, offs = e.data
@@ -887,6 +943,105 @@ class VfxAddon(Addon):
                 continue
             self.spawn("trail", (b.x, b.y), TRAIL_MS, color=_proj_color(p), size=0.8,
                        data=[(a.x, a.y, b.x, b.y)])
+
+    # ── V46 · kveikjur nýju agnanna ──────────────
+    def _emit(self, preset, pos, **kw):
+        ps = getattr(self.run, "particles", None)
+        if ps is None:
+            return
+        ps.emit(preset, pos, **kw)
+
+    def _silver_target(self):
+        """Heimsstaða silfurtáknsins í HUD (layout.HUD["silver"]) núna."""
+        cam = getattr(self.run, "camera", None)
+        ox, oy = cam.offset() if cam is not None else (0, 0)
+        rect = pygame.Rect(layout.HUD["silver"]["rect"])
+        scale = config.SCALE
+        return (ox + rect.centerx / scale, oy + rect.centery / scale)
+
+    def _on_hp_v46(self, hp=None, **_):
+        old, self._hp = self._hp, hp
+        if hp is None or old is None or hp <= old:
+            return
+        player = self._player()
+        if player is not None:
+            self._emit("heal", (player.pos.x, player.pos.y - 4))
+
+    def _on_oil_low_v46(self, **_):
+        player = self._player()
+        if player is None:
+            return
+        off = player.lamp_offset() if hasattr(player, "lamp_offset") else None
+        if off is not None:
+            p = (player.pos.x + off[0], player.pos.y + off[1])
+        else:
+            p = (player.pos.x + LAMP_EMBER_OFFSET[0] * getattr(player, "facing", 1),
+                 player.pos.y + LAMP_EMBER_OFFSET[1])
+        self._emit("ember", p, count=OIL_LOW_EMBERS)
+
+    def _last_kill(self, room):
+        """Síðasta dráp herbergis: rykgusa við hverjar dyr (eftir biome)."""
+        biome = self._biome()
+        preset = DOOR_GUST_PRESET.get(biome, DOOR_GUST_PRESET[1])
+        color = self._floor_color() if preset == "dust_step" else None
+        for group in room.doors:
+            if not group:
+                continue
+            x = sum((tx + 0.5) * TILE for tx, _ in group) / len(group)
+            y = sum((ty + 0.5) * TILE for _, ty in group) / len(group)
+            self._emit(preset, (x, y), color=color, count=DOOR_GUST_COUNT)
+
+    def _floor_color(self):
+        ctx = getattr(self.run, "ctx", None)
+        biome = getattr(ctx, "biome", None)
+        col = getattr(biome, "floor", None)
+        return _rgb(col) if col is not None else None
+
+    def _creatures(self):
+        out = [e for e in getattr(self.run, "enemies", ()) or ()]
+        boss = getattr(self.run, "boss", None)
+        if boss is not None:
+            out.append(boss)
+        return out
+
+    def _track_creatures(self, dt):
+        """Þung skref (dust_step á skrefi) og ecto (6/s) eftir eigindum veranna."""
+        if getattr(self.run, "particles", None) is None:
+            self._steps, self._ecto = {}, {}
+            return
+        steps, ecto = {}, {}
+        rate = None
+        color = None
+        for e in self._creatures():
+            if not getattr(e, "alive", False) or getattr(e, "dead", False):
+                continue
+            name = getattr(e, "sprite", None)
+            style = anim.style_of(name)
+            lit = getattr(e, "lit", True) is True
+            moving = bool(getattr(e, "moving", False))
+            if heavy_steps(name, getattr(e, "radius", 0)):
+                stride = anim.STRIDE_PX.get(style, anim.STRIDE_PX[anim.WALK])
+                idx = int(getattr(e, "anim_dist", 0.0) // stride)
+                last = self._steps.get(e)
+                steps[e] = idx
+                if (moving and last is not None and idx != last and lit
+                        and self.visible(e.pos.x, e.pos.y)):
+                    if color is None:
+                        color = self._floor_color()
+                    self._emit("dust_step", (e.pos.x, e.pos.y + e.radius), color=color)
+            elif style == anim.HOVER:
+                if not (moving and lit and self.visible(e.pos.x, e.pos.y)):
+                    continue                    # aldrei óupplýst; safnast ekki upp
+                if rate is None:
+                    from ..render.particles import rate_of
+                    rate = rate_of("ecto")
+                acc = self._ecto.get(e, 0.0) + rate * dt
+                n = int(acc + 1e-9)
+                ecto[e] = acc - n
+                if n > 0:
+                    self._emit("ecto", (e.pos.x, e.pos.y), count=n,
+                               area=(e.pos.x - 3, e.pos.y - 4, 6, 8))
+        self._steps, self._ecto = steps, ecto
 
     # ── Teikning ──────────────────────────────────
     def draw_over(self, surf, cam, alpha):
@@ -1259,6 +1414,26 @@ class VfxAddon(Addon):
                 c = WOOD_DARK if (i < 0 or i >= w or j < 0 or j > 2) else (
                     GOLD if j == 1 else WOOD)
                 surf.set_at((lx + i, ly + j), c)
+
+
+def heavy_steps(name, radius=0):
+    """── V46 ── Stígur veran þungt (dust_step á skrefi)? Hreyfistíll HEAVY, eða radíus ≥
+    HEAVY_RADIUS og hvorki svif né skrið."""
+    style = anim.style_of(name)
+    if style == anim.HEAVY:
+        return True
+    return style not in STEP_STYLES_LIGHT and float(radius or 0) >= HEAVY_RADIUS
+
+
+def bones_of(enemy_id):
+    """── V46 ── Brotna bein úr verunni við dauða (bone_chip)? Andi (audio/voices.py), eða
+    þurs sem stígur þungt (Haugbúi)."""
+    if enemy_id is None:
+        return False
+    cls = voices.voice_class(enemy_id)
+    if cls == voices.ANDI:
+        return True
+    return cls == voices.THURS and anim.style_of(enemy_id) == anim.HEAVY
 
 
 def _land_time(vy, ground):

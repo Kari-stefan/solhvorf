@@ -422,10 +422,25 @@ DMG_NUM_LIFT_PX = 14            # talan byrjar yfir höfði óvinarins (heims-px
 DMG_NUM_OUTLINE = OUTLINE       # 1 px dökk útlína (fyrir skölun), eins og á sprites
 DMG_NUM_CACHE_MAX = 256
 _OUTLINE_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+# ── V46 ── pixel-letur, spretta, samlagning og „helmingur í myrkri“ (sjónrænir fastar)
+DMG_FONT = "stort"              # assets.pixel_font("stort", kvarði)
+DMG_SCALE = 2                   # venjuleg tala: ×2 (einn leturpixill = 2 skjápixlar)
+DMG_CRIT_SCALE = 4              # crit: ×4 (A8: ×3; V13 leyfir aðeins jafna margfaldara)
+DMG_POP_MS = 80                 # fyrstu 80 ms einum margfaldara stærri (×4, crit ×6)
+DMG_POP_STEP = 2
+DMG_MERGE_MS = 250              # högg á sömu veru innan 250 ms leggjast saman
+DMG_SHIFT_PX = 4                # talan hliðrast 4 px (heims-px) frá höggstefnu
+DMG_DARK_COLOR = "#8B90A3"      # PALETTE["g"]: högg á veru utan ljóss
+DMG_MOON = "dmg_moon"           # tunglmerkið (5 × 5) vinstra megin við gráu töluna
+DMG_MOON_GAP = 1                # leturpixlar milli tungls og tölu
+DMG_GRID = 2                    # efra vinstra horn tölunnar er á 2 px neti
 
 
 class DamageNumber:
-    """Ein tala í poolinu: upphæð, staður (heims-px), crit og aldur (ms)."""
+    """Ein tala í poolinu: upphæð, staður (heims-px), crit og aldur (ms).
+
+    V46: `key` (veran sem var hitt; samlagning), `dark` (veran var utan ljóss: grá tala
+    með tungli) og `offset` (hliðrun frá höggstefnu, heims-px)."""
 
     def __init__(self):
         self.amount = 0
@@ -433,14 +448,26 @@ class DamageNumber:
         self.crit = False
         self.age_ms = 0.0
         self.alive = False
+        self.key = None
+        self.dark = False
+        self.offset = Vector2(0, 0)
 
-    def reset(self, amount, pos, crit=False):
+    def reset(self, amount, pos, crit=False, key=None, dark=False, direction=None):
         self.amount = int(amount)
         self.pos = Vector2(pos)
         self.crit = bool(crit)
         self.age_ms = 0.0
         self.alive = True
+        self.key = key
+        self.dark = bool(dark)
+        self.offset = _shift(direction)
         return self
+
+    @property
+    def scale(self):
+        """Kvarði letursins núna: ×2 (crit ×4), einum margfaldara stærri fyrstu 80 ms."""
+        base = DMG_CRIT_SCALE if self.crit else DMG_SCALE
+        return base + (DMG_POP_STEP if self.age_ms < DMG_POP_MS else 0)
 
     @property
     def t(self):
@@ -462,11 +489,25 @@ class DamageNumber:
 
     @property
     def color(self):
+        if self.dark:
+            return DMG_DARK_COLOR
         return COLORS["focus"] if self.crit else UI["text"]
 
     def world_pos(self):
         """Miðja tölunnar í heims-px."""
-        return Vector2(self.pos.x, self.pos.y - DMG_NUM_LIFT_PX - self.rise)
+        return Vector2(self.pos.x + self.offset.x,
+                       self.pos.y + self.offset.y - DMG_NUM_LIFT_PX - self.rise)
+
+
+def _shift(direction):
+    """V46: hliðrun tölunnar, DMG_SHIFT_PX í höggstefnu (frá árásaraðila); 0 án stefnu."""
+    if direction is None:
+        return Vector2(0, 0)
+    d = Vector2(direction)
+    ls = d.length_squared()
+    if ls <= 1e-12:
+        return Vector2(0, 0)
+    return d * (DMG_SHIFT_PX / math.sqrt(ls))
 
 
 class DamageNumbers:
@@ -474,6 +515,8 @@ class DamageNumbers:
 
     Texti er teiknaður einu sinni í cache eftir (tala, stærð, litur) og skalaður
     × SCALE með nearest-skölun, svo hann fái sama pixlaútlit og heimurinn.
+    V46: pixel-letrið „stort“ (×2, crit ×4, einum margfaldara stærra fyrstu 80 ms),
+    samlagning högga á sömu veru og grá tala með tungli á veru utan ljóss.
     """
 
     def __init__(self, assets):
@@ -489,12 +532,24 @@ class DamageNumbers:
     def entries(self):
         return list(self.pool.active)
 
-    def spawn(self, amount, pos, crit=False):
-        """Ný tala; fullt pool endurnýtir þá elstu (kafli 24)."""
+    def spawn(self, amount, pos, crit=False, key=None, dark=False, direction=None):
+        """Ný tala; fullt pool endurnýtir þá elstu (kafli 24).
+
+        V46: með `key` (veran) og lifandi tölu með sama `key` yngri en DMG_MERGE_MS
+        bætist upphæðin við hana (crit ef annað hvort er crit, grá aðeins ef bæði högg
+        voru í myrkri) og líftími hennar byrjar aftur; án `key` engin samlagning."""
+        if key is not None:
+            for num in self.pool.active:
+                if num.alive and num.key is key and num.age_ms < DMG_MERGE_MS:
+                    num.amount += int(amount)
+                    num.crit = num.crit or bool(crit)
+                    num.dark = num.dark and bool(dark)
+                    num.age_ms = 0.0
+                    return num
         num = self.pool.acquire(steal=lambda n: True)
         if num is None:
             return None
-        return num.reset(amount, pos, crit)
+        return num.reset(amount, pos, crit, key=key, dark=dark, direction=direction)
 
     def update(self, dt):
         """Óskalaður tími: tölurnar halda áfram í hit stop."""
@@ -503,32 +558,59 @@ class DamageNumbers:
             num.age_ms += ms
             if num.age_ms >= DMG_NUM["life_ms"]:
                 num.alive = False
+                num.key = None          # V46: heldur ekki í veru sem er horfin
         self.pool.release_dead()
 
     def clear(self):
         for num in self.pool.active:
             num.alive = False
+            num.key = None
         self.pool.release_dead()
 
-    def image(self, amount, size, color):
-        key = (int(amount), int(size), color)
+    def image(self, amount, size, color, scale=None, moon=False):
+        """Mynd tölunnar (í cache): pixel-letrið „stort“ í 1 px með 1 px útlínu, stækkuð
+        heiltölusinnum (`scale`; sjálfgefið ×2, crit-stærð ×4). `moon`: tunglmerkið
+        vinstra megin (högg í myrkri)."""
+        if scale is None:
+            scale = DMG_CRIT_SCALE if size >= DMG_NUM["crit_size"] else DMG_SCALE
+        scale = int(scale)
+        key = (int(amount), int(size), color, scale, bool(moon))
         img = self._cache.get(key)
         if img is not None:
             return img
         if len(self._cache) >= DMG_NUM_CACHE_MAX:
             self._cache.clear()
-        font = self.assets.font(size)
+        font = self.assets.pixel_font(DMG_FONT, 1)
         text = str(int(amount))
         body = font.render(text, False, pygame.Color(color))
         edge = font.render(text, False, pygame.Color(DMG_NUM_OUTLINE))
         w, h = body.get_size()
-        small = pygame.Surface((w + 2, h + 2), pygame.SRCALPHA)
+        icon = None
+        mx = 0
+        if moon:
+            try:
+                icon = self.assets.sprite(DMG_MOON, outline=False)
+            except KeyError:
+                icon = None
+            if icon is not None:
+                mx = icon.get_width() + DMG_MOON_GAP
+                h = max(h, icon.get_height())
+        small = pygame.Surface((mx + w + 2, h + 2), pygame.SRCALPHA)
         small.fill((0, 0, 0, 0))
+        ty = 1 + (h - body.get_height()) // 2
+        if icon is not None:
+            iy = 1 + (h - icon.get_height()) // 2
+            mask = pygame.mask.from_surface(icon)
+            dark = mask.to_surface(setcolor=pygame.Color(DMG_NUM_OUTLINE),
+                                   unsetcolor=(0, 0, 0, 0))
+            for ox, oy in _OUTLINE_OFFSETS:
+                small.blit(dark, (1 + ox, iy + oy))
+            small.blit(icon, (1, iy))
         for ox, oy in _OUTLINE_OFFSETS:
-            small.blit(edge, (1 + ox, 1 + oy))
-        small.blit(body, (1, 1))
-        img = pygame.transform.scale(small, (small.get_width() * SCALE,
-                                             small.get_height() * SCALE))
+            small.blit(edge, (1 + mx + ox, ty + oy))
+        small.blit(body, (1 + mx, ty))
+        img = pygame.transform.scale(small, (small.get_width() * scale,
+                                             small.get_height() * scale))
         self._cache[key] = img
         return img
 
@@ -542,9 +624,11 @@ class DamageNumbers:
             a = num.alpha
             if a <= 0:
                 continue
-            img = self.image(num.amount, num.size, num.color)
+            img = self.image(num.amount, num.size, num.color, scale=num.scale, moon=num.dark)
             x, y = self.screen_pos(num, cam)
             rect = img.get_rect(center=(round(x), round(y)))
+            rect.x -= rect.x % DMG_GRID          # V46: á 2 px neti viðmótsins
+            rect.y -= rect.y % DMG_GRID
             if a < ALPHA_MAX:
                 img.set_alpha(a)
                 surf.blit(img, rect)

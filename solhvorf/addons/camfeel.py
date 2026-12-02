@@ -10,12 +10,22 @@ skrefi. Framsýnin er LOOK_FACTOR × (aim − pos), svo með kyrra mús er þett
 ítrun L = k(d + L) sem er samdráttur (k < 1) og sest á L = k·d / (1 − k) (eða á
 klemmuna). Þegar framsýnin hefur sest breytist offset() ekki og aim er nákvæmlega
 heimspunkturinn undir bendlinum.
+
+v3 · V46: myndavélin að miðju herbergis. Þegar Sunna er í herbergi sem er minna en sýnin á
+ás er mark myndavélarinnar á þeim ás 0,5 × Sunna + 0,5 × miðja herbergis (`room_pull`);
+framsýnin (mest LOOK_MAX_PX, klemmd eins og áður) og bakslagið leggjast ofan á. Togið er
+hluti af framsýnarmarkinu (`camera.look_target`), svo Camera nálgast það mjúklega, læstur
+salur hunsar það og klemmun við jaðra hæðar gildir eins og áður. Í göngum og prufuherbergi
+er togið 0 (myndavélin fylgir Sunnu eins og áður). Togið er fast meðan Sunna stendur kyrr,
+svo föst-punkts ítrunin hér að ofan helst samdráttur og miðun hittir punktinn undir bendlinum.
 """
 
 import math
 
 from pygame.math import Vector2
 
+from ..config import TILE, VIEW
+from ..core.camera import LOOK_MAX_PX
 from . import Addon
 
 # ── Sjónrænir fastar (ekki spilun) ──
@@ -27,6 +37,26 @@ KICK_DASH_PX = 2.0          # Dash (í Dash-stefnu)
 KICK_BLAST_PX = 3.0         # sprenging og dauði Elite (frá miðju)
 KICK_BOSS_PX = 5.0          # fasaskipti og dauði Boss
 KICK_BOSS_FALLBACK = (0.0, -1.0)   # stefna ef Boss er ekki til (upp)
+ROOM_PULL = 0.5             # ── V46 ── hlutur miðju herbergis í marki myndavélarinnar
+
+
+def room_pull(room, pos, view=VIEW):
+    """── V46 ── Tog að miðju herbergis (heims-px): á hvorum ás þar sem herbergið (innra
+    gólf) er minna en sýnin, ROOM_PULL × (miðja − Sunna); annars 0."""
+    if room is None or pos is None:
+        return Vector2(0, 0)
+    cx = (room.x + room.w / 2) * TILE
+    cy = (room.y + room.h / 2) * TILE
+    px = ROOM_PULL * (cx - pos[0]) if room.w * TILE < view[0] else 0.0
+    py = ROOM_PULL * (cy - pos[1]) if room.h * TILE < view[1] else 0.0
+    return Vector2(px, py)
+
+
+def _clamp(vec, limit):
+    ls = vec.length_squared()
+    if ls > limit * limit:
+        return vec * (limit / math.sqrt(ls))
+    return vec
 
 
 def look_target(aim, pos):
@@ -53,6 +83,7 @@ class CamFeelAddon(Addon):
 
     # ── Líftími ───────────────────────────────────
     def on_enter(self):
+        self._jump = True               # ── V46 ── togið gildir strax í fyrsta ramma
         bus = self.run.bus
         if bus is None:
             return
@@ -64,6 +95,9 @@ class CamFeelAddon(Addon):
         bus.subscribe("boss_phase", self._on_boss, owner=self)
         bus.subscribe("boss_defeated", self._on_boss, owner=self)
 
+    def on_floor(self):
+        self._jump = True               # ── V46 ── ný hæð: myndavélin rennur ekki að miðjunni
+
     def on_exit(self):
         bus = self.run.bus
         if bus is not None:
@@ -74,7 +108,29 @@ class CamFeelAddon(Addon):
         player = getattr(self.run, "player", None)
         if cam is None or player is None:
             return
-        cam.set_look(look_target(getattr(player, "aim", None), player.pos))
+        look = look_target(getattr(player, "aim", None), player.pos)
+        pull = self._pull(player)
+        if pull.x == 0.0 and pull.y == 0.0:
+            cam.set_look(look)
+        else:
+            # ── V46 ── framsýnin klemmd eins og í set_look; togið leggst við (óklemmt)
+            cam.look_target = _clamp(Vector2(look), LOOK_MAX_PX) + pull
+        if getattr(self, "_jump", False):
+            # Ný hæð eða nýtt run: togið (ekki framsýnin) er komið strax, svo myndin renni
+            # ekki að miðju herbergis í byrjun.
+            self._jump = False
+            if cam.locked is None and (pull.x or pull.y):
+                cam.look = Vector2(pull)
+                cam.prev_look = Vector2(pull)
+
+    def _pull(self, player):
+        run = self.run
+        if getattr(run, "test_room", False):
+            return Vector2(0, 0)
+        floor = getattr(run, "floor", None)
+        if floor is None or not hasattr(floor, "room_at"):
+            return Vector2(0, 0)
+        return room_pull(floor.room_at(player.pos), player.pos)
 
     # ── Hjálp ─────────────────────────────────────
     def _kick(self, direction, px):
