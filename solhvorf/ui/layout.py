@@ -180,6 +180,19 @@ VICTORY_BUTTONS = {
     "btn_menu": {"rect": (790, 620, 220, 52)},
     "btn_again": {"rect": (1050, 620, 220, 52)},
 }
+# ── V41 ── sigurskjár: sólarupprásin ein á skjánum fyrstu 4 s; svo rennur yfirlitið inn
+# frá hægri brún og endar í hægri þriðjungi (rect: x 853–1253, y 140–600). Titill, orsök,
+# tafla, silfur, „Nýtt“ og „NÆST“ eru innan rammans; hnapparnir (VICTORY_BUTTONS) og seed
+# (GAME_OVER["seed"]) halda sínum stað.
+VICTORY_SUMMARY = {
+    "rect": (853, 140, 400, 460),
+    "title": {"pos": (1053, 164), "size": 44, "align": "center"},
+    "cause": {"pos": (1053, 200), "size": 22, "align": "center"},
+    "stats": {"rect": (853, 218, 400, 160), "size": 24},
+    "silver": {"pos": (1053, 398), "size": 28, "align": "center"},
+    "ach": {"pos": (1053, 424), "size": 18, "align": "center", "line_h": 20, "max_lines": 2},
+    "next": {"rect": (853, 462, 400, 138)},
+}
 
 # ── v3 · V20: staðfesting ofan á pásu (ConfirmState) ──
 CONFIRM = {

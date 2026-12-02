@@ -28,6 +28,11 @@ v3 · V20: lokaskjár sem kennir og selur næsta run (VictoryState erfir það a
 - „Nýtt“ í reitnum `ach` (`new_items`): opnanir runsins (V21, `game.unlocks`), afrek sem
   opnuðust, ný met, annars afrekið sem færðist mest.
 Lokaskjárinn þolir að nýju lyklar `summary` vanti (próf búa það til sjálf).
+
+v3 · V41: mynd banamanns les grunn-sprite þess sem drap (`killer_sprite_name`: vera í
+ENEMIES, Boss í BOSSES, Elite-afbrigði með eigið grid eða grunnvera afbrigðisins);
+upptök án sprite fá enga mynd. Rammarnir koma úr `LAYOUT` (VictoryState: yfirlitið í
+hægri þriðjungi). „Aðalvalmynd“ rennur inn (`render/transitions.slide`).
 """
 
 import math
@@ -297,6 +302,23 @@ def new_line(items, unlocks=()):
     return strings.GAME_OVER["new"].format(items=joined)
 
 
+# ── V41: mynd þess sem drap ──────────────────────
+def killer_sprite_name(killed_by):
+    """Grunn-sprite upptakanna `killed_by`: eigið grid (vera í ENEMIES, Boss í BOSSES eða
+    Elite-afbrigði V25 með eigið grid), annars grid grunnverunnar afbrigðisins
+    (`config.ELITE_VARIANTS[id]["base"]`); None fyrir upptök án sprite (t.d. "lava")."""
+    if not killed_by:
+        return None
+    name = str(killed_by)
+    if name in SPRITES or name in EXTRA_SPRITES:
+        return name
+    variant = (getattr(config, "ELITE_VARIANTS", None) or {}).get(name)
+    base = variant.get("base") if isinstance(variant, dict) else None
+    if base and (base in SPRITES or base in EXTRA_SPRITES):
+        return base
+    return None
+
+
 def kept_silver(silver):
     """Silfur sem er lagt inn eftir dauða: int(silver × SILVER["kept_on_death"])."""
     return int(silver * SILVER["kept_on_death"])
@@ -395,6 +417,7 @@ class GameOverState(GameState):
     cause_color = UI["text_dim"]       # VictoryState: ljósari (á björtum himni)
     REVEAL = REVEAL_GAME_OVER
     silver_ghost_alpha = SILVER_GHOST_ALPHA
+    LAYOUT = L                          # ── V41 ── VictoryState: yfirlit í hægri þriðjungi
 
     def __init__(self, game=None):
         super().__init__(game)
@@ -435,6 +458,7 @@ class GameOverState(GameState):
     def exit(self):
         """Minni (bylgja 8): skyndiminni skjásins tæmt þegar hann hættir."""
         clear_cache()
+        self._killer = None                 # ── V41 ── mynd banamanns losuð líka
 
     def run_ended_data(self):
         """Gögn run_ended (result, time_s, silver, biome); biome er hæðin sem náðist (1–3)."""
@@ -506,8 +530,9 @@ class GameOverState(GameState):
         self.game.open_hub()
 
     def _to_menu(self):
+        from ..render import transitions
         from .main_menu import MainMenuState
-        self.game.fade()
+        transitions.slide(self.game, -1)            # ── V41 ── rennsli (120 ms)
         self.game.stack.switch(MainMenuState(self.game))
 
     def _again(self):
@@ -640,7 +665,7 @@ class GameOverState(GameState):
         k = self.reveal_of("title")
         if k <= 0:
             return
-        spec = L["title"]
+        spec = self.LAYOUT["title"]
         if self._title_glow is None:
             glow, _ = glow_text(self.game.assets, self.title_text(), spec["size"], UI["text"],
                                 TITLE_GLOW_COLOR, TITLE_GLOW_SPREAD, 1)
@@ -655,13 +680,13 @@ class GameOverState(GameState):
 
     def draw_cause(self, surf):
         k = self.reveal_of("cause")
-        self.heading(surf, self.cause_text(), L["cause"], self.cause_color, 255 * k)
+        self.heading(surf, self.cause_text(), self.LAYOUT["cause"], self.cause_color, 255 * k)
 
     def draw_stats(self, surf):
         k = self.reveal_of("panel")
         if k <= 0:
             return
-        spec = L["stats"]
+        spec = self.LAYOUT["stats"]
         rect = pygame.Rect(spec["rect"])
         # Spjaldið opnast lóðrétt út frá miðju.
         h = max(UI_PX, int(rect.h * k) // UI_PX * UI_PX)
@@ -700,12 +725,13 @@ class GameOverState(GameState):
             text = text.replace(str(final), str(shown), 1)
         key, img = self._silver_img
         if key != text:
-            img = self._render_text(text, L["silver"]["size"], COLORS["focus"])
+            img = self._render_text(text, self.LAYOUT["silver"]["size"], COLORS["focus"])
             self._silver_img = (text, img)
-        self.blit_text(surf, img, L["silver"]["pos"], L["silver"].get("align", "center"), alpha)
+        spec = self.LAYOUT["silver"]
+        self.blit_text(surf, img, spec["pos"], spec.get("align", "center"), alpha)
 
     def draw_seed(self, surf):
-        self.heading(surf, self.seed_text(), L["seed"], UI["text_dim"])
+        self.heading(surf, self.seed_text(), self.LAYOUT["seed"], UI["text_dim"])
 
     def draw_buttons(self, surf):
         assets = self.game.assets
@@ -730,14 +756,18 @@ class GameOverState(GameState):
 
     # ── V20: mynd banamanns ───────────────────────
     def killer_grid(self):
-        name = self.summary.get("killed_by")
+        name = self.killer_sprite()
         if not name:
             return None
         return SPRITES.get(name) or EXTRA_SPRITES.get(name)
 
+    def killer_sprite(self):
+        """── V41 ── grunn-sprite þess sem drap (`killer_sprite_name`), eða None."""
+        return killer_sprite_name(self.summary.get("killed_by"))
+
     def cause_rect(self):
         """Rammi orsakarlínunnar eins og hún er teiknuð (heading → blit_text)."""
-        spec = L["cause"]
+        spec = self.LAYOUT["cause"]
         img = self.text_image(self.cause_text(), spec["size"], self.cause_color)
         rect = img.get_rect()
         rect.center = spec["pos"]
@@ -751,15 +781,15 @@ class GameOverState(GameState):
             return None
         rows = grid["grid"]
         w, h = len(rows[0]), len(rows)
-        box = L["killer"]["box"]
+        box = self.LAYOUT["killer"]["box"]
         k = max(1, box // max(w, h))
         rect = pygame.Rect(0, 0, w * k, h * k)
-        rect.right = self.cause_rect().left - L["killer"]["gap"]
-        rect.centery = L["cause"]["pos"][1]
+        rect.right = self.cause_rect().left - self.LAYOUT["killer"]["gap"]
+        rect.centery = self.LAYOUT["cause"]["pos"][1]
         return rect
 
     def _killer_image(self, rect):
-        name = self.summary.get("killed_by")
+        name = self.killer_sprite()
         if self._killer is None or self._killer[0] != (name, rect.size):
             src = self.game.assets.sprite(name, outline=False)
             img = pygame.transform.scale(src, rect.size)     # eigið eintak (set_alpha)
@@ -779,7 +809,7 @@ class GameOverState(GameState):
 
     # ── V20: hliðarspjöldin ───────────────────────
     def side_width(self):
-        return L["next"]["rect"][2] - 2 * S["pad"]
+        return self.LAYOUT["next"]["rect"][2] - 2 * S["pad"]
 
     def advice_lines(self):
         """Ráðið brotið í 18 px línur innan spjaldsins; [] ef ekkert ráð."""
@@ -851,11 +881,11 @@ class GameOverState(GameState):
         out = []
         goal_lines = self.goal_lines()
         if goal_lines:
-            out.append(("next", L["next"]["rect"], G["next_title"], goal_lines, -1))
+            out.append(("next", self.LAYOUT["next"]["rect"], G["next_title"], goal_lines, -1))
         advice = self.advice_lines()
         if advice:
             lines = [(line, UI["text"], False) for line in advice]
-            out.append(("advice", L["advice"]["rect"], G["advice_title"], lines, 1))
+            out.append(("advice", self.LAYOUT["advice"]["rect"], G["advice_title"], lines, 1))
         self._panels = (goals, out)
         return out
 
@@ -877,7 +907,7 @@ class GameOverState(GameState):
         k = self.reveal_of("ach")
         if k <= 0:
             return
-        self.heading(surf, text, L["ach"], UI["text"], 255 * k)
+        self.heading(surf, text, self.LAYOUT["ach"], UI["text"], 255 * k)
 
     # ── Lampinn, reykurinn og augun ───────────────
     def _lamp_origin(self):

@@ -249,7 +249,7 @@ class PauseState(GameState):
     def _do_to_menu(self):
         from .main_menu import MainMenuState
         self._end_run()
-        self.game.fade()
+        self.game.slide(-1) if hasattr(self.game, "slide") else self.game.fade()   # ── V41 ──
         self.game.stack.pop()
         self.game.stack.switch(MainMenuState(self.game))
 

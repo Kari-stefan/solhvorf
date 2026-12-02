@@ -23,6 +23,12 @@ og kyrr lög eru teiknuð einu sinni (cache).
 v3 · V36: með `game.gating` fer „Í baðstofuna“ í eftirmálann (`states/epilogue.py`) eftir
 fyrsta sigur („sol“) og eftir sigur á Skammdegi 13 („threttandinn“), hvorn einu sinni
 (`meta/story.epilogue_variant`); eftirmálinn fer svo í baðstofuna. Annars beint þangað.
+
+v3 · V41: sólarupprásin er ein á skjánum fyrstu SUNRISE_MS (4 s; REVEAL_VICTORY byrjar
+við 4000 ms, seed kemur með spjaldinu). Svo rennur yfirlitið (titill, orsök, tafla,
+„NÆST“, silfur, „Nýtt“) inn frá hægri brún á SUMMARY_SLIDE_MS í 2 px þrepum og endar í
+hægri þriðjungi (`layout.VICTORY_SUMMARY`: x 853–1253, y 140–600); hnapparnir halda
+stað sínum (`layout.VICTORY_BUTTONS`). Sunna og Amma eru ×4 á hlaðinu.
 """
 
 import math
@@ -31,11 +37,11 @@ import random
 import pygame
 
 from .. import strings
-from ..config import COLORS, PALETTE, SILVER, UI
+from ..config import COLORS, PALETTE, SILVER, UI, WINDOW
 from ..sprites import EXTRA_SPRITES
 from ..ui import layout
 from ..ui.widgets import draw_text_spec, mix
-from .game_over import L, GameOverState
+from .game_over import GameOverState, wrap_lines
 from .main_menu import (AURORA_BANDS, MOUNTAIN, MOUNTAIN_BACK, MOUNTAIN_BACK_COLOR,
                         MOUNTAIN_COLOR, MOUNTAIN_FAR, MOUNTAIN_RIDGE_COLOR,
                         SKY_HORIZON_COLOR, SKY_HORIZON_MIX, _aurora_band, _ridge_y,
@@ -147,7 +153,7 @@ SMOKE_DRIFT = 46                       # vindurinn ber reykinn til vinstri (frá
 SMOKE_R = (2, 9)
 SMOKE_COLOR = "#C9BFC8"
 PEOPLE = (("amma", 268, 670), ("sunna", 316, 674))   # (sprite, miðja x, fætur y)
-PEOPLE_SCALE = 3
+PEOPLE_SCALE = 4                       # ── V41 ── (var 3)
 PEOPLE_NIGHT_MULT = (90, 92, 120)
 
 # v3 · V20 (ákvörðun aðallotu): hnapparnir þrír hægra megin, í sömu röð og á Game over
@@ -163,18 +169,25 @@ BIRD_FLAP_HZ = 3.0
 BIRD_WRAP = 1500
 
 # ── Yfirlitið kemur inn eftir sólarupprás ──
+# ── V41 ── sólarupprásin ein á skjánum fyrstu SUNRISE_MS (4 s); yfirlitið á eftir
 REVEAL_VICTORY = {
-    "title": (1700, 900),
-    "cause": (2500, 500),
-    "panel": (3800, 280),
-    "rows": (3950, 170, 300),
-    "silver": (5000, 900),
-    "buttons": (5300, 100, 300),
+    "title": (4000, 300),
+    "cause": (4100, 300),
+    "panel": (4000, 280),
+    "rows": (4300, 170, 280),
+    "silver": (5500, 900),
+    "buttons": (5800, 100, 300),
     # v3 · V20: spjaldið „NÆST“ og reiturinn „Nýtt“ (ekkert „RÁÐ ÖMMU“ á sigurskjá)
     "side": (4300, 140, 320),
     "ach": (5200, 400),
 }
 SILVER_GHOST = 24                       # silfurlínan er dauf áður en talningin hefst
+
+# ── V41 ── yfirlitið rennur inn frá hægri brún (2 px þrep) og endar í hægri þriðjungi
+SUMMARY_FROM_MS = 4000                  # ekkert yfirlit fyrr (sólin ein á skjánum)
+SUMMARY_SLIDE_MS = 300
+LAYOUT_VICTORY = dict(layout.GAME_OVER)
+LAYOUT_VICTORY.update({k: v for k, v in layout.VICTORY_SUMMARY.items() if k != "rect"})
 
 # ── Texti á himninum ──
 TEXT_OUTLINE_PX = 2               # stór texti (titillinn)
@@ -183,6 +196,7 @@ TEXT_OUTLINE_BIG_SIZE = 48        # leturstærð sem fær breiðari útlínu
 TEXT_OUTLINE_COLOR = COLORS["bg"]
 _OUTLINE_OFFSETS = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
 UI_PX = 2
+WINDOW_W = WINDOW[0]
 
 # ── Grid pakkans er í sprites.py (EXTRA_SPRITES, kafli P14) ──
 GRIDS = {name: EXTRA_SPRITES[name] for name in ("f_baer",)}
@@ -388,6 +402,7 @@ class VictoryState(GameOverState):
     cause_color = UI["text"]
     REVEAL = REVEAL_VICTORY
     silver_ghost_alpha = SILVER_GHOST
+    LAYOUT = LAYOUT_VICTORY                 # ── V41 ──
 
     def __init__(self, game=None):
         super().__init__(game)
@@ -489,7 +504,67 @@ class VictoryState(GameOverState):
     def draw_title(self, surf):
         k = self.reveal_of("title")
         dy = int(round((1.0 - k) * 12 / UI_PX)) * UI_PX
-        self.heading(surf, self.title_text(), L["title"], UI["text"], 255 * k, dy=dy)
+        self.heading(surf, self.title_text(), self.LAYOUT["title"], UI["text"], 255 * k, dy=dy)
+
+    # ── V41: yfirlitið ────────────────────────────
+    def summary_dx(self):
+        """Hliðrun yfirlitsins til hægri (px, 2 px þrep): None fyrir SUMMARY_FROM_MS (ekkert
+        teiknað), svo frá breidd rammans (utan skjás) niður í 0 á SUMMARY_SLIDE_MS."""
+        t = self.anim_ms - SUMMARY_FROM_MS
+        if t < 0:
+            return None
+        k = min(1.0, t / SUMMARY_SLIDE_MS)
+        k = 1.0 - (1.0 - k) ** 3
+        x0 = layout.VICTORY_SUMMARY["rect"][0]
+        dx = int((WINDOW_W - x0) * (1.0 - k)) // UI_PX * UI_PX
+        return dx
+
+    def draw(self, surf, alpha):
+        self.draw_background(surf)
+        dx = self.summary_dx()
+        if dx is not None:
+            w, h = surf.get_size()
+            target = surf if dx <= 0 else (surf.subsurface((dx, 0, w - dx, h)) if dx < w
+                                           else None)
+            if target is not None:
+                self.draw_title(target)
+                self.draw_cause(target)
+                self.draw_killer(target)
+                self.draw_stats(target)
+                self.draw_side(target)
+                self.draw_silver(target)
+                self.draw_new(target)
+        self.draw_seed(surf)
+        self.draw_buttons(surf)
+
+    def draw_seed(self, surf):
+        """Seed kemur með spjaldinu (ekki á meðan sólin er ein á skjánum)."""
+        k = self.reveal_of("panel")
+        if k > 0:
+            self.heading(surf, self.seed_text(), self.LAYOUT["seed"], UI["text_dim"], 255 * k)
+
+    def new_lines(self):
+        """„Nýtt“ brotið í línur innan rammans (mest max_lines)."""
+        text = self.new_text()
+        if not text:
+            return []
+        spec = self.LAYOUT["ach"]
+        font = self.game.assets.font(spec["size"])
+        width = layout.VICTORY_SUMMARY["rect"][2] - 2 * UI_PX
+        return wrap_lines(font, text, width)[:spec.get("max_lines", 2)]
+
+    def draw_new(self, surf):
+        lines = self.new_lines()
+        if not lines:
+            return
+        k = self.reveal_of("ach")
+        if k <= 0:
+            return
+        spec = self.LAYOUT["ach"]
+        x, y = spec["pos"]
+        for i, line in enumerate(lines):
+            line_spec = dict(spec, pos=(x, y + i * spec.get("line_h", 20)))
+            self.heading(surf, line, line_spec, UI["text"], 255 * k)
 
     # ── Teikning ──────────────────────────────────
     def _layers(self, size):

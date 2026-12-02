@@ -78,6 +78,7 @@ from ..entities.props import Altar, Barrel, Brazier, Chest, Gate, Npc, RuneStone
 from ..guide import GuideDirector
 from ..render.fx import DamageNumbers, PostFX, low_hp
 from ..render.lighting import LightMap
+from ..render import transitions                    # ── V41 ── iris og spjald hæðar
 from ..render.particles import ParticleSystem
 from ..runes.manager import RuneManager
 from ..ui import layout
@@ -314,8 +315,10 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if self.addons.addons:
             self._apply_rune_stats()        # lampinn fær modify_stat viðbótanna strax
         self._floor_hooks()
+        self._first_floor_card()            # ── V41 ──
 
     def exit(self):
+        transitions.release()               # ── V41 ── maski iris losaður
         self.addons.on_exit()
         self.ctx.rune_manager.clear()
         if self.hud is not None:
@@ -774,7 +777,10 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
     def _do_next_floor(self):
         self._pending_next_floor = False
         if self.ctx.next_biome():
-            self.game.fade(TIMING["stair_fade_ms"])
+            # ── V41 ── iris lokast á Sunnu, spjald hæðar, iris opnast á nýju hæðinni
+            # (aðeins teikning: render/transitions.py; fading og _fade_ms óbreytt)
+            transitions.fade(self.game, TIMING["stair_fade_ms"],
+                             iris=transitions.player_point(self), card=self.floor_card())
             self.load_floor()
         else:
             self._finish_run_victory()
@@ -871,7 +877,35 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._death_ms = 0.0
         self._death_summary = self.summary(killed_by=source_id)
         self.fx.set_low_hp(False)
-        self.fx.fade_out(TIMING["game_over_fade_ms"])
+        # ── V41 ── iris lokast á lampann (sama alpha-ferli fade_out_alpha)
+        transitions.fade_out(self.fx, TIMING["game_over_fade_ms"],
+                             iris=self._death_iris_point())
+
+    # ── V41 ── skipti milli hæða og dauði ──────────
+    def floor_card(self):
+        """(hæð, biome-id) spjaldsins milli hæða (render/transitions.build_card)."""
+        return (int(self.ctx.biome_index), self.ctx.biome.id)
+
+    def _death_iris_point(self):
+        """Skjástaða lampans við dauðann (miðja Sunnu ef enginn logi), eða None."""
+        if self.player is None or getattr(self, "camera", None) is None:
+            return None
+        return transitions.lamp_point(self)
+
+    def _first_floor_card(self):
+        """Spjald 1. hæðar (upphafshæðar) í upphafi runs: aðeins með game.gating (venjulegur
+        leikur og --fresh), svo próf og --smoke teikni eins og áður."""
+        game = self.game
+        if game is None or self.test_room or getattr(game, "gating", False) is not True:
+            return
+        fx = getattr(game, "fx", None)
+        if fx is None or not transitions._accepts(fx.start_fade, "iris"):
+            return
+        snapshot = getattr(fx, "_fade_snapshot", None)
+        if snapshot is None:
+            snapshot = game.screen.copy()
+        fx.start_fade(snapshot, TIMING["stair_fade_ms"],
+                      iris=transitions.player_point(self), card=self.floor_card())
 
     def abandon(self, full_silver=False):
         """Runið endar sem "abandoned" (leiknum lokað eða „Hætta í runi“, kafli 21):

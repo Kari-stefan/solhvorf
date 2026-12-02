@@ -4,6 +4,10 @@ Býr til öll sprites (eitt grid úr sprites.py í einu) og svo öll hljóð (ef
 game.audio er virkt), EITT atriði í hverju update, og sýnir titilinn og
 hleðslustiku sem fyllist. Tekur ekki við inntaki. Þegar allt er búið: on_done
 ef gefið, annars fade og MainMenuState.
+
+v3 · V41: í fyrsta sinn (`intro.should_play`: `game.gating` og `runs_started == 0`) fer
+hleðslan í upphafsatriðið (IntroState) í stað aðalvalmyndarinnar; annars rennur
+aðalvalmyndin inn (`render/transitions.slide`, 120 ms).
 """
 
 import time
@@ -92,8 +96,16 @@ class BootState(GameState):
         if self.on_done is not None:
             self.on_done()
             return
+        # ── V41 ── upphafsatriðið í fyrsta sinn (gating og runs_started == 0), annars
+        # rennur aðalvalmyndin inn (render/transitions.slide)
+        from .intro import IntroState, should_play
+        if should_play(self.game):
+            self.game.fade()
+            self.game.stack.switch(IntroState(self.game))
+            return
+        from ..render import transitions
         from .main_menu import MainMenuState
-        self.game.fade()
+        transitions.slide(self.game, 1)
         self.game.stack.switch(MainMenuState(self.game))
 
     def _title_layers(self, assets):
