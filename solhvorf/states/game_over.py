@@ -500,8 +500,14 @@ class GameOverState(GameState):
         return strings.GAME_OVER["silver"].format(n=self.silver_amount())
 
     def seed_text(self):
-        """„seed 20261221“ (kafli 13: seed sést á lokaskjá)."""
-        return strings.GAME_OVER["seed"].format(seed=self.summary.get("seed", ""))
+        """„seed 20261221“ (kafli 13: seed sést á lokaskjá). ── V44 ── með nafni
+        endurspilunarskrárinnar: „seed 20261221 · endurspilun 20261221-214233_20261221_death.replay“."""
+        text = strings.GAME_OVER["seed"].format(seed=self.summary.get("seed", ""))
+        rec = getattr(self.game, "replay_recorder", None)
+        name = getattr(rec, "last_name", None) if rec is not None else None
+        if name:
+            text += " · " + strings.SEED_UI["replay"].format(name=name)
+        return text
 
     def stat_rows(self):
         """Fimm línur (heiti, gildi): Tími, Hæð, Kills, Damage, Rúnir."""

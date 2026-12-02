@@ -17,7 +17,8 @@ TIME_DECIMALS = 1              # time_s í run-sögu: einn aukastafur (dæmið �
 FIRST_BIOME = 1
 # Lyklar færslu í run-sögu, í röð kafla 18/25.
 HISTORY_KEYS = ("date", "weapon", "result", "biome_reached", "rooms_cleared", "time_s",
-                "kills", "silver", "runes", "seed", "killed_by")
+                "kills", "silver", "runes", "seed", "killed_by", "mode")     # ── V44 ── mode
+MODE_NORMAL = "normal"         # ── V44 ── Game.run_mode: "normal" / "seed" (V49: "practice")
 
 
 def biome_index(biome):
@@ -47,6 +48,7 @@ class StatsTracker:
         if not isinstance(save_data.get("run_history"), list):
             save_data["run_history"] = []
         self.current = None          # færsla runsins í smíðum
+        self.run_mode = MODE_NORMAL  # ── V44 ── Game.start_run setur; lesið í run_started
         if events is not None:
             sub = events.subscribe
             for event, fn in (
@@ -76,9 +78,10 @@ class StatsTracker:
 
     # ── Run í smíðum ──────────────────────────────
     @staticmethod
-    def _new_entry(weapon=None, seed=None):
+    def _new_entry(weapon=None, seed=None, mode=MODE_NORMAL):
         return {"weapon": weapon, "seed": seed, "kills": 0, "rooms_cleared": 0,
-                "runes": [], "biome_reached": FIRST_BIOME, "killed_by": None}
+                "runes": [], "biome_reached": FIRST_BIOME, "killed_by": None,
+                "mode": mode}                                       # ── V44 ──
 
     def _run(self):
         if self.current is None:
@@ -98,7 +101,7 @@ class StatsTracker:
         s["runs_started"] += 1
         if weapon is not None:
             _bump(s["runs_by_weapon"], weapon)
-        self.current = self._new_entry(weapon, seed)
+        self.current = self._new_entry(weapon, seed, self.run_mode or MODE_NORMAL)   # ── V44 ──
         self._reach(FIRST_BIOME)
 
     def _on_floor_entered(self, biome=None, **_):
@@ -149,7 +152,8 @@ class StatsTracker:
     def _on_rune_taken(self, rune_id=None, **_):
         self._run()["runes"].append(rune_id)
 
-    def _on_run_ended(self, result=DEFAULT_RESULT, time_s=0.0, silver=0, biome=None, **_):
+    def _on_run_ended(self, result=DEFAULT_RESULT, time_s=0.0, silver=0, biome=None, mode=None,
+                      **_):
         s = self.stats
         time_s = float(time_s or 0.0)
         silver = int(silver or 0)
@@ -157,12 +161,13 @@ class StatsTracker:
         s["playtime_s"] += time_s
         self._reach(biome_index(biome))
         run = self._run()
+        mode = mode or run.get("mode") or MODE_NORMAL                   # ── V44 ──
         if result == VICTORY:
             s["runs_won"] += 1
             if run["weapon"] is not None:
                 _bump(s["wins_by_weapon"], run["weapon"])
             best = s.get("best_time_s")
-            if best is None or time_s < best:
+            if mode == MODE_NORMAL and (best is None or time_s < best):   # ── V44 ──
                 s["best_time_s"] = time_s
         entry = {
             "date": iso_now(self.now),
@@ -176,6 +181,7 @@ class StatsTracker:
             "runes": list(run["runes"]),
             "seed": run["seed"],
             "killed_by": run["killed_by"] if result == DEATH else None,
+            "mode": mode,                                               # ── V44 ──
         }
         history = self.history
         history.insert(0, entry)

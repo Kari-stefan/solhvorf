@@ -178,7 +178,7 @@ def test_history_entry_keys_and_values(env):
     assert e == {"date": "2026-12-21T16:42:10", "weapon": "slongva", "result": "death",
                  "biome_reached": 2, "rooms_cleared": 3, "time_s": 644.2, "kills": 2,
                  "silver": 131, "runes": ["sol", "tyr", "reid"], "seed": 20261221,
-                 "killed_by": "jolakottur"}
+                 "killed_by": "jolakottur", "mode": "normal"}       # v3 · V44: mode
 
 
 def test_history_newest_first_and_capped(env):

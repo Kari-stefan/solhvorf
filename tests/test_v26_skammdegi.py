@@ -606,17 +606,17 @@ def test_gating_opens_when_announced():
 
 
 def test_history_tag_only_above_0():
-    """Færsla run-sögunnar fær "skammdegi": n aðeins á stigi ≥ 1 (stig 0: 11 lyklar);
-    úrslitadálkur Tölfræði sýnir „Sigur · 3“."""
+    """Færsla run-sögunnar fær "skammdegi": n aðeins á stigi ≥ 1 (stig 0: 12 lyklar,
+    v3 · V44 bætti `mode` við þá 11 sem voru); úrslitadálkur Tölfræði sýnir „Sigur · 3“."""
     from solhvorf.states.stats import StatsState
     game = _new_game()
     _victory(game)
     entry = game.save_data["run_history"][0]
-    assert "skammdegi" not in entry and len(entry) == 11
+    assert "skammdegi" not in entry and len(entry) == 12
     set_level(game, 3)
     _victory(game)
     entry = game.save_data["run_history"][0]
-    assert entry["skammdegi"] == 3 and len(entry) == 12
+    assert entry["skammdegi"] == 3 and len(entry) == 13
     emit(game, "run_started", weapon="atgeir", seed=5)
     emit(game, "run_ended", result="death", time_s=100.0, silver=0, biome=1)
     assert game.save_data["run_history"][0]["skammdegi"] == 3

@@ -23,7 +23,8 @@ from solhvorf.config import FIXED_DT, KEYS, WINDOW, WORLD
 from expected_counts import EXPECTED
 
 NEW_DEFAULTS = {"hints": True, "auto_pause": True, "crosshair": True, "mute_unfocused": True,
-                "flash": 1.0, "clear_warnings": False, "telegraph_blink": True}
+                "flash": 1.0, "clear_warnings": False, "telegraph_blink": True,
+                "record": True}                                 # v3 · V44: „Skrá spilun“
 LEIKUR = ["hints", "auto_pause", "crosshair", "mute_unfocused"]
 ADGENGI = ["flash", "clear_warnings", "telegraph_blink"]
 HOLD_FRAMES_2000 = 120          # 2000 ms í FIXED_DT-skrefum (1/60 s)
@@ -258,9 +259,9 @@ def test_tabs_q_e_and_click():
         assert w.rect == row_rect(i)
     tap(game, "e")
     assert s.tab == "leikur"
-    assert s.keys == LEIKUR + ["reset_save"]
+    assert s.keys == LEIKUR + ["record", "reset_save"]          # v3 · V44 (X36): „Skrá spilun“
     assert [type(w) for w in s.widgets[:4]] == [Toggle] * 4
-    assert isinstance(s.widgets[4], Button)
+    assert isinstance(s.widgets[5], Button)
     assert [w.rect for w in s.widgets[:4]] == [row_rect(i) for i in range(4)]
     assert [w.value for w in s.widgets[:4]] == [True] * 4
     tap(game, "e")
@@ -282,7 +283,7 @@ def test_tabs_q_e_and_click():
     game = run_game()
     s = open_settings(game, context="pause")
     tap(game, "e")
-    assert s.tab == "leikur" and s.keys == LEIKUR
+    assert s.tab == "leikur" and s.keys == LEIKUR + ["record"]  # v3 · V44 (X36)
     s.open_reset()
     assert not s.reset_open
 
