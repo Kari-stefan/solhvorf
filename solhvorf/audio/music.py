@@ -35,6 +35,10 @@ v3 · V30 (lögin sjö, Boss-ástönd og forsmíði):
   svo `prefetch(FLOOR_PREFETCH[hæð])` (Boss hæðarinnar og næsta svæði) og, þegar
   Boss-lag fer af stað, BOSS_PREFETCH (lagið á eftir honum).
 
+v3 · V45: stofnar verða til gegnum `AudioManager.make_sound` (víxlað í steríó þegar
+mixerinn hefur tvær rásir); `loaded_bytes()` og MAX_LOADED_BYTES telja áfram mono-sýni
+(`tests/test_v30_music.py` festir töluna), svo steríó tvöfaldar raunminni laganna.
+
 Þessi eining flytur ekki inn pygame við innflutning (`dump.py` notar smíðina og
 blöndurnar án pygame); MusicPlayer flytur það inn þegar hann spilar.
 """
@@ -596,6 +600,11 @@ class MusicPlayer:
         return {n: stems[n] for n in names if n in stems}
 
     def _make_sound(self, pcm):
+        """Stofn → pygame.mixer.Sound; V45: gegnum AudioManager.make_sound (víxlað í steríó
+        þegar mixerinn hefur tvær rásir). loaded_bytes telur áfram mono-sýnin."""
+        make = getattr(self.audio, "make_sound", None)
+        if make is not None:
+            return make(pcm)
         return _pygame().mixer.Sound(buffer=pcm)
 
     def waiting(self):

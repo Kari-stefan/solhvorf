@@ -66,9 +66,33 @@ v3 · V37 (raddir vera og Bossa, `voices.py`):
 - `set_shadow(fjarlægð_px eða None)` (RunState í hverjum ramma): urrið `v_skuggabaldur` á
   rás 7 með styrk sfx × master × fade × `voices.growl_gain`; meðan það hljómar þegir
   `heartbeat` (sem fer aftur af stað ef Sunna á enn eitt líf þegar urrið hættir).
+
+v3 · V45 (umhverfishljóð, ducking og staðsett hljóð; tölurnar í `policy.py`):
+- Steríó: mixerinn fær AUDIO["channels"] (lesið við `init`, svo próf geta sett 2).
+  `sounds.build` skilar áfram mono; `make_sound` víxlar sýnunum í tvær rásir þegar mixerinn
+  er steríó (líka tilbrigði og stofnar tónlistar, `MusicPlayer._make_sound`).
+- Umhverfi: lykkja svæðisins á rás 6 (policy.AMB_BY_BIOME eftir `floor_entered`,
+  `amb_badstofa` eftir `set_track("badstofa")`, þögn í aðalvalmynd og á sigurskjá); skipt
+  á AMB_SWITCH_MS (sú gamla út á helmingnum, sú nýja inn á hinum; ekkert spilar: þögn í
+  fyrri helmingnum). `set_fire_distance(px eða None)` (RunState í hverjum ramma):
+  snarkið (policy.FIRE_ID = amb_badstofa) á rás 8 með styrk policy.fire_gain. Umhverfið fylgir sfx × master, pásunni
+  (× PAUSE_GAIN) og ducking.
+- Ducking: hljóð í policy.DUCK_IDS (þegar `play` ræsir þau) lækka rásir 0–6 og 8 um
+  DUCK_DB í lengd hljóðsins + DUCK_TAIL_MS, með DUCK_RAMP_MS rampi. Rás 7 fer ekki niður.
+- Fókus: eftir `init` dofnar allt á FOCUS_FADE_MS eftir `pause()` áður en
+  `pygame.mixer.pause()` er kallað, og kemur aftur á FOCUS_FADE_MS eftir `resume()`
+  (`unpause()`). Án `init` (ekkert hljómar) gerist það strax eins og í V09.
+- Staðsett hljóð: `set_listener(staða_Sunnu, miðja_myndavélar)` (RunState í hverjum
+  ramma) og `play_at(id, pos)`, sem setur staðsetninguna og kallar `self.play(id)` (ein
+  breyta, svo `_m9_record_play` sjái öll köll). Rásin fær (v × vinstri, v × hægri) úr
+  policy.stereo_gains; `settings["mono"]` (og mono mixer) gefur vinstri == hægri.
+  `_refresh_volumes` heldur (vinstri, hægri) hverrar staðsettrar rásar (`_pans`).
+  Handföng atburða nota `play_at` þegar gögnin hafa `pos`; `set_shadow(fjarlægð, pos)`
+  gefur urrinu á rás 7 pan.
 """
 
 import random
+from array import array
 
 import pygame
 
@@ -82,6 +106,9 @@ from .music import FLOOR_PREFETCH, LOK, VICTORY_TRACK                     # v3 �
 MUSIC_CHANNEL = policy.DRONE_CHANNEL
 BOSS_CHANNEL = policy.BOSS_CHANNEL
 RESERVED_CHANNELS = policy.RESERVED_CHANNELS
+AMBIENT_CHANNEL = policy.AMBIENT_CHANNEL            # v3 · V45
+FIRE_CHANNEL = policy.FIRE_CHANNEL
+AMB_CHANNELS = (AMBIENT_CHANNEL, FIRE_CHANNEL)
 CROSSFADE_MS = 1000.0                # skipt milli dróna: út á fyrri helmingi, inn á seinni
 MUSIC_FADE_MS = CROSSFADE_MS / 2
 BOSS_FADE_OUT_MS = 1000.0            # Boss-lagið dofnar út þegar hann deyr
@@ -89,9 +116,33 @@ RUN_END_FADE_MS = 1000.0             # tónlist og Boss-lag dofna út í lok run
 MS_PER_S = 1000.0
 GAIN_EPS = 1e-9
 TIME_EPS_MS = 1e-6
-MIXER_FORMAT = (AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"])
+MIXER_FORMAT = (AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"])   # við innflutning
 SETTING_DEFAULTS = {"master_volume": 1.0, "sfx_volume": 1.0, "music_volume": 1.0,
-                    "muted": False}
+                    "muted": False, "mono": False}          # v3 · V45: mono (B10)
+
+
+def mixer_format():
+    """v3 · V45: snið mixersins eins og AUDIO segir NÚNA (próf geta sett channels = 2)."""
+    return (AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"])
+
+
+def to_stereo(samples):
+    """v3 · V45: mono array('h') → víxlað steríó (sama sýni í báðum rásum)."""
+    if not isinstance(samples, array) or samples.typecode != "h":
+        samples = array("h", samples)
+    out = array("h", bytes(4 * len(samples)))
+    out[0::2] = samples
+    out[1::2] = samples
+    return out
+
+
+def _set_lr(ch, volume, pan):
+    """v3 · V45: styrkur rásar × (vinstri, hægri); jafnt → eitt gildi (pan af)."""
+    left, right = pan
+    if left == right:
+        ch.set_volume(volume * left)
+    else:
+        ch.set_volume(volume * left, volume * right)
 DROP_REASONS = ("retrigger", "max_same", "priority", "muted")
 # Snið línu í report_lines() þar til strings.SMOKE_REPORT["sound_line"] er komið inn
 # (samsetning bylgju 1); sama texti.
@@ -241,6 +292,21 @@ class AudioManager:
         self._growl = None               # styrkur urrsins (voices.growl_gain) eða None
         self._heart_wanted = False       # Sunna á eitt líf (hp_changed)
         self._fade_out = {}              # id → (klukka_ms, lengd_ms): brella dofnar og þagnar
+        # v3 · V45: steríó, staðsett hljóð, ducking, umhverfi og fókus
+        self._inited = False             # init() tókst (fókus-fade aðeins þá)
+        self._listener = None            # (x, y) Sunnu
+        self._center = None              # (x, y) miðja myndavélarinnar
+        self._next_pos = None            # staðsetning næsta play (play_at)
+        self._pans = {}                  # rás.id → (vinstri, hægri) staðsettrar brellu
+        self._duck_t0 = None             # klukka_ms: ducking hófst (rampurinn niður)
+        self._duck_t1 = 0.0              # klukka_ms: ducking hættir (rampurinn upp)
+        self._amb_want = None            # lykkja svæðisins sem á að hljóma (rás 6)
+        self._amb_start_ms = None        # klukka_ms þegar hún fer af stað
+        self._fire = None                # styrkur snarks á rás 8 (policy.fire_gain) eða None
+        self._growl_pan = None           # (vinstri, hægri) urrsins á rás 7
+        self._focus = 1.0                # fókus-fade (1 = allt heyrist)
+        self._focus_target = 1.0
+        self._mixer_paused = False       # pygame.mixer.pause() hefur verið kallað
         self.player = MusicPlayer(self) if self.enabled else None
         if self.enabled and events is not None:
             self._subscribe(events)
@@ -257,6 +323,9 @@ class AudioManager:
         self._plays = []
         self._music_on = None
         self._boss_on = False
+        self._pans = {}                                # v3 · V45
+        self._amb_want = self._amb_start_ms = None
+        self._fire = None
         player, self.player = self.player, None        # v3 · V15
         if player is not None:
             try:
@@ -266,17 +335,18 @@ class AudioManager:
 
     # ── Mixer og hleðsla ──────────────────────────
     def init(self):
-        """Mixer í 22050 Hz, −16 bita, mono, buffer 512, policy.mixer_channels() rásir
-        og RESERVED_CHANNELS fráteknar; annars null-hamur."""
+        """Mixer í 22050 Hz, −16 bita, AUDIO["channels"] rásir (V45: steríó), buffer 512,
+        policy.mixer_channels() rásir og RESERVED_CHANNELS fráteknar; annars null-hamur."""
         if not self.enabled:
             return False
         try:
             mixer = pygame.mixer
-            if mixer.get_init() != MIXER_FORMAT:
+            fmt = mixer_format()
+            if mixer.get_init() != fmt:
                 mixer.quit()
                 mixer.init(AUDIO["sample_rate"], AUDIO["bits"], AUDIO["channels"],
                            AUDIO["buffer"], allowedchanges=0)
-            if mixer.get_init() != MIXER_FORMAT:
+            if mixer.get_init() != fmt:
                 self._disable("format")                 # ── V18 ──
                 return False
             mixer.set_num_channels(policy.mixer_channels())
@@ -284,14 +354,35 @@ class AudioManager:
         except Exception as exc:
             self._disable(repr(exc))                    # ── V18 ──
             return False
+        self._inited = True                              # v3 · V45
         return True
+
+    def make_sound(self, samples):
+        """v3 · V45: pygame.mixer.Sound úr mono sýnum (array('h')); víxlað í steríó þegar
+        mixerinn hefur tvær rásir. MusicPlayer notar þetta líka fyrir stofna."""
+        if self._mixer_stereo():
+            samples = to_stereo(samples)
+        return pygame.mixer.Sound(buffer=samples)
+
+    def release_build_cache(self):
+        """v3 · V45 (minni): mono-sýnin í sounds._cache (og tilbrigðin) eru afrit af því sem
+        er komið í mixerinn; BootState kallar þetta þegar öll hljóð eru hlaðin. Ekkert í
+        leiknum les þau aftur (analysis, dump og próf smíða aftur ef þau þurfa)."""
+        if self.enabled and self.sounds:
+            sounds.clear_cache()
+
+    @staticmethod
+    def _mixer_stereo():
+        """True ef mixerinn (eins og hann er núna) hefur tvær rásir eða fleiri."""
+        fmt = pygame.mixer.get_init()
+        return bool(fmt) and fmt[2] >= 2
 
     def load(self, sound_id, samples):
         """Hljóðið (og tilbrigði þess, V22) í mixerinn; villa → null-hamur."""
         if not self.enabled:
             return False
         try:
-            self.sounds[sound_id] = pygame.mixer.Sound(buffer=samples)
+            self.sounds[sound_id] = self.make_sound(samples)
             self._load_variants(sound_id)
         except Exception as exc:
             self._disable(repr(exc))                    # ── V18 ──
@@ -303,13 +394,13 @@ class AudioManager:
         eitt sett per biome (STEP_LP_HZ) og variants["step"] er sett biome sem gildir."""
         if not sounds.variant_count(sound_id):
             return
-        make = pygame.mixer.Sound
+        make = self.make_sound                           # v3 · V45: steríó
         if sound_id == sounds.STEP_ID:
-            self._step_sets = {b: [make(buffer=s) for s in sounds.build_variants(sound_id, b)]
+            self._step_sets = {b: [make(s) for s in sounds.build_variants(sound_id, b)]
                                for b in sounds.STEP_LP_HZ}
             self._apply_step_biome()
             return
-        self.variants[sound_id] = [make(buffer=s) for s in sounds.build_variants(sound_id)]
+        self.variants[sound_id] = [make(s) for s in sounds.build_variants(sound_id)]
 
     def _apply_step_biome(self):
         sets = self._step_sets
@@ -350,27 +441,42 @@ class AudioManager:
         music × master × gain stofnsins × pása. Brellur: sfx × master × gain færslunnar,
         mest 1,0; rás undir RESERVED_CHANNELS fær aldrei styrk brellu."""
         try:
-            mv = self._music_volume() * self._duck
+            duck = self._duck_gain()                         # v3 · V45: ducking …
+            focus = self._focus                              # … og fókus-fade
+            mv = self._music_volume() * self._duck * duck * focus
             pygame.mixer.Channel(MUSIC_CHANNEL).set_volume(mv * self._music_gain)
             if self.player is None or not self.player.owns_perc_channel():   # V30
                 pygame.mixer.Channel(BOSS_CHANNEL).set_volume(mv * self._boss_gain)
             if self.player is not None:
                 self.player.refresh_volumes(mv)
-            sv = self._sfx_volume()
+            sv = self._sfx_volume() * focus
             top = policy.MAX_CHANNEL_VOLUME
             fades = self._fade_out
+            pans = self._pans
             for entry in self._plays:
                 ch = entry[_CH]
-                if ch.id < RESERVED_CHANNELS:
+                cid = ch.id
+                if cid < RESERVED_CHANNELS:
                     continue
                 g = entry[_GAIN]
                 if fades and entry[_ID] in fades:               # v3 · V37
                     g *= self._fade_gain(entry[_ID])
-                ch.set_volume(min(top, sv * g))
+                pan = pans.get(cid) if pans else None           # v3 · V45
+                if pan is None:
+                    ch.set_volume(min(top, sv * g))
+                else:
+                    _set_lr(ch, min(top, sv * g), pan)
+            amb = self._duck * duck                          # V45: pása og ducking
             for ch_id, loop in self._loops.items():          # v3 · V22: sfx × master × fade
                 if loop["on"]:                               # V37: × scale (urrið)
-                    pygame.mixer.Channel(ch_id).set_volume(
-                        min(top, sv * loop["gain"] * loop.get("scale", 1.0)))
+                    v = min(top, sv * loop["gain"] * loop.get("scale", 1.0))
+                    if ch_id in AMB_CHANNELS:
+                        v *= amb
+                    pan = loop.get("pan")
+                    if pan is None:
+                        pygame.mixer.Channel(ch_id).set_volume(v)
+                    else:
+                        _set_lr(pygame.mixer.Channel(ch_id), v, pan)
         except Exception:
             self._disable()
 
@@ -441,7 +547,12 @@ class AudioManager:
                 return
             gain = min(policy.BOOST_MAX_GAIN, gain * policy.BOOST_STEP_GAIN)
             self._plays[idx] = (sid, ch, end, snd, gain)
-            ch.set_volume(min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume() * gain))
+            v = min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume() * self._focus * gain)
+            pan = self._pans.get(ch.id)                  # v3 · V45
+            if pan is None:
+                ch.set_volume(v)
+            else:
+                _set_lr(ch, v, pan)
             return
 
     def play(self, sound_id):
@@ -450,6 +561,7 @@ class AudioManager:
         Hver beiðni um þekkta brellu er talin í requests; sú sem fer ekki af stað er
         talin í dropped eftir ástæðu. V22: hljóð með tilbrigði spilar eitt þeirra
         (_pick_variant) og sounds[sound_id] vísar á það."""
+        pos, self._next_pos = self._next_pos, None      # v3 · V45: play_at
         if not self.enabled:
             return False
         snd = self.sounds.get(sound_id)
@@ -479,13 +591,22 @@ class AudioManager:
             cid = ch.id
             self._plays = [e for e in self._plays if e[_CH].id != cid]
             snd = self._pick_variant(sound_id, snd)          # v3 · V22
-            ch.set_volume(min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume()))
+            v = min(policy.MAX_CHANNEL_VOLUME, self._sfx_volume() * self._focus)
+            pan = self._pan_for(pos)                         # v3 · V45
+            ch.set_volume(v)
             ch.play(snd)
+            if pan is None:
+                self._pans.pop(cid, None)
+            else:
+                self._pans[cid] = pan
+                _set_lr(ch, v, pan)              # eftir play: SDL hreinsar pan við nýja spilun
             length_ms = snd.get_length() * MS_PER_S
         except Exception:
             self._disable()
             return False
         self._plays.append((sound_id, ch, self.clock_ms + length_ms, snd, 1.0))
+        if sound_id in policy.DUCK_IDS:                  # v3 · V45: ducking
+            self._start_duck(length_ms)
         self._fade_out.pop(sound_id, None)               # v3 · V37
         self._last_play_ms[sound_id] = self.clock_ms
         self.last_channel = ch
@@ -510,6 +631,133 @@ class AudioManager:
         chosen = options[k]
         self.sounds[sound_id] = chosen
         return chosen
+
+    # ── Staðsett hljóð (v3 · V45, B8) ─────────────
+    def play_at(self, sound_id, pos):
+        """Eins og play(sound_id), með staðsetningu `pos` (x, y í heiminum): styrkur eftir
+        fjarlægð frá hlustandanum og pan eftir miðju myndavélarinnar. Kallar self.play,
+        svo play haldi einni breytu. pos None: play."""
+        if pos is None:
+            return self.play(sound_id)
+        self._next_pos = pos
+        try:
+            return self.play(sound_id)
+        finally:
+            self._next_pos = None
+
+    def set_listener(self, pos, center=None):
+        """Hlustandinn: staða Sunnu og miðja myndavélarinnar (RunState í hverjum ramma);
+        None: enginn (play_at spilar þá án staðsetningar)."""
+        if pos is None:
+            self._listener = self._center = None
+            return
+        self._listener = (float(pos[0]), float(pos[1]))
+        c = pos if center is None else center
+        self._center = (float(c[0]), float(c[1]))
+
+    def _pan_for(self, pos):
+        """(vinstri, hægri) fyrir hljóð á `pos`, eða None (ekkert pos eða enginn
+        hlustandi). mono-stillingin og mono mixer: vinstri == hægri."""
+        if pos is None or self._listener is None:
+            return None
+        mono = bool(self.settings.get("mono")) or not self._mixer_stereo()
+        return policy.stereo_gains(pos, self._listener, self._center, mono)
+
+    def channel_pan(self, channel):
+        """(vinstri, hægri) margfaldarar staðsettrar brellu á rásinni (rás eða númer),
+        eða None (próf og mælingar)."""
+        cid = channel if isinstance(channel, int) else channel.id
+        return self._pans.get(cid)
+
+    # ── Ducking (v3 · V45) ────────────────────────
+    def _duck_level(self, now):
+        """Hlutfall dúkkunar (0 = ekkert, 1 = fullt DUCK_DB) á klukku `now`."""
+        t0 = self._duck_t0
+        if t0 is None:
+            return 0.0
+        ramp = policy.DUCK_RAMP_MS
+        if now <= self._duck_t1:
+            return min(1.0, max(0.0, (now - t0) / ramp))
+        return max(0.0, 1.0 - (now - self._duck_t1) / ramp)
+
+    def _duck_gain(self):
+        f = self._duck_level(self.clock_ms)
+        if f <= 0.0 and self._duck_t0 is not None and self.clock_ms > self._duck_t1:
+            self._duck_t0 = None
+        return 1.0 - (1.0 - policy.DUCK_GAIN) * f
+
+    def _start_duck(self, length_ms):
+        """Tónlist og umhverfi lækka um DUCK_DB í length_ms + DUCK_TAIL_MS; rampurinn
+        heldur áfram frá núverandi stöðu ef dúkkun er þegar í gangi."""
+        now = self.clock_ms
+        end = now + float(length_ms) + policy.DUCK_TAIL_MS
+        f = self._duck_level(now)
+        active = self._duck_t0 is not None and f > 0.0
+        self._duck_t0 = now - f * policy.DUCK_RAMP_MS
+        self._duck_t1 = max(self._duck_t1, end) if active else end
+
+    # ── Umhverfi (v3 · V45) ───────────────────────
+    def _set_ambient(self, loop_id):
+        """Lykkja svæðisins á rás 6 (None: þögn): sú gamla dofnar út á fyrri helmingi
+        AMB_SWITCH_MS, sú nýja fer af stað þegar hann er liðinn og dofnar inn á hinum."""
+        if not self.enabled:
+            return
+        if loop_id is not None and loop_id not in self.sounds:
+            loop_id = None
+        if loop_id == self._amb_want:
+            return
+        self._amb_want = loop_id
+        half = policy.AMB_SWITCH_MS / 2.0
+        cur = self._loops.get(AMBIENT_CHANNEL)
+        if cur is not None and cur["target"] > 0.0:
+            self.set_loop(AMBIENT_CHANNEL, None, half)
+        self._amb_start_ms = None if loop_id is None else self.clock_ms + half
+
+    def _update_ambient(self):
+        at = self._amb_start_ms
+        if at is None or self.clock_ms + TIME_EPS_MS < at:
+            return
+        self._amb_start_ms = None
+        if self._amb_want is not None:
+            self.set_loop(AMBIENT_CHANNEL, self._amb_want, policy.AMB_SWITCH_MS / 2.0)
+
+    def ambient_on(self):
+        """id lykkju svæðisins sem á að hljóma (rás 6), eða None."""
+        return self._amb_want
+
+    def set_fire_distance(self, dist_px):
+        """Fjarlægð næsta logandi eldstæðis frá Sunnu í px (None: ekkert). Snarkið á
+        rás 8 (policy.FIRE_ID) með styrk policy.fire_gain (1,0 við eldstæðið, 0 við FIRE_RANGE_PX).
+        Kallað í hverjum ramma: gerir aðeins það sem breytist."""
+        if not self.enabled or policy.FIRE_ID not in self.sounds:
+            return
+        if dist_px is None:
+            if self._fire is None:
+                return
+            self._fire = None
+            if self.loop_on(FIRE_CHANNEL) == policy.FIRE_ID:
+                self.set_loop(FIRE_CHANNEL, None, policy.FIRE_FADE_MS)
+            return
+        self._fire = policy.fire_gain(dist_px)
+        loop = self._loops.get(FIRE_CHANNEL)
+        if loop is None or loop["id"] != policy.FIRE_ID or loop["target"] < 1.0:
+            self.set_loop(FIRE_CHANNEL, policy.FIRE_ID, policy.FIRE_FADE_MS)
+            loop = self._loops.get(FIRE_CHANNEL)
+        if loop is not None:
+            loop["scale"] = self._fire
+
+    # ── Fókus gluggans (v3 · V45: fade) ───────────
+    def _update_focus(self, ms):
+        target = self._focus_target
+        if self._focus != target:
+            step = ms / policy.FOCUS_FADE_MS if policy.FOCUS_FADE_MS > 0 else 1.0
+            if self._focus > target:
+                self._focus = max(target, self._focus - step)
+            else:
+                self._focus = min(target, self._focus + step)
+        if self._paused and self._focus <= 0.0 and not self._mixer_paused:
+            self._mixer_paused = True
+            pygame.mixer.pause()
 
     # ── Tónlist ───────────────────────────────────
     def set_music(self, loop_id):
@@ -624,6 +872,8 @@ class AudioManager:
         ms = float(dt) * MS_PER_S
         self.clock_ms += ms
         try:
+            if self._focus != self._focus_target or (self._paused and not self._mixer_paused):
+                self._update_focus(ms)                   # v3 · V45
             if self._delayed:                            # v3 · V30
                 self._run_delayed()
             self._clean_plays()
@@ -633,6 +883,8 @@ class AudioManager:
             self._update_boss(ms)
             if self._loops:                              # v3 · V22
                 self._update_loops(ms)
+            if self._amb_start_ms is not None:           # v3 · V45
+                self._update_ambient()
             self._keep_loops()
             if self.player is not None:                # v3 · V15: smíði og stofnar
                 self.player.update(ms / MS_PER_S, paused=self._paused)
@@ -658,6 +910,11 @@ class AudioManager:
         self._growl = None                             # v3 · V37
         self._heart_wanted = False
         self._fade_out = {}
+        self._pans = {}                                # v3 · V45
+        self._duck_t0, self._duck_t1 = None, 0.0
+        self._amb_want = self._amb_start_ms = None
+        self._fire = None
+        self._growl_pan = None
         try:
             if self.player is not None:
                 self.player.stop()
@@ -761,6 +1018,10 @@ class AudioManager:
 
     def _set_track(self, track_id):
         self.track = track_id
+        if track_id == policy.AMB_HUB_TRACK:                 # v3 · V45: umhverfi
+            self._set_ambient(policy.AMB_HUB)
+        elif track_id in policy.AMB_SILENT_TRACKS:
+            self._set_ambient(None)
         try:
             self.player.set_track(track_id)
             self._refresh_volumes()
@@ -824,21 +1085,32 @@ class AudioManager:
     # ── Fókus gluggans (v3 · V09) ─────────────────
     def pause(self):
         """Allar rásir í bið (glugginn missti fókus eða var lágmarkaður); null-hamur:
-        ekkert."""
+        ekkert. v3 · V45: eftir init() dofnar allt á FOCUS_FADE_MS (klukka update) áður en
+        pygame.mixer.pause() er kallað; án init() (ekkert hljómar) strax. Ekkert nýtt
+        hljóð fer af stað meðan pause() gildir."""
         if not self.enabled:
             return
-        try:
-            pygame.mixer.pause()
-        except Exception:
-            self._disable()
-            return
+        if not self._inited or self._focus <= 0.0:
+            try:
+                pygame.mixer.pause()
+            except Exception:
+                self._disable()
+                return
+            self._mixer_paused = True
         self._paused = True
+        self._focus_target = 0.0
 
     def resume(self):
-        """Rásirnar halda áfram; gerir aðeins eitthvað eftir pause(). Null-hamur: ekkert."""
+        """Rásirnar halda áfram; gerir aðeins eitthvað eftir pause(). Null-hamur: ekkert.
+        v3 · V45: unpause() (ef mixerinn var kominn í bið) og allt kemur aftur á
+        FOCUS_FADE_MS."""
         if not self.enabled or not self._paused:
             return
         self._paused = False
+        self._focus_target = 1.0
+        if not self._mixer_paused:
+            return
+        self._mixer_paused = False
         try:
             pygame.mixer.unpause()
         except Exception:
@@ -895,7 +1167,12 @@ class AudioManager:
             if (sound_id in WEAPON_DEFAULT_SOUNDS and "weapon" not in data
                     and self._run_weapon is not None):
                 data["weapon"] = self._run_weapon
-            self.play(self.resolve(sound_id, **data))          # v3 · V22: resolve
+            sid = self.resolve(sound_id, **data)               # v3 · V22: resolve
+            pos = data.get("pos")
+            if pos is None:
+                self.play(sid)
+            else:
+                self.play_at(sid, pos)                         # v3 · V45: staðsett
         return handler
 
     def _on_boss_started(self, boss_id=None, **_):
@@ -939,6 +1216,7 @@ class AudioManager:
         if self._floors_in_run >= DESCEND_FROM_FLOOR:
             self.play(DESCEND_ID)
             self._after(STING_FLOOR_DELAY_MS, DELAY_PLAY, STING_FLOOR_ID)   # v3 · V30
+        self._set_ambient(policy.AMB_BY_BIOME.get(index))    # v3 · V45: rás 6
         loop_id = sounds.DRONES.get(index)
         if loop_id is not None:
             self.set_music(loop_id)
@@ -959,6 +1237,7 @@ class AudioManager:
         if sound_id == STING_SIGUR_ID and self.player is not None:   # v3 · V30: dogun
             self._after(STING_SIGUR_MS, DELAY_TRACK, VICTORY_TRACK)
         self.set_loop(HEART_CHANNEL, None, 0.0)       # v3 · V22: hjartslátturinn strax
+        self.set_fire_distance(None)                   # v3 · V45: eldstæðið dofnar
         self._growl = None                             # v3 · V37: urrið líka
         self._heart_wanted = False
         self._set_step_biome(sounds.STEP_HUB_BIOME)
@@ -1015,15 +1294,15 @@ class AudioManager:
             self._music_event(self.player.set_dark, True)
 
     # ── v3 · V37: raddir vera og Bossa ──
-    def _on_enemy_alerted(self, enemy_id=None, **_):
+    def _on_enemy_alerted(self, enemy_id=None, pos=None, **_):
         sound_id = voices.alert_sound(enemy_id)
         if sound_id is not None:
-            self.play(sound_id)
+            self.play_at(sound_id, pos)                 # v3 · V45: pos None → play
 
-    def _on_boss_attack(self, boss_id=None, pattern=None, **_):
+    def _on_boss_attack(self, boss_id=None, pattern=None, pos=None, **_):
         sound_id = voices.boss_attack_sound(boss_id, pattern)
         if sound_id is not None:
-            self.play(sound_id)
+            self.play_at(sound_id, pos)                 # v3 · V45: pos None → play
 
     def _on_shadow_near(self, **_):
         """8 s niðurtalningin byrjar: shadow_warn (eintak sem er í gangi þagnar fyrst)."""
@@ -1068,14 +1347,17 @@ class AudioManager:
         self._plays = keep
         self._fade_out.pop(sound_id, None)
 
-    def set_shadow(self, dist_px):
+    def set_shadow(self, dist_px, pos=None):
         """Fjarlægð Skuggabaldurs frá Sunnu í px (None: enginn). Urrið (v_skuggabaldur) á
         rás 7 dofnar inn á GROWL_FADE_MS með styrk voices.growl_gain(fjarlægð); None: það
         dofnar út og heartbeat fer aftur af stað ef Sunna á enn eitt líf. Null-hamur:
-        ekkert. Kallað í hverjum ramma: gerir aðeins það sem breytist."""
+        ekkert. Kallað í hverjum ramma: gerir aðeins það sem breytist. v3 · V45: pos
+        (staða Skuggabaldurs) gefur urrinu pan eftir stefnu hans (aðeins pan: styrkurinn
+        er growl_gain eins og áður)."""
         if not self.enabled:
             return
         if dist_px is None:
+            self._growl_pan = None
             if self._growl is None:
                 return
             self._growl = None
@@ -1091,3 +1373,17 @@ class AudioManager:
             loop = self._loops.get(HEART_CHANNEL)
         if loop is not None and loop["id"] == voices.GROWL_ID:
             loop["scale"] = self._growl
+            self._growl_pan = self._growl_pan_for(pos)          # v3 · V45
+            if self._growl_pan is None:
+                loop.pop("pan", None)
+            else:
+                loop["pan"] = self._growl_pan
+
+    def _growl_pan_for(self, pos):
+        """(vinstri, hægri) urrsins: aðeins stefna (pan), styrkur 1; None án pos,
+        hlustanda, í mono eða með mono mixer."""
+        if (pos is None or self._listener is None or self.settings.get("mono")
+                or not self._mixer_stereo()):
+            return None
+        p = policy.pan_of(pos[0], self._center[0])
+        return min(1.0, 1.0 - p), min(1.0, 1.0 + p)

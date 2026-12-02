@@ -24,7 +24,7 @@ import math
 import random
 from array import array
 from itertools import accumulate, repeat
-from operator import mul
+from operator import add, mul, sub
 
 from ..config import AUDIO
 
@@ -40,6 +40,7 @@ DEFAULT_TAU_MS = 50.0               # "decay": "exp" án "tau_ms"
 SOFT_KNEE = 0.9
 SOFT_TOP = 1.05
 FAST_HARMONIC_MAX = 4               # sínus með föstum tíðni og yfirtónum k ≤ 4: hraðleið
+PERIODIC_MIN = 4096                 # V45: to_int16 leitar ekki að endurtekningu í styttri
 
 
 def _cheb_t(k):
@@ -368,23 +369,17 @@ class Synth:
         """Einpóla low-pass: y += a × (x − y), a = 1 − e^(−2π fc / sr); sveip ef cutoff_end."""
         n = len(samples)
         coeffs, a = self._coeffs(n, cutoff_hz, cutoff_end)
-        out = []
-        put = out.append
+        # V45: listasmíð með := í stað for-lykkju með append (sömu aðgerðir, sama röð:
+        # y = y + a × (x − y))
         y = 0.0
         if coeffs is None:
-            for x in samples:
-                y += a * (x - y)
-                put(y)
-        else:
-            for c, x in zip(coeffs, samples):
-                y += c * (x - y)
-                put(y)
-        return out
+            return [y := y + a * (x - y) for x in samples]
+        return [y := y + c * (x - y) for c, x in zip(coeffs, samples)]
 
     def highpass(self, samples, cutoff_hz, cutoff_end=None):
         """Einpóla high-pass: x − lowpass(x)."""
         low = self.lowpass(samples, cutoff_hz, cutoff_end)
-        return [x - y for x, y in zip(samples, low)]
+        return list(map(sub, samples, low))                # V45: x − y
 
     def bandpass(self, samples, center_hz, center_end=None):
         """Low-pass og svo high-pass við sömu (sveipandi) miðtíðni."""
@@ -471,7 +466,7 @@ class Synth:
                 acc = [0.0] * length
                 acc[o:end] = s[:end - o]
             else:
-                acc[o:end] = [a + b for a, b in zip(acc[o:end], s)]
+                acc[o:end] = list(map(add, acc[o:end], s))     # V45: a + b
         acc = self._add_full(acc, full, length)
         return [0.0] * length if acc is None else acc
 
@@ -489,7 +484,7 @@ class Synth:
             rest = full[i:i + 3]
             i += 3
             if len(rest) == 1:
-                acc = [a + b for a, b in zip(acc, rest[0])]
+                acc = list(map(add, acc, rest[0]))             # V45: a + b
             elif len(rest) == 2:
                 acc = [a + b + c for a, b, c in zip(acc, *rest)]
             else:
@@ -501,15 +496,24 @@ class Synth:
         """acc × volume × clip → array('h'), mjúkt klemmt (soft_clip) við ± ceiling ×
         AUDIO["clip"] (ceiling 1,0: klemma mix). Merki sem fer hvergi yfir SOFT_KNEE ×
         ceiling × clip fær sömu sýni og hörð klemma."""
+        # v3 · V45 (smíðatími): sé acc tvær eins helmingar (lykkja úr grunni sem er
+        # endurtekinn, t.d. count/every), er hvert sýni hreint fall af gildi sínu, svo
+        # helmingurinn er umbreyttur einu sinni og tvöfaldaður: sömu sýni, bæti fyrir bæti.
+        n = len(acc)
+        if n >= 2 * PERIODIC_MIN and not n % 2:
+            h = n // 2
+            if acc[0] == acc[h] and acc[h - 1] == acc[n - 1] and acc[:h] == acc[h:]:
+                half = Synth.to_int16(acc[:h], volume, ceiling)
+                return half + half
         clip = AUDIO["clip"]
         k = volume * clip
         top = clip * float(ceiling)
         knee = SOFT_KNEE * top
         # hraðleið: |x × k| = |x| × |k| og margföldun er einhalla, svo ef hæsta |x| × |k|
         # er ≤ hnénu fer ekkert sýni yfir það (sömu sýni og lykkjan að neðan);
-        # hæsta |x| = max(max x, −min x)
+        # hæsta |x| = max(max x, −min x). V45: int(x × k) í map (k × x = x × k, sama tala)
         if not acc or max(max(acc), -min(acc)) * abs(k) <= knee:
-            return array("h", [int(x * k) for x in acc])
+            return array("h", map(int, map(float(k).__mul__, acc)))
         return array("h", [int(v) if -knee <= (v := x * k) <= knee else int(soft_clip(v, top))
                            for x in acc])
 
