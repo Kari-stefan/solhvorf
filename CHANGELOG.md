@@ -52,7 +52,7 @@ Fifty work packages in eleven waves (tags `v2.3`, `v3-b1` to `v3-b10`, `v3-alpha
 - A content registry: creatures, weapons, runes, bosses, sounds and text are registered from packs in `solhvorf/content/packs/`.
 - An honest bot (`--play`) that sees only what a player sees, used to measure balance; `tools/balance.py` checks target values after every wave.
 - Fuzzing over many seeds, boss sieges, a memory-growth check and before-and-after scene images in the gate after each wave.
-- The tests grew from about 2600 to about 5000, with counts fixed in one file, `tests/expected_counts.py`.
+- The tests grew from about 2200 to about 5100, with counts fixed in one file, `tests/expected_counts.py`.
 
 ### Not in this version
 

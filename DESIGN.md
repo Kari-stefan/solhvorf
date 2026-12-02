@@ -71,6 +71,15 @@ Kaflar 1 (forsíða) og 2 (efnisyfirlit) eru þessi síða.
 - [36. Mjúkt myrkur (P30, eftir v2)](#36-mjúkt-myrkur-p30-eftir-v2)
 - [37. Skuggastökk helst í salnum (P31, eftir v2.1)](#37-skuggastökk-helst-í-salnum-p31-eftir-v21)
 
+**H. Viðauki: v3**
+
+- [38. Yfirlit v3](#38-yfirlit-v3)
+- [39. Áfangi A: Traustur (bylgjur 0–4)](#39-áfangi-a-traustur-bylgjur-04)
+- [40. Áfangi B: Djúpur (bylgjur 5–7)](#40-áfangi-b-djúpur-bylgjur-57)
+- [41. Áfangi C: Fágaður (bylgjur 8–10)](#41-áfangi-c-fágaður-bylgjur-810)
+- [42. Skipanalínan í v3](#42-skipanalínan-í-v3)
+- [43. Skorið og ekki gert](#43-skorið-og-ekki-gert)
+
 ---
 
 # A. Yfirsýn
@@ -4393,3 +4402,382 @@ Tölurnar eru í `SOFTLIGHT` í `config.py`. Kostnaður: `LightMap.render` 0,33 
 ## 37. Skuggastökk helst í salnum (P31, eftir `v2.1`)
 
 Villulagfæring eftir spilun, engin ný hönnun. Skuggastökk Jólakattarins (kafli 12: „birtist við logandi eldstæði og slekkur á því“) tekur aðeins til eldstæða INNAN Boss-salarins, bæði þegar mynstrið er valið og þegar lendingarstaður er valinn; áður taldi það öll logandi eldstæði hæðarinnar, svo kötturinn stökk að eldstæði upphafsherbergisins (sem logar frá byrjun) og sat fastur utan salarins bak við lokuð hlið. Regla: enginn Boss fer nokkurn tíma út úr sal sínum. Tölur og mynstur eru óbreytt.
+
+---
+
+# H. Viðauki: v3
+
+*Allt sem bættist við eftir áfanga 2, svo skjalið og leikurinn séu sammála. Kaflar 1–29 lýsa leiknum við tag `m9` og viðauki G (kaflar 30–37) því sem áfangi 2 lagði ofan á; þessi viðauki lýsir útgáfu 3.0.0 (tag `v3`). Þar sem viðaukinn og eldri kaflar segja ólíkt ræður viðaukinn. Tölur sem stýra spilun grunnleiksins (kafli 23) eru óbreyttar nema þar sem það er tekið fram hér: þær bíða mannlegrar spilunar (`PLAYTEST.md`).*
+
+## 38. Yfirlit v3
+
+Markmið v3, í þremur áföngum: **A „Traustur“** (bylgjur 0–4, tag `v3-alpha`): ekkert festist, ekkert tapast og leikurinn skýrir sig sjálfur; **B „Djúpur“** (bylgjur 5–7, `v3-beta`): fleiri vopn, rúnir, verur, Bossar og ástæða til að spila aftur; **C „Fágaður“** (bylgjur 8–10, `v3`): saga, hljóðheimur, stýripinni og frágangur. Unnið í 50 verkpökkum (V01–V50) í 11 bylgjum eftir `PLAN-V3.md`; staða, mælingar og ákvarðanir (X1–X43) eru í `PROGRESS.md`.
+
+**Í tölum** (við tag `v3`): 50 verkpakkar, enginn tekinn til baka; 38 efnispakkar í `solhvorf/content/packs/`; 29 viðbætur í `solhvorf/addons/`; 342 grid í `EXTRA_SPRITES` (136 við `v2`; áfram 31 í `SPRITES`); 332 nafngreindar senur (239 við `v2`); 5120 próf (2183 við `v2`); álagsprófið sýnir 6,94 ms meðalramma (5,71 við `v2`; mörk 16,6) og 8,53 ms með tónlist; vinnsluminni eftir 45 000 sjálfspiluð skref er 198 MB (803 við `v2`).
+
+**Það sem breyttist í tölum eldri kafla** (prófin lesa þær úr `tests/expected_counts.py`):
+
+| Hvað | `v2` | `v3` |
+|---|---|---|
+| Vopn | 4 | 7 |
+| Rúnir | 18 | 36 (26 rúnir og 10 bandrúnir) |
+| Bossar | 3 | 5 (tveir varabossar) |
+| Verur í `ENEMIES` | 16 | 24, auk níu Elite-afbrigða með nafni og reglu |
+| Afrek | 16 | 34 |
+| Atburðir með vali | 5 | 10, auk þriggja sjaldgæfra funda |
+| Hljóð | 29 | 87; lykkjur 4 → 10 |
+| Mixer | 16 rásir, mónó | 25 rásir, steríó (22050 Hz, 16 bita) |
+| Agnaforskriftir | 14 | 22 |
+| Vistun | `version` 1 | `version` 2 (sjálfvirk uppfærsla, afrit `save.v1.bak.json`) |
+| Stillingar | 9 raðir | sömu 9 raðir í „Almennt“ og 9 nýjar: 18 sjálfgildi í fimm flipum |
+| Lyklar í færslu run-sögu | 11 | 12 (`mode`; á Skammdegi ≥ 1 bætist `skammdegi` við) |
+
+**Það sem v3 breytti EKKI** (próf festa það): sprite-gridin 31 í `SPRITES`; `FloorGenerator` og slembiröð hans (7 herbergjategundir, 10 herbergi á hæð, 4 bardagaherbergi, sama seed gefur sömu hæð); HP, hraða og damage vera sem voru til; Bossana þrjá (HP, þröskulda, mynstur og vægi); hraða Sunnu (90 px/s), Dash (64 px), i-frames og 6 líf; ljósreglurnar (`LightMap.apply`, óupplýstur óvinur teiknar aðeins augu); hit stop; ramma HUD í `ui/layout.py`; fimm hnappa aðalvalmyndar og fjóra í pásu; flíkurnar sex (17 level) og galdrastafina sex. Kerfin sem breyta budget eða pool bardaga, HP Bossa eða hraða í myrkri (Skammdegi 40.4, kvaðir Krossgatna 40.2, Álagablettur 40.7 og óvættaval 40.6) koma aðeins þegar þau hafa verið opnuð; í nýrri vistun á Skammdegisstigi 0 gilda eldri kaflar óbreyttir.
+
+**Regla fyrsta runs.** Krossgötur, Elite-afbrigði, varabossar, óvættaval og nýju atburðirnir koma aðeins ef vistunin á lokið run (`world/variety.py`): fyrsta run nýs leikmanns er grunnleikurinn.
+
+### 38.1 Tækni sem bættist við
+
+| Hvað | Hvar | Lýsing |
+|---|---|---|
+| Efnisskrá (V03) | `solhvorf/content/`, `content/packs/v<nn>_<heiti>.py` | Pakki skráir gögn sín með `reg.config`, `reg.strings`, `reg.sprites`, `reg.enemy`, `reg.rune`, `reg.weapon`, `reg.boss`, `reg.sound`, `reg.achievement`, `reg.unlock`, `reg.save_default`, `reg.save_upgrade` o.fl. Pakkar flytja ekki inn pygame; klasar eru skráðir sem strengur (`"eining:Klasi"`). |
+| `RunState` í hlutum (V04) | `states/run.py`, `run_*.py` | Sama hegðun, skipt í mixin-klasa (bardagi í herbergi, Boss-salur, feel, debug) og `run_parts.py`. |
+| Talnaskrá og samhliða próf (V05) | `tests/expected_counts.py`, `tools/run_tests.py` | Fjöldi og snið sem prófin festa er á einum stað; prófin keyra í hópum (`--jobs`), tímamælandi próf ein í lokin. |
+| Invariants, fuzz og umsátur (V06) | `solhvorf/qa/invariants.py`, `tools/fuzz.py`, `--invariants`, `--smoke-seed`, `--smoke-siege` | 21 regla (I01–I21) athuguð í sjálfspilun, flestar á hverju skrefi og hinar við atburði eða á 60–600 skrefa fresti: Sunna og verur innan veggja, bardagi án framvindu mest 20 s, viðvörun 250–5000 ms á undan höggi, damage 1 eða 2, o.s.frv. Umsátur lætur botinn mæta hverjum Boss þar til öll mynstur hafa sést. |
+| Hljóðstjórn og mælingar (V07, V16) | `audio/policy.py`, `audio/analysis.py`, `--audio-dump DIR` | Fráteknar rásir, forgangur, hljóðstyrksflokkar (dBA) og sjálfvirk athugun á hverju hljóði (klipping, samskeyti lykkja, líkindi við önnur hljóð). |
+| Vistun v2 (V08) | `core/paths.py`, `meta/save.py` | Notendamappa (39.2), atómísk skrif, afrit, uppfærsla úr `version` 1, sýnilegar tilkynningar. |
+| Glugginn (V09) | `core/window.py` | Heiltöluskölun, DPI, tákn, fullscreen, pása við fókusmissi, miðunarkross. |
+| Venjulegt pygame (X27) | `core/pgcompat.py` | Leikurinn keyrir á `pygame` 2.6.1 og pygame-ce 2.5.8; einingin fyllir í það sem vantar á venjulegu pygame og breytir aldrei pygame-ce. |
+| Pixel-letur og viðmótskerfi (V13) | `ui/pixelfont.py`, `ui/widgets.py` | Allur texti í einu pixel-letri á 2 px neti; hnappar, sleðar, rofar, flipar og spjöld úr sömu einingum. |
+| Heiðarlegur bot (V17) | `solhvorf/sim/`, `--play` | Bot sem sér aðeins það sem er teiknað og upplýst, með viðbragðstíma og miðskekkju í þremur hæfnistigum (`byrjandi`, `medal`, `godur`). Leikurinn flytur `sim/` aldrei inn. |
+| Villur (V18) | `core/crash.py` | Villuskýrsla, björgun silfurs, gluggi með slóð skýrslunnar (39.9). |
+| Mælingar og jafnvægi (V27, V47) | `core/metrics.py`, `core/playlog.py`, `tools/balance.py` | Hvert run skráir mælingar; `tools/balance.py` ber þær saman við markgildi og er hluti af hliðinu eftir hverja bylgju. |
+| Pökkun (V31) | `pyproject.toml`, `solhvorf/__main__.py`, `--selfcheck` | `pip install .`, `python -m solhvorf`, sjálfsprófun án glugga. Enginn `.exe`. |
+| Stýripinni (V40) | `core/pad.py`, `core/rumble.py`, `ui/keylabels.py` | 41.3. |
+| Skipti milli skjáa (V41) | `render/transitions.py` | Iris, spjald og rennsli í stað einfalds fade. |
+| Endurspilun (V44) | `core/replay.py`, `--replay` | 41.7. |
+
+## 39. Áfangi A: Traustur (bylgjur 0–4)
+
+### 39.1 Herbergisreglan og varðhundurinn (V01, V02)
+
+Vera fer aldrei út úr herberginu sem hún spawnaði í: hreyfing, stökk, knockback og flutningur (Skotta) eru klemmd við herbergið, og Öskur Nátttröllsins ýtir ekki út úr salnum. Minnisleki sem lét langa lotu vaxa í 803 MB var lagaður (lokaðir `RunState` og hæðir losna). **Varðhundurinn** (`WATCHDOG`) fylgist með virkum bardaga á 1000 ms fresti: eftir 20 s án framvindu eru verur utan herbergis fluttar inn og merktar á kortinu; eftir 40 s hverfa, án herfangs, þær verur bardagans sem eru utan herbergisins eða þar sem Sunna kemst ekki að þeim (vera sem hún nær í hverfur aldrei), og tæmist herbergið við það opnast hurðirnar; Boss sem er utan salar eða óskynjanlegur í 15 s er settur í miðju salarins. Í sjálfspilun hliðsins er hvert inngrip hans talið sem villa.
+
+### 39.2 Vistun v2 (V08)
+
+Vistunin er í notendamöppu óháð því hvaðan leikurinn er ræstur: Windows `%APPDATA%\Solhvorf`, macOS `~/Library/Application Support/Solhvorf`, annars `$XDG_DATA_HOME/solhvorf`; `SOLHVORF_HOME` velur aðra möppu og `portable.txt` við hlið leiksins lætur hann vista í `save/` þar. Eldri vistun (`save/save.json`) er afrituð þangað einu sinni og upprunaskráin aldrei snert. Skrifað er í bráðabirgðaskrá og svo `os.replace`; `save.bak.json` er afrit af vistuninni eins og hún var á diski fyrir fyrstu skrif keyrslunnar og `save.v1.bak.json` upprunalega skráin fyrir uppfærslu; vistun úr nýrri útgáfu leiksins er lögð til hliðar (`save.v<n>.newer.json`) og ólæsileg vistun er aldrei yfirskrifuð (leikurinn keyrir þá án þess að vista). Skemmd skrá fer í `save.corrupt.json` og afritið er reynt; allt slíkt birtist sem tilkynning (toast) en stöðvar aldrei leikinn. `version` er 2; nýir lyklar koma frá efnisskránni (`reg.save_default`). Í möppunni eru líka `logs/` (`runs.jsonl`, `solhvorf.log`, `watchdog.log`, `faults.txt`, `crash-*.txt`) og `replays/`.
+
+### 39.3 Glugginn (V09)
+
+Heimurinn er áfram 640 × 360 skalaður ×2 í 1280 × 720. Glugginn skalar í heilum margfeldum þar sem það passar og bregst rétt við DPI-stillingu kerfisins; F11 skiptir í fullan skjá (sjálfgefið `fullscreen` í vistun er áfram `False`). Á litlum skjá (kvarði undir 2) er ræst í fullum skjá. Leikurinn fer í pásu þegar glugginn missir fókus og þagnar (hvort tveggja stillanlegt), glugginn hefur tákn (luktin) og músin er miðunarkross í bardaga.
+
+### 39.4 Leiðsögn og svörun (V10)
+
+- **Regluspjöld** (18): `oil`, `oil_get`, `telegraph`, `dash_safe`, `dark`, `brazier_lit`, `flare_what`, `low_oil`, `empty`, `shadow`, `seal`, `gate`, `elite`, `rune`, `merchant`, `silver`, `stairs`, `stave`. Spjald kemur í fyrsta sinn sem aðstæðurnar koma upp (mynd, titill og ein lína), sést í 6 s, mest þrjú í biðröð (spjald sem bíður í 20 s fellur út), minnst 10 s á milli og mest átta í runi; spjöldin um lítið lýsi, tóman lampa og Skuggabaldur koma strax, líka þegar slökkt er á ábendingum. Spjöldin safnast í flipann „Leiðarvísir“ í stillingum.
+- **Spjald veru og Boss:** hver vera og hver Boss hefur spjald (`card=(titill, lína)`) sem sést í fyrsta sinn sem hún sést upplýst.
+- **Ábendingar** með forgangi (áríðandi fyrst), dofna á 300 ms og hverfa þegar leikmaðurinn hefur gert það sem þær biðja um.
+- **„Virkar ekki“-svörun:** aðgerð sem ekki er hægt (of lítið lýsi í Blossa, sérárás eða eldstæði, of lítið silfur) gefur hljóð (`ui_deny`), 4 px hristing á viðkomandi HUD-einingu og stutta skýringu við Sunnu.
+
+### 39.5 Sunna lifnar við (V11)
+
+Sunna hefur 34 teiknaða ramma í þremur stefnum (niður, upp og til hliðar, speglað): kyrr 2, gangur 4, árás 2 og Dash 1 í hverri stefnu, auk meiðsla, Blossa (2) og dauða (4). Vopnið sést í hendi hennar (tvö grid á vopn, austur og norðaustur, snúið og speglað eftir miðunarátt; átta grid fyrir eldri vopnin fjögur og sex fyrir þau nýju). Útlit hennar er ekki fest af prófum; hraði, Dash, i-frames og líf eru það.
+
+### 39.6 Viðmót (V13, V19, V20)
+
+- **Pixel-letur (V13):** eitt letur fyrir allt viðmótið, teiknað í cache; allur texti situr á 2 px neti. Merki leiksins (sólarskífa í stað Ó) og tákn takka í HUD eru grid.
+- **Stillingar í fimm flipum (V19, V40):** Almennt (raðirnar níu úr kafla 25), Leikur, Aðgengi, Leiðarvísir og Stýring. Nýjar stillingar og sjálfgildi: Ábendingar (á), Pása þegar glugginn missir fókus (á), Miðunarkross (á), Þagna utan glugga (á), Skjáleiftur (100%), Skýrari viðvaranir (af), Viðvaranir blikka (á), Skrá spilun (á; V44, í „Leikur“), Einóma (af; V45, í „Aðgengi“). „Eyða vistun“ krefst þess að Enter sé haldið í 2 s.
+- **Lokaskjár (V20):** Game over sýnir hvað felldi þig (mynd og nafn), eitt ráð sem á við (t.d. „Lampinn var tómur. Í myrkri eru óvinir fljótari og þú sérð ekki höggin koma.“), hvað er nýtt eftir runið og hvað næsta kaup eða afrek opnar. Fyrstu 1,5 s tekur skjárinn ekki við staðfestingu, svo enginn sleppi honum óvart. Að hætta í runi eftir 30 s eða eitt hreinsað herbergi þarf staðfestingu.
+
+### 39.7 Sléttir skuggar (V14)
+
+Skuggar eru reiknaðir rúmfræðilega frá brúnum veggja (`render/geo_light.py`), í hálfri upplausn og mýktir um 4 px, í stað kubbamaska; það sem Sunna hefur séð er munað í pixlum, ekki heilum tiles. `LightMap.apply` gefur áfram nákvæmlega ambient utan ljóss, hálft ambient á séðum tiles og svart á óséðum.
+
+### 39.8 Hljóð og tónlist (V07, V15, V16, V22, V30, V37, V45)
+
+Öll hljóð eru áfram smíðuð í kóða við ræsingu (0,92 s; tónlist er smíðuð þegar hennar er þörf).
+
+- **Tónlist (V15, V30):** níu lög úr stofnum (bordún, laglína, slagverk) sem blandast eftir aðstæðum. Þegar bardagi við Nátttröllið, Jólaköttinn eða Grýlu hefst dofnar lag hæðarinnar og Boss-lagið kemur í stað þess; varabossarnir tveir eiga ekki eigið lag og fá Boss-lagið úr V15 (`boss_layer`) ofan á lag hæðarinnar.
+
+| Lag | Hvar | Slög á mín. | Tóntegund |
+|---|---|---|---|
+| `valmynd` | Aðalvalmynd | 60 | lýdísk |
+| `badstofa` | Baðstofan (3/4, raul og snark) | 54 | dórísk |
+| `hraun` | 1. hæð | 72 | dórísk |
+| `is` | 2. hæð | 60 | lýdísk |
+| `hellir` | 3. hæð | 48 | lókrísk |
+| `boss_natttroll` | Nátttröllið | 96 | frýgísk |
+| `boss_jolakottur` | Jólakötturinn (12/8) | 80 | moll með hækkaðri ferund |
+| `boss_gryla` | Grýla | 108 | lókrísk |
+| `dogun` | Sigur | 60 | lýdísk |
+
+- **Stef (V30):** níu stutt stef við sigur, dauða, rún, nýja hæð, innsigli, afrek og upphaf hvers hinna þriggja Boss-bardaga.
+- **Ný hljóð (V22):** 27 hljóð fyrir það sem þagði (slokknun lampa, ónæmi, hvert vopn, tunnur, kistur, hlið, kaup, synjun, pása …), með tilbrigðum svo endurtekning heyrist ekki.
+- **Raddir (V37):** 21 hljóð: viðvörun (telegraph) hverrar veru hefur rödd úr flokki hennar og Bossar eigin; sex verur hafa eigin rödd þegar þær verða varar við Sunnu (Útburður, Hurðaskellir, Nykur, Þorgeirsboli, Haugbúi, Tilberi); árásir Bossa hafa hljóð (skellur, grjót, stökk, skuggastökk, myrkur), Grýla hlær við fasaskipti, og dauði veru hljómar eftir því hvort hún er andi eða skepna.
+- **Endurblöndun (V16):** hvert hljóð tilheyrir hljóðstyrksflokki og er stillt að honum í sýnunum sjálfum, ekki á rásinni.
+- **Umhverfi og steríó (V45):** 41.8.
+
+### 39.9 Villur drepa ekki hljóðlaust (V18)
+
+Villa í glugga leikmannsins skrifar skýrslu í `logs/crash-ÁÁÁÁMMDD-HHMMSS.txt` (heimamappan falin sem `~`), leggur silfur runsins inn óskert og vistar, og sýnir glugga með slóð skýrslunnar. Viðbót sem kastar villu er tekin úr sambandi það sem eftir er runsins með tilkynningu, í stað þess að fella leikinn. `--smoke`, `--scenes` og `--benchmark` skila áfram 1 og traceback.
+
+### 39.10 Opnanir: afrek opna efni (V21)
+
+Afrekin urðu 34 (15 í V21, tvö í V26, eitt í V38), og afrek opna nú efni: það sem afrek opnar kemur ekki fyrir fyrr en afrekið er komið. Í lok hvers runs eru mest tvö afrek tilkynnt og opnuð (hin bíða næsta runs), og nýopnað efni kemur örugglega fyrir í næsta runi. Ný vistun byrjar því á minni leik sem vex (af galdrastöfunum eru t.d. aðeins Kaupaloki og Veiðistafur opnir); vistun úr útgáfu 2 sem hefur byrjað run fær allt efni útgáfu 2 opið, hljóðlaust. `--fresh` keyrir sjálfspilun með nýrri vistun og hliðin á.
+
+| Afrek | Skilyrði | Opnar |
+|---|---|---|
+| Fyrsta ljósið | Kveiktu á eldstæði | atburðinn Dys |
+| Dagaði uppi | Sigraðu Nátttröllið | Þorgeirsbola, Hverafugl |
+| Í nýrri flík | Sigraðu Jólaköttinn með keypta flík | Óskastein, Lagarfljótsorminn |
+| Sólhvörf | Sigraðu Grýlu og kláraðu run | rúnina Dag, Gáttaþef, Skammdegi |
+| Ósnert | Sigraðu Boss án þess að missa líf | Rósahring, Finngálkn |
+| Í myrkrinu | 30 dráp utan ljóss í einu runi | Ægishjálm, Perð |
+| Síðasti dropinn | Sigraðu Boss með 5 lýsi eða minna | Tilberasmjör |
+| Þjófurinn gripinn | 10 þjófar með stolið lýsi felldir | Þjófastaf, Tilberamóður |
+| Vopnasafnari | Opnaðu öll 7 vopn | Marbendil |
+| Meistari allra vopna | Kláraðu run með hverju vopni | Sæmund fróða |
+| Rúnameistari | 6 rúnir í einu runi | Vend, Gjöf |
+| Prjónaskapur | Öll level allra flíka | Mývatns-Skottu, Skeljaskrímsli |
+| Dansari | 100 árásir Dash-aðar | Skyrgám, Huldufólk á faraldsfæti |
+| Þrautseigja | Ljúktu 10 runum | rúnina Mann, Gráskinnu |
+| Fyrsta nóttin | Ljúktu einu runi | Útburð, Fjalla-Eyvind |
+| Draugar kveðnir niður | 10 Draugar felldir | Ginfaxa, Afturgöngu |
+| Ljós í myrkri | 10 Blossar | Draugaljós, Leyniherbergi |
+| Veðrabrigði | Ljúktu 3 runum | brag herbergja (Hrun, Skafrenning, Glóðagos), Álagablett |
+| Fé í jörðu | 250 silfur lagt inn | Haugaeld, Haugbúa |
+| Fimir fætur | 25 árásir Dash-aðar | Hagal, Jór |
+| Hverjum fylgir sitt | Ljúktu 5 runum | Fylgju, Blótstein |
+| Í nauðum | 40 hjörtu misst | Nauð, Elg |
+| Kunnug í fjallinu | 40 herbergi hreinsuð | Draumstaf, Nykurinn við tjörnina |
+| Steinn í slöngvu | Kauptu Slöngvu | Ýr, Útilegumannabæli |
+| Í helli Grýlu | Komdu á 3. hæð | Vegvísi, Giljagaur, Bjúgnakræki |
+| Góður kaupandi | 8 level af flíkum | Óðal, Nesti Ömmu |
+| Bolinn felldur | Felldu Þorgeirsbola | kvaðirnar Brothætt og Gust, Svip |
+| Eldvörður | 50 eldstæði kveikt | Ing |
+| Dagaði aftur uppi | Sigraðu Nátttröllið tvisvar | Djáknann á Myrká |
+| Þrettándinn | Sigraðu Skammdegi 13 | jólastjörnu í baðstofunni, litinn Hvítt |
+| Sagnakverið fullt | Fylltu Sagnakverið | litinn Sauðsvart |
+
+Steingarður, Fyrir sólarupprás og Þrír til byggða opna ekkert.
+
+## 40. Áfangi B: Djúpur (bylgjur 5–7)
+
+### 40.1 Rúnir (V23)
+
+Átta fornrúnir bætast við þær átján (26), og tíu **bandrúnir** sem sameina tvær rúnir sem leikmaðurinn ber þegar: þegar báðar eru komnar er 50% líkur á að fyrsta spjaldið í næsta rúnavali á rúnasteini eða hjá Boss sé bandrún þeirra (fjöldi spjalda er óbreyttur; Huldukonan býður þær aldrei). Bandrún tekur ekki sæti rúnanna tveggja. Týr og Íss eru aldrei boðnar með vopni sem hefur ekki högg í návígi (Slöngva, Bogi).
+
+| Fornrún | Merking | Flokkur | Áhrif | Opnast með |
+|---|---|---|---|---|
+| Jór | hestur | algeng | Eftir Dash: +35% hraði í 1,2 s | Fimir fætur |
+| Vend | gleði | algeng | Hvert dráp: +6% damage, mest +30%; fellur niður eftir 3 s án dráps | Rúnameistari |
+| Ing | frjósemi | algeng | Hreinsað bardagaherbergi gefur alltaf verðlaun | Eldvörður |
+| Gjöf | gjöf | sjaldgæf | Rúnasteinar og Bossar bjóða einni rún fleira (fjórða spjaldið, takki 4) | Rúnameistari |
+| Elgur | vörn | sjaldgæf | Þegar þú meiðist hrökkva óvinir innan 48 px frá (40 px) og vankast í 0,8 s; +400 ms i-frames | Í nauðum |
+| Perð | leynd | sjaldgæf | Við 30 lýsi eða minna: +35% damage og +10% hraði; Skuggabaldur bíður 50% lengur | Í myrkrinu |
+| Óðal | arfur | sjaldgæf | +1% damage fyrir hver 10 silfur sem þú berð, mest +30% | Góður kaupandi |
+| Dagur | dagur | máttug | Eldstæði kosta 5 lýsi og gera 20 damage og vanka (1,2 s) óvini innan 64 px þegar þau kvikna | Sólhvörf |
+
+| Bandrún | Úr | Áhrif |
+|---|---|---|
+| Miðnætursól | Sól + Úr | Ljós lampans fer aldrei undir 60% meðan lýsi er eftir |
+| Hrímhagl | Hagall + Íss | Haglélið stækkar ×1,5 og frystir óvini í 1,2 s (ekki Bossa) |
+| Berserksgangur | Týr + Nauð | Nauð gildir við 4 líf eða minna og þú slærð 15% hraðar á meðan |
+| Skelfir | Óss + Ægishjálmur | Óttaslegnir óvinir taka +50% damage; Blossi kostar 10 lýsi |
+| Gandreið | Reið + Lögur | Dash fer í gegnum óvini og gerir 10 damage á hvern |
+| Gnægð | Fé + Bjarkan | Tunnur gefa líka 5–8 silfur og kistur 20 lýsi í viðbót |
+| Sólbruni | Sól + Kaun | Óvinir í ljósi lampans taka 2 damage á sekúndu |
+| Jötunmóður | Þurs + Ár | Ár læknar 4 líf og gefur 20 lýsi |
+| Banaskot | Kaun + Ýr | Sérárásir hafa 50% líkur á crit |
+| Dagrenning | Dagur + Óss | Blossi kveikir á öllum eldstæðum innan 80 px án kostnaðar |
+
+### 40.2 Krossgötur (V24)
+
+Milli hæða (eftir 1. og 2. hæð) situr Sunna á krossgötum og álfarnir bjóða tvær **gjafir**, hvora með **kvöð** sem gildir á næstu hæð; þriðji kosturinn er að þegja (+1 líf). Kvöðin sést sem tákn undir HUD og í pásu.
+
+| Gjöf | Áhrif | | Kvöð | Áhrif á næstu hæð |
+|---|---|---|---|---|
+| Hjartagull | +2 hámarkslíf og full lækning | | Náttmyrkur | Lýsið brennur 50% hraðar |
+| Kefli álfanna | Ein rún af þremur strax | | Mannfagnaður | +3 í budget hvers bardaga |
+| Álfablað | Blað úr Rauðskinnu á næstu hæð | | Villuljós | Kortið sýnir ekkert |
+| Álfagull | +60 silfur | | Brothætt | −2 hámarkslíf (minnst 2); opnast með Bolinn felldur |
+| Lýsiskútur | Lampinn fylltur, tunnur +15 lýsi | | Gustur | Eldstæði slokkna eftir 20 s; opnast með Bolinn felldur |
+| Álfastál | +20% damage | | Tollur | Huldukonan tvöfaldar verð, kistan gefur ekkert silfur |
+| | | | Eltur | Skuggabaldur kemur helmingi fyrr og lampinn byrjar í 60 |
+
+### 40.3 Elite-afbrigði með reglu (V25)
+
+Elite hverrar hæðar er eitt af þremur nafngreindum afbrigðum með eigin reglu og borða („Móri · draugar rísa uns hann fellur“). Sjálfgefna afbrigðið kemur í nýrri vistun; hin opnast með afrekum. HP er ×2,2 af grunnverunni (Giljagaur ×4 af Stúf).
+
+| Hæð | Afbrigði | Af | Regla |
+|---|---|---|---|
+| 1 | **Móri** (sjálfgefinn) | Draugur | Tveir Draugar fylgja honum og rísa aftur á 6 s fresti (800 ms viðvörun) uns hann fellur |
+| 1 | **Fjalla-Eyvindur** | Útilegumaður | Kastar þremur steinum í 20° blævæng og stekkur 70 px til hliðar á 200 ms eftir hvert kast |
+| 1 | **Tilberamóðir** | ný vera | Sendir Tilbera á 5 s fresti (mest 2 á lífi); stolið lýsi sem þeir skila læknar hana um 20; högg r 28 með 600 ms viðvörun |
+| 2 | **Vatnanykur** (sjálfgefinn) | Nykur | Áhlaup sem hittir (2 damage) ber Sunnu með sér að veggnum; Dash losar hana |
+| 2 | **Mývatns-Skotta** | Skotta | Kuldaskýið eltir Sunnu (20 px/s); flyst á 2 s fresti |
+| 2 | **Finngálkn** | Skoffín | Augnaráðið sópar 40° á 600 ms (900 ms viðvörun); Blossi innan 80 px meðan það miðar speglar augnaráðið: það vankast í 2 s og tekur 40 damage |
+| 3 | **Leppalúði** (sjálfgefinn) | Hurðaskellir | Tveir skellir (r 56 og 76, 400 ms viðvörun), svo hvílir hann í 2 s og tekur tvöfalt damage |
+| 3 | **Giljagaur** | Stúfur | Felur sig (mest 6 s), stekkur fram úr fyrirsát innan 96 px (700 ms viðvörun, r 22) og er berskjaldaður í 2,5 s á eftir |
+| 3 | **Gáttaþefur** | ný vera | Þefar í 60° geira (90 px, 700 ms) og dregur Sunnu 60 px að sér; bit r 24 (400 ms viðvörun) |
+
+### 40.4 Skammdegi (V26)
+
+Þrettán erfiðleikastig ofan á grunnleikinn, eitt fyrir hvern jólasvein, valin við kertin í baðstofunni. Sigur á stigi n opnar stig n + 1; stig safnast (stig 5 hefur reglur 1–5); hvert stig gefur +5% silfur. Opnast með afrekinu Sólhvörf. `--skammdegi N` byrjar á stigi N.
+
+| Stig | Sveinn | Breyting |
+|---|---|---|
+| 1 | Stekkjarstaur | Dash hleðst 15% hægar |
+| 2 | Giljagaur | +1 í budget hvers bardaga |
+| 3 | Stúfur | Stúfar, þrír saman, birtast líka á 1. og 2. hæð |
+| 4 | Þvörusleikir | Verðlaun eftir herbergi í 15% tilvika í stað 30% |
+| 5 | Pottaskefill | Lýsistunna gefur 20 lýsi í stað 30 |
+| 6 | Askasleikir | Hjörtu lækna 1 líf í stað 2 |
+| 7 | Hurðaskellir | Næsta bylgja kemur þegar 4 óvinir lifa í stað 2 |
+| 8 | Skyrgámur | Bossar hafa 20% meira líf |
+| 9 | Bjúgnakrækir | Huldukonan er 25% dýrari |
+| 10 | Gluggagægir | Gluggagægir getur birst á öllum hæðum |
+| 11 | Gáttaþefur | Óvinir í myrkri eru 40% hraðari í stað 25% |
+| 12 | Ketkrókur | Óvinir missa lýsi í 12% tilvika í stað 20% |
+| 13 | Kertasníkir | Kertasníkir kemur í alla Boss-bardaga (fyrst eftir 20 s, svo á 25 s fresti, einn í einu) |
+
+Afrek: Þrír til byggða (stig 3) og Þrettándinn (stig 13). Hæsta stig sem hvert vopn hefur sigrað er skráð.
+
+### 40.5 Þrjú ný vopn (V28)
+
+Vopnin eru í eigin einingu (`combat/v28_vopn.py`); `combat/weapons.py` skilgreinir áfram sömu fimm klasa.
+
+| Vopn | Verð | Opnast | Aðalárás | Sérárás |
+|---|---|---|---|---|
+| **Rimmugýgur** (þungi) | 300 | Nátttröllið sigrað | Högg 16 damage, 130° bogi, 32 px, 560 ms á milli (+1 lýsi þegar það hittir); haldið í 500 ms: hringhögg 30 damage (360°, 38 px; +2 lýsi) | Skrið 96 px (160 á svelli) á 260 ms með 180 ms i-frames, 22 damage; kostar 10 lýsi; Dash hleðst 15% hægar |
+| **Bogi** (drægni) | 400 | Jólakötturinn sigraður | Dregið skot: 6 → 22 damage, 240 → 380 px/s, 160 → 300 px á 700 ms (70% hraði á meðan); fulldregið skot fer í gegnum 2 og gefur 1 lýsi þegar það hittir; ör sem flýgur innan 16 px frá logandi eldstæði kviknar (×1,5 damage, ljós r 30) | Fimm örvar í 40° blævæng, 8 damage hver; kostar 12 lýsi |
+| **Fótbítur** (vörn) | 500 | Grýla sigruð | Högg 10 damage, 90° bogi, 26 px, 340 ms á milli (+1 lýsi þegar það hittir) | Berðu af þér: 280 ms gluggi, kostar 4 lýsi; heppnist það vankast óvinurinn í 1,2 s og tekur tvöfalt damage, skot endurkastast (14 damage) og þú færð 8 lýsi; gegn Boss opnast 1,5 s gluggi með tvöföldu damage |
+
+Heildarverð vopna og flíka er 3660 silfur (flíkur 1710).
+
+### 40.6 Sex nýjar verur og óvættaval (V29)
+
+| Vera | Hæð | Regla úr þjóðtrúnni | HP | Hraði | Damage | Opnast með |
+|---|---|---|---|---|---|---|
+| **Afturganga** | 1 | Rís aftur í myrkri eftir 2,5 s með hálft líf (800 ms viðvörun); felld í ljósi eldstæðis eða Blossa liggur hún kyrr | 20 | 42 | 1 | Draugar kveðnir niður |
+| **Hverafugl** | 1 | Syndir í glóandi sprungum: uppi í 1,2 s af hverjum 2,5, spýr 110 px línu (500 ms viðvörun), í kafi ósnertanlegur og ósýnilegur; hreyfist ekki | 18 | 0 | 1 | Dagaði uppi |
+| **Svipur** | 2 | Sést í 2 s og hverfur í 2 s; birtist 16–28 px frá Sunnu með höggi (500 ms viðvörun) | 26 | 65 | 1 | Bolinn felldur |
+| **Skeljaskrímsli** | 2 | Skelin ver það að framan (högg framan frá gera 1 damage); bakið (100°) er bert; snýr sér 110°/s; Blossi vankar | 70 | 36 | 2 | Prjónaskapur |
+| **Bjúgnakrækir** | 3 | Hangir í rjáfrinu í 3,5 s (aðeins skuggi á gólfinu), lætur sig falla (700 ms viðvörun) og er niðri í 2 s | 45 | 40 | 1 | Í helli Grýlu |
+| **Skyrgámur** | 3 | Kastar skyri 60–150 px á 2,6 s fresti: pollur r 24 í 4 s sem hægir á Sunnu um 35% | 80 | 34 | 1 | Dansari |
+
+Mest 2 af hverri í bardaga (Afturganga 3); vægi 2 í pool hæðarinnar. **Óvættaval:** hvert run velur einkennisveru hverrar hæðar (Draugur, Nykur, Stúfur) og 3, 4 og 4 aðrar verur úr þeim sem eru opnar, svo tvö run mæta ekki sama hópi; borði í upphafi hæðar segir hverjir eru „á kreiki“. Í nýrri vistun (áður en nokkuð hefur opnast) er pool hæðanna sá sami og í kafla 9.
+
+### 40.7 Herbergi með lögun og afbrigði (V32)
+
+`FloorGenerator` er óbreyttur; lögunin er lögð á bardagaherbergi eftir á (85% þeirra), án þess að loka dyrum eða leiðum (2 tiles auð við dyr og gegnum miðju, minnst 60 gólf-tiles).
+
+- **Sjö sniðmát:** Súlnagöng (stólparaðir), Hringur (sex stólpar), Þrengsli (veggur með 3 tiles opi), Kross (horn fyllt), Hólmur (klettur í miðju), Rústir (6–9 steinar), Vinkill.
+- **Þrjú afbrigði sérherbergja:**
+  - *Blótsteinn* (25%; opnast með Hverjum fylgir sitt): fórnaðu 2 lífum (ef þú hefur 3 eða fleiri) fyrir rún af þremur, 40 lýsi fyrir blað úr Rauðskinnu eða 50 silfri fyrir +2 hámarkslíf (mest 10).
+  - *Álagablettur* (40%; Veðrabrigði): bardagi með einni af þremur bölvunum (myrkur: ljós ×0,6; tvöfalt: budget ×1,5; tími: 45 s þar sem Sendingar bætast við á 5 s fresti) og betri verðlaunum (hjarta 2, 25–35 silfur, 50% líkur á blaði úr Rauðskinnu).
+  - *Leyniherbergi* (35%; Ljós í myrkri): 5 × 4 herbergi bak við vegg sem Blossi innan 80 px sýnir og þrjú högg brjóta; Fylgja bendir á það innan 130 px.
+
+### 40.8 Bossarnir (V33, V34, V35)
+
+**Teiknaðir rammar (V33):** Nátttröllið, Jólakötturinn og Grýla hafa 20 teiknaða ramma (skref, hvert mynstur í aðdraganda og höggi) í stað teygðra mynda; HP, mynstur og tímar eru óbreytt.
+
+**Varabossar:** hæð getur fengið varaboss í stað upprunalega Bossins þegar hann er opinn, vistunin á lokið run og upprunalegi Bossinn hefur verið sigraður minnst einu sinni. Nýopnaður varaboss kemur örugglega; annars fær sá sem sjaldnar hefur verið sigraður 65% líkur. `--play --boss <id>` og `--practice boss=<id>` þvinga valið.
+
+| | **Djákninn á Myrká** (V34, 1. hæð) | **Lagarfljótsormurinn** (V35, 2. hæð) |
+|---|---|---|
+| HP, þröskuldar | 850; fasar við 60% og 25% | 1150; fasar við 60% og 25% |
+| Regla | Ríður Faxa og tekur hálft damage. Hringdu kirkjuklukkunni (haltu í 500 ms) meðan eldstæðið við hana logar: hann fellur af baki í 2,6 s og tekur tvöfalt damage. Klukkan hvílir í 9 s (7 s í 3. fasa) | Syndir undir 14 × 8 tiles af ís og sést aðeins sem skuggi þar sem ljós fellur. Kryppurnar taka fjórðungs damage; höfuðið, sem kemur upp í tveimur mynstranna, fullt |
+| Mynstur | *Reið* (650 ms viðvörun; 28 px breið lína á 300 px/s, 2 damage; 1, 2 og 3 ferðir eftir fasa) · *Krumla* (500 ms; 100° bogi, 46 px; dregur 36 px að sér) · *Grafir* (900 ms; 3, 4 og 6 grafir r 22 sem hægja um 30% í 5 s) · *Máni* (frá 2. fasa; 800 ms; slekkur á eldstæðinu við klukkuna, á 14 s fresti og 12 s í 3. fasa) | *Kryppur* (800 ms; 3, 4 og 5 kryppur r 18 brjótast upp í röð) · *Eitur* (600 ms; 3 og 5 skot í 50° blævæng; pollar r 20 í 3 s sem brenna 6 lýsi á sekúndu) · *Sporður* (600 ms; 160° sveifla 60 px, 2 damage, hrindir 30 px og 90 px á svelli) · *Vök* (3. fasi; 1000 ms; 6 × 4 tiles af ís brotna í 6 s og eru ófær) |
+| Opnast með | Dagaði aftur uppi | Í nýrri flík |
+
+### 40.9 Amma talar, heimkoman, eftirmáli og sannur endir (V36)
+
+Amma segir eina línu þegar Sunna kemur heim, valda eftir því sem gerðist: 14 áfangalínur (fyrsta heimsókn, fyrsti dauði, fall Nátttröllsins, Jólakattarins, Djáknans og Ormsins, fyrsti bardaginn við Grýlu, fyrstu þrír sigrar, fyrsta Skammdegi, allar flíkur, öll vopn, Þrettándinn), tvær línur um hvert þeirra 29 sem geta fellt Sunnu, sjö um vopnin, tvær um kaup og 12 almennar. Eftir sigur er morgunroði í glugga baðstofunnar þegar Sunna kemur heim, og eftir fyrsta sigur er sýndur eftirmáli: sex línur (3 s hver) yfir sólarupprás sigurskjásins og svo þakkalisti. Sigur á Skammdegi 13 gefur sannan endi (átta línur) og jólastjörnu í glugganum.
+
+### 40.10 Mælingar og jafnvægi (V17, V27)
+
+Heiðarlegi botinn spilar heil run án glugga (`--play`, með `--skill`, `--weapon`, `--garments`, `--veteran`, `--boss`, `--seed-base`). Hvert run skráir mælingar (tími bardaga, líf, lýsi, notkun vopna og rúna, hvað felldi), og `tools/balance.py` ber þær saman við markgildi (t.d. sigurhlutfall án flíka: byrjandi ≤ 3%, meðal 8–15%, góður 35–50%). Hlið hverrar bylgju krefst minnst eins sigurs á hvert vopn (28 run góða botsins með allar flíkur) og að 230 run jafnvægishliðsins (`tools/balance.py gate`) hafi ekkert invariant-brot, ekkert inngrip varðhunds, enga festu og enga villu. Tölum grunnleiksins var ekki breytt eftir mælingum botsins einum: þær bíða mannlegrar spilunar. Leikurinn skráir líka hvert run leikmannsins í `logs/runs.jsonl` (ekkert er sent).
+
+## 41. Áfangi C: Fágaður (bylgjur 8–10)
+
+### 41.1 Sagnakver (V38)
+
+Bók í baðstofunni með 108 færslum í tíu flokkum (Verur, Elite, Bossar, Atburðir og fundir, Bragur og Galdraveður, Rúnir, Galdrastafir, Vopn, Fólk og staðir, Jólasveinar). Hver færsla hefur þrjú þrep sem opnast eitt af öðru: „Í þjóðtrúnni“ (þegar hluturinn sést fyrst), „Í leiknum“ (reglan í tölum) og „Sagan“ (t.d. vera: 1 og 10 dráp; Elite, Boss, atburður, rún, stafur og vopn: 1 og 3). Óséð færsla sést sem „???“. Afrekið Sagnakverið fullt.
+
+### 41.2 Fimm atburðir og þrír sjaldgæfir fundir (V39)
+
+| Atburður | Kostir |
+|---|---|
+| **Dys** | Kasta steini: næsta hreinsað herbergi gefur örugglega verðlaun · Rjúfa: 50 silfur og Elite-Afturganga rís |
+| **Tilberasmjör** | Borða: lampinn tekur 120 lýsi í þessu runi, en Tilberi kemur · Krossa yfir: +20 lýsi |
+| **Nykurinn við tjörnina** | Setjast á bak: 50% líkur á að hann beri þig að hliði Bossins, annars fall (−1 líf, −20 lýsi) · Nefna nafn hans: +10 silfur |
+| **Útilegumannabæli** | Borða með þeim: +2 líf, 40% líkur á að 30 silfur hverfi · Stela: +1 líf og tveir Útilegumenn |
+| **Gráskinna** | Lesa: tvær rúnir að velja úr, −2 hámarkslíf (minnst 2) · Brenna: +15 lýsi |
+
+Sjaldgæfir fundir (18% líkur á einum í runi; hann kemur þá í stað fyrsta fundar runsins): **Sæmundur fróði** (veðja: helmingslíkur · ráð fyrir 10 silfur: sýnir hæðina), **Marbendill** (15 silfur: sýnir kistu, Elite og leyniherbergi á kortinu) og **Huldufólk á faraldsfæti** (stattu kyrr í 4 s meðan sex ganga hjá: ein rún). Hver opnast með sínu afreki (39.10).
+
+### 41.3 Stýripinni og endurkortlagning takka (V40)
+
+Ellefu aðgerðir (hreyfing í fjórar áttir, aðalárás, sérárás, Dash, Blossi, nota, kort, pása) má binda við tvo takka hverja á lyklaborði og mús og við hnappa stýripinna, í flipanum „Stýring“. Stýripinni: vinstri pinni hreyfir, hægri miðar (miðunarör 30 px frá Sunnu í 16 stefnum; miðunaraðstoð innan 25° og 140 px, stillanleg), dauðsvæði 0,10–0,40 (sjálfgefið 0,25), titringur við högg (0,6 í 180 ms), fasaskipti Boss (0,8 í 300 ms) og Blossa (0,3 í 120 ms), stillanlegur. Takkaheiti í texta („[E]“, „[Bil]“) fylgja bindingunum og tækinu sem var snert síðast. F1 (Um leikinn), F11 (fullur skjár) og M (hljóð af) eru fastir, og F11, M og debug-lyklarnir verða ekki bundnir við annað; Esc hættir við bindingu.
+
+### 41.4 Verur fá teiknaða ramma (V42)
+
+Hver vera hefur þrjá teiknaða ramma til viðbótar grunnmyndinni (gangur, aðdragandi og högg): 129 grid fyrir 43 verur og afbrigði, og ljós brún (rim) á verum í ljósi svo þær skeri sig frá gólfinu. Óupplýst vera teiknar áfram aðeins augu.
+
+### 41.5 Saga í myndum, skipti og endir (V41)
+
+- **Upphafsatriði** fyrir fyrsta run nýrrar vistunar, fjórar myndir með einni línu hver („Á lengstu nótt ársins kom sólin ekki upp.“ … „Farðu niður og sæktu hana.“), um 14 s; hvaða takki sem er sleppir.
+- **Milli hæða:** skiptin taka 1,4 s: iris lokast á Sunnu á 0,3 s, spjald sést í 0,8 s og iris opnast á 0,3 s („2. hæð · ÍSHELLAR · Kuldinn étur ljósið.“; 1. hæð: „Hraunið man enn eldinn.“; 3. hæð: „Hér býr hún.“).
+- **Dauði:** iris lokast á lampann í stað svarts skjás.
+- **Sigur:** sólarupprásin er ein á skjánum fyrstu 4 s, svo kemur yfirlitið inn í hægri þriðjung.
+- **Valmyndir:** 120 ms rennsli milli baðstofu og aðalvalmyndar.
+
+### 41.6 Nesti og ullarlitir (V43)
+
+**Nesti Ömmu** (opnast með Góður kaupandi): fyrir hvert run býður Amma tvennt af fimm; eitt má kaupa og það gildir í því runi.
+
+| Nesti | Verð | Áhrif |
+|---|---|---|
+| Lýsisflaska | 30 | Lampinn fær 40 lýsi sjálfkrafa þegar lýsið fer fyrst undir 20 |
+| Kleinur | 40 | Fyrsta höggið í runinu meiðir ekki |
+| Vasapeningar | 50 | Byrjar runið með 30 silfur |
+| Rúnakefli | 70 | Byrjar með eina algenga rún (sést við kaupin) |
+| Rauðskinnublað | 90 | Byrjar með eitt blað (val um tvo galdrastafi í byrjunarherberginu) |
+
+**Rokkurinn** litar húfu og peysu Sunnu: Rauð húfa (sjálfgefið), Mórautt (200 silfur), Grátt (300), Grænt (400), Fjólublátt (500), Gullið (600), Hvítt (Þrettándinn) og Sauðsvart (Sagnakverið fullt). Aðeins útlit.
+
+### 41.7 Seed, endurspilun og spilunarskrá (V44)
+
+Við kertin má slá inn seed (1–2147483647) og byrja run með því; síðasta seed er sýnt. Run með innslegnu seed er merkt `mode: "seed"` í run-sögunni og telst ekki í besta tíma. Hvert run í glugga er tekið upp (inntak hvers ramma, þjappað) í `replays/ÁÁÁÁMMDD-HHMMSS_<seed>_<úrslit>.replay`, líka við hrun og við inngrip varðhunds; 20 nýjustu eru geymd. `--replay SKRÁ` spilar það aftur og ber saman kennitölu atburðarásarinnar (`--headless` sannreynir án glugga, `--until SKREF` stöðvar fyrr, `--screenshot PATH` vistar síðasta rammann; skilakóði 0 ef allt stemmir). Slökkt með „Skrá spilun“ eða `SOLHVORF_NO_RECORD`.
+
+### 41.8 Umhverfishljóð, ducking og staðsett hljóð (V45)
+
+- **Umhverfi:** fjórar 8 s lykkjur við −32 dBA (Hraunhellar: kraum og hvæs; Íshellar: vindur og brestir; Grýluhellir: dropar með bergmáli; baðstofan: snark), skipt á 1,5 s þegar svæðið breytist; þögn í aðalvalmynd og á sigurskjá. Logandi eldstæði snarkar á eigin rás (sama snark og í baðstofunni), hæst við eldstæðið og þagnað í 120 px fjarlægð.
+- **Ducking:** tónlist og umhverfi lækka um 6 dB undir stórum augnablikum (lengd hljóðsins + 300 ms).
+- **Staðsett hljóð:** hljóð óvina, viðvaranir og urr Skuggabaldurs hafa átt og fjarlægð (steríó); stillingin „Einóma“ slekkur á því. Viðvörun úr myrkri heyrist því úr réttri átt.
+- **Kirkjuklukka** Djáknans hefur eigið hljóð.
+
+### 41.9 Game feel II og minna svart (V46)
+
+Damage-tölur í pixel-letri sem spretta upp og leggjast saman þegar sama vera fær högg aftur innan 250 ms (hæð og tími óbreytt: 20 px á 600 ms); högg á veru utan ljóss sýnir gráa tölu með tunglmerki (það bítur hálft); átta nýjar agnaforskriftir (`dust_step`, `spark_wall`, `snow_puff`, `ash_puff`, `ecto`, `bone_chip`, `coin_burst`, `heal`); **bergmassi** í stað alsvarts þar sem ekkert hefur sést (dökk áferð, hæsta litrás 24; ljósakortið er áfram svart þar); dökk umgjörð utan um baðstofuna; og myndavél sem togast að miðju lítilla herbergja svo allt herbergið sjáist.
+
+### 41.10 Útgáfa, æfing og lokayfirferð (V47–V50)
+
+- **Útgáfa (V48):** útgáfunúmerið er 3.0.0 (`solhvorf/_version.py`). „Um leikinn“ (F1 eða smellur á útgáfutextann í aðalvalmynd) sýnir útgáfu, Python, pygame og SDL, möppurnar þrjár (vistun, villuskýrslur og spilunarskrá, endurspilanir) og vísar í `THIRD-PARTY-NOTICES.txt`. `README.md` er á ensku og `README.is.md` á íslensku, með takkatöflu sem er búin til úr sjálfgefnu bindingunum (`tools/readme_keys.py`); `CHANGELOG.md` rekur útgáfurnar.
+- **Æfing (V49):** `--practice SPEC`, með lyklunum `boss=<id>` (Bossarnir fimm; fyrri Bossar taldir sigraðir, fullt líf og lýsi, innkoman spiluð), `floor=1–3`, `weapon=<id>` (vopnin sjö, keypt eða ekki), `runes=N` (0–36), `seed=N` og `fresh` (ný vistun með opnanir á, eins og nýr leikmaður). Æfing les vistunina en skrifar aldrei: hvorki vistun, tölfræði, afrek, Sagnakver né run-sögu. Lína efst á skjánum segir „Æfing · ekkert vistast“; dauði byrjar sömu æfingu aftur með sama seed, og fallinn Boss opnar sigurskjá í stað stiga (nema í `fresh` einu sér, sem er venjulegt run). Ógilt SPEC gefur skýr skilaboð og skilakóða 2. `PLAYTEST.md` lýsir klukkutíma prófun í fimm lotum.
+- **Jafnvægistól (V47):** `SOLHVORF_OVERRIDES` og `tools/balance.py sweep --set SLÓÐ=gildi,…` keyra botinn með breyttum tölum án þess að breyta skrám, með sömu seeds fyrir hvert gildi og pöruðu 95% bili á muninum; `reg.tune(slóð, gildi, ástæða)` er eina leiðin til að breyta tölu sem pakki v3 skráði, og tölu úr útgáfu 2 er aldrei breytt eftir bot. Engin tala var stillt í v3 (43. kafli).
+- **Lokayfirferð (V50):** þök á skyndiminnum sem v3 bætti við (spjöld viðmóts 8 MB, takkaheiti 2048 færslur, ljósgrunnar 32 og 512, tölustafir damage-talna 256 o.fl.), hvert með prófi; grátónninn eftir dauða Boss er teiknaður á 640 × 360 (4,87 → 0,44 ms á ramma); hæðaskipti eru dreifð á fjóra ramma undir fade (lengsti rammi í sjálfspilun 150 → 87 ms), með nákvæmlega sömu atburðarás og áður; `tools/export_texts.py` skrifar alla texta leiksins (80 töflur, 1671 lykill) í eina skrá til yfirlestrar.
+
+## 42. Skipanalínan í v3
+
+Auk rofanna í kafla 27 og viðauka G: `--invariants`, `--smoke-seed S`, `--smoke-siege`, `--smoke-nodraw`, `--smoke-weapon-offset K`, `--fresh`, `--skammdegi N`, `--audio` (með `--benchmark`), `--audio-dump DIR`, `--play` (með `--runs-per-weapon`, `--skill`, `--weapon`, `--garments`, `--veteran`, `--boss`, `--biome`, `--seed-base`, `--min-wins`, `--play-report`, `--play-out`, `--jobs`, `--no-audio`, `--max-minutes`), `--replay SKRÁ` (`--headless`, `--until`, `--screenshot`), `--practice SPEC`, `--selfcheck`, `--report PATH`; og `python -m solhvorf`. Umhverfisbreytur: `SOLHVORF_HOME`, `SOLHVORF_NO_RECORD`, `SOLHVORF_CRASH_TEST`, `SOLHVORF_OVERRIDES`.
+
+## 43. Skorið og ekki gert
+
+- **Enginn `.exe`, engin zip-skrá og engin Release** (ósk notanda); PyInstaller-hluti V31 féll niður. Leikurinn er keyrður úr frumkóða (`python main.py`) eða settur upp með `pip install .`.
+- **Tölur grunnleiksins** (kafli 23) eru óbreyttar frá útgáfu 2: þær bíða mannlegrar spilunar (`PLAYTEST.md`), ekki mælinga botsins.
+- **Tölur nýja efnisins voru ekki stilltar eftir mælingu:** sweep-mælingar V47 voru ekki keyrðar og `TUNES` er tómt; jafnvægishlið hverrar bylgju (230 run) er eina mælingin.
+- **Skorið úr pökkum:** Bil sem staðfestir ekki í valmyndum (V40; `confirm` er áfram Enter og Bil); mynd banamanns sexfölduð á Game over (V41; 48 px reitur V20 stendur); hægagangur við síðasta dráp herbergis (V46); `amb_eldur` sem sérstakt hljóð (V45; eldstæði nota snark baðstofunnar); staðsetning árásarhljóða Bossa (V45); styttri rammar við inngöngu í baðstofu og á sigurskjá (V50; 28–44 ms, undir fade).
+- **Venjulegt pygame 2.6.1** var sannreynt í skýjalotu á bylgjum 0–6; á smíðavélinni er aðeins Python 3.14 með pygame-ce, svo bylgjur 7–10 eru aðeins athugaðar með kyrrstæðu prófi á notkun API (`tests/test_x32_pygame_api.py`).
+- **Hönnunarskjal kennarans** (`SOLHVORF-honnunarskjal.pdf`) lýsir áfram útgáfu 2.
+- **Enginn hefur spilað útgáfu 3 í glugga til enda.** Allt hér er metið af prófum, senumyndum, sjálfspilun og heiðarlegum bot.

@@ -2,7 +2,9 @@
 
 Top-down action roguelike í Python 3.12+ og pygame (venjulegt `pygame` 2.6.1; kóðinn keyrir líka á pygame-ce 2.5.8, X27). `DESIGN.md` er sannleikurinn um leikinn. Þessi skrá segir hver gerir hvað og hvernig unnið er án eftirlits.
 
-**Áföngum 1 og 2 er lokið** (tög `m9` og `v2`, síðan `v2.1` og `v2.2`; `POLISH.md` er saga áfanga 2). **v3 er í gangi** eftir `PLAN-V3.md`: 50 pakkar (V01–V50) í 11 bylgjum (0–10) og áföngum A „Traustur“ (0–4, `v3-alpha`), B „Djúpur“ (5–7, `v3-beta`) og C „Fágaður“ (8–10, `v3`). Keyrslan er sjálfvirk og án stoppa frá bylgju 0 til 10, enginn `.exe` og ekkert afhent (svör notanda, 10. kafli `PLAN-V3.md`). Minnið er kaflinn „## v3 (í gangi)“ í `PROGRESS.md`.
+**Áföngum 1 og 2 er lokið** (tög `m9` og `v2`, síðan `v2.1` og `v2.2`; `POLISH.md` er saga áfanga 2). **v3 er lokið** (tag `v3`, útgáfa 3.0.0, 2. desember 2026) eftir `PLAN-V3.md`: 50 pakkar (V01–V50) í 11 bylgjum (0–10) og áföngum A „Traustur“ (0–4, `v3-alpha`), B „Djúpur“ (5–7, `v3-beta`) og C „Fágaður“ (8–10, `v3`). Keyrslan var sjálfvirk og án stoppa frá bylgju 0 til 10, enginn `.exe` og ekkert afhent (svör notanda, 10. kafli `PLAN-V3.md`). Sagan er í kaflanum „## v3 (í gangi)“ í `PROGRESS.md` og lokaskýrslan efst í sömu skrá.
+
+**Sjálfvirku keyrslunni lauk með bylgju 10.** Kaflinn „Þessi keyrsla er sjálfvirk“ og reglur aðallotunnar hér að neðan lýsa því hvernig hún var unnin; fyrirmælin um að spyrja aldrei og stoppa aldrei giltu meðan hún stóð. Ný vinna bíður fyrirmæla notandans. Föstu mörkin („Reglur verkefnisins“), „Álag á tölvuna“, friðhelgi vistunar notandans og „Það sem prófin festa“ gilda áfram.
 
 ## Þessi keyrsla er sjálfvirk
 
