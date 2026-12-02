@@ -24,7 +24,8 @@ from expected_counts import EXPECTED
 
 NEW_DEFAULTS = {"hints": True, "auto_pause": True, "crosshair": True, "mute_unfocused": True,
                 "flash": 1.0, "clear_warnings": False, "telegraph_blink": True,
-                "record": True}                                 # v3 · V44: „Skrá spilun“
+                "record": True,                                 # v3 · V44: „Skrá spilun“
+                "mono": False}                                  # v3 · V45: „Einóma“
 LEIKUR = ["hints", "auto_pause", "crosshair", "mute_unfocused"]
 ADGENGI = ["flash", "clear_warnings", "telegraph_blink"]
 HOLD_FRAMES_2000 = 120          # 2000 ms í FIXED_DT-skrefum (1/60 s)
@@ -265,9 +266,9 @@ def test_tabs_q_e_and_click():
     assert [w.rect for w in s.widgets[:4]] == [row_rect(i) for i in range(4)]
     assert [w.value for w in s.widgets[:4]] == [True] * 4
     tap(game, "e")
-    assert s.tab == "adgengi" and s.keys == ADGENGI
-    assert [type(w) for w in s.widgets] == [Slider, Toggle, Toggle]
-    assert [w.value for w in s.widgets] == [100, False, True]
+    assert s.tab == "adgengi" and s.keys == ADGENGI + ["mono"]      # v3 · V45: „Einóma“
+    assert [type(w) for w in s.widgets] == [Slider, Toggle, Toggle, Toggle]
+    assert [w.value for w in s.widgets] == [100, False, True, False]
     tap(game, "e")
     assert s.tab == "leidarvisir" and s.rows == []
     tap(game, "e")

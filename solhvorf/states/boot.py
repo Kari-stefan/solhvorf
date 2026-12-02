@@ -93,6 +93,9 @@ class BootState(GameState):
 
     def _finish(self):
         self.done = True
+        audio = self.audio                  # ── V45 ── mono-afrit hljóðanna úr minni (í glugga)
+        if audio is not None and audio.enabled and not getattr(self.game, "headless", False):
+            audio.release_build_cache()
         if self.on_done is not None:
             self.on_done()
             return

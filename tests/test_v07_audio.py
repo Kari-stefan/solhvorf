@@ -65,10 +65,10 @@ def _floor(a, biome=1, frames=60):
 
 # ── Uppsetning ────────────────────────────────────
 def test_policy_reserves_eight_channels_and_sfx_get_sixteen(audio):
-    assert policy.RESERVED_CHANNELS == 8
-    assert audio_mod.RESERVED_CHANNELS == 8
+    assert policy.RESERVED_CHANNELS == 9                 # v3 · V45: rás 8 = eldstæði
+    assert audio_mod.RESERVED_CHANNELS == 9
     assert (audio_mod.MUSIC_CHANNEL, audio_mod.BOSS_CHANNEL) == (0, 1)
-    assert pygame.mixer.get_num_channels() == policy.mixer_channels() == 24
+    assert pygame.mixer.get_num_channels() == policy.mixer_channels() == 25
     assert pygame.mixer.get_num_channels() - RESERVED == 16
 
 

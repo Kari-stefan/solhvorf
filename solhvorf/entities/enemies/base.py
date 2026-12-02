@@ -507,8 +507,9 @@ class Enemy(Actor):
         self._emit("enemy_alerted", enemy_id=self.enemy_id, pos=Vector2(self.pos))
 
     def emit_telegraph(self):
-        """Atburðurinn telegraph (hljóðið `telegraph`, kafli 17): windup óvinar eða Boss."""
-        self._emit("telegraph", source_id=self.source_id)
+        """Atburðurinn telegraph (hljóðið `telegraph`, kafli 17): windup óvinar eða Boss.
+        v3 · V45: `pos` (staða verunnar) gefur viðvöruninni átt (AudioManager.play_at)."""
+        self._emit("telegraph", source_id=self.source_id, pos=Vector2(self.pos))
 
     def enter_windup(self):
         self.emit_telegraph()

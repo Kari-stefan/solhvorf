@@ -293,7 +293,9 @@ def test_real_hall_boss_telegraph_plays_tg_boss():
             if log:
                 break
         game.events.flush()
-        assert ("telegraph", {"source_id": boss.boss_id}) in log
+        # v3 · V45: gögnin bera líka pos, stöðu Bossins
+        assert any(name == "telegraph" and data["source_id"] == boss.boss_id
+                   and set(data) == {"source_id", "pos"} for name, data in log)
         assert "tg_boss" in calls and "telegraph" not in calls
     finally:
         _close(game)

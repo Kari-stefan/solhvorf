@@ -19,6 +19,10 @@ from .run_parts import (FLARE_FLASH_COLOR, FLARE_FLASH_ALPHA, FLARE_FLASH_MS, BL
                         BOSS_PHASE_FLASH_ALPHA, BOSS_PHASE_FLASH_MS, vignette_strength,
                         sight_radius_tiles, ActiveFlare, ActiveBlast)
 
+# ── V45 ── FEEL-atburðir sem fá staðsetningu (ekki Sunna sjálf)
+POSITIONAL_FEEL = frozenset(("enemy_die", "elite_die", "melee_hit", "crit", "ignite",
+                             "boss_phase", "boss_die"))
+
 
 class RunFeelMixin:
     """Hit stop, slow motion, FEEL og hlustendur á EventBus (kafli 16 og 22)."""
@@ -58,7 +62,11 @@ class RunFeelMixin:
             sound_id = feel["sound"]
             if resolve is not None and data:
                 sound_id = resolve(sound_id, **data)
-            audio.play(sound_id)
+            play_at = getattr(audio, "play_at", None)          # ── V45 ──
+            if pos is not None and play_at is not None and key in POSITIONAL_FEEL:
+                play_at(sound_id, pos)
+            else:
+                audio.play(sound_id)
         if feel["hit_stop_ms"]:
             self.hit_stop(feel["hit_stop_ms"])
         if feel["trauma"] and self.camera is not None:

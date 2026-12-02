@@ -50,6 +50,9 @@ class _Audio:
     def play(self, sound_id, *a, **k):
         self.played.append(sound_id)
 
+    def play_at(self, sound_id, pos=None, *a, **k):     # v3 · V45: staðsett hljóð er sama hljóðið
+        self.played.append(sound_id)
+
     def resolve(self, sound_id, **_):
         return sound_id
 

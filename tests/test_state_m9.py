@@ -202,7 +202,10 @@ def test_m9_telegraph_event_on_draugur_windup(run_game):
         n += 1
     assert d.fsm.state == "windup"
     run_game.events.flush()
-    assert ("telegraph", {"source_id": "draugur"}) in log
+    # v3 · V45: gögnin bera líka pos, stöðu verunnar (viðvörun hefur átt)
+    hits = [data for name, data in log if data.get("source_id") == "draugur"]
+    assert hits and all(set(h) == {"source_id", "pos"} for h in hits)
+    assert hits[-1]["pos"] == d.pos
 
 
 def test_m9_telegraph_event_on_boss_telegraph(run_game):
@@ -212,7 +215,9 @@ def test_m9_telegraph_event_on_boss_telegraph(run_game):
     boss.pattern = boss.choose_pattern()
     boss.fsm.set_state("telegraph")
     run_game.events.flush()
-    assert log == [("telegraph", {"source_id": "natttroll"})]
+    # v3 · V45: gögnin bera líka pos, stöðu Bossins
+    assert [(name, data["source_id"]) for name, data in log] == [("telegraph", "natttroll")]
+    assert set(log[0][1]) == {"source_id", "pos"} and log[0][1]["pos"] == boss.pos
 
 
 def test_m9_shadow_appeared_event(run_game):

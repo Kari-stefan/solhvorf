@@ -1373,6 +1373,7 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                 self._pending_game_over = True
         self.addons.update_always(dt)       # viðbætur: rauntími, líka í hit stop
         self._update_shadow_voice()         # ── V37 ── urr Skuggabaldurs (rás 7)
+        self._update_audio_listener()       # ── V45 ── hlustandi og eldstæði (rás 8)
 
         # 9. EventBus.flush()
         self.game.events.flush()
@@ -1401,7 +1402,32 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if sh is None or not sh.alive or sh.dead or player is None or player.dead:
             set_shadow(None)
         else:
-            set_shadow((sh.pos - player.pos).length())
+            set_shadow((sh.pos - player.pos).length(), pos=sh.pos)   # ── V45 ── pan
+
+    def _update_audio_listener(self):
+        """── V45 ── hlustandinn (Sunna og miðja myndavélarinnar) og fjarlægð næsta
+        logandi eldstæðis (snarkið á rás 8)."""
+        audio = getattr(self.game, "audio", None)
+        set_listener = getattr(audio, "set_listener", None)
+        if set_listener is None:
+            return
+        player, cam = self.player, self.camera
+        if player is None or player.dead:
+            set_listener(None)
+            audio.set_fire_distance(None)
+            return
+        if cam is not None:
+            center = (cam.pos.x + cam.view[0] / 2, cam.pos.y + cam.view[1] / 2)
+        else:
+            center = player.pos
+        set_listener(player.pos, center)
+        best = None
+        for b in self.braziers:
+            if b.lit:
+                d2 = (b.pos - player.pos).length_squared()
+                if best is None or d2 < best:
+                    best = d2
+        audio.set_fire_distance(None if best is None else best ** 0.5)
 
     def _update_particles(self, dt):
         ps = self.particles
