@@ -22,7 +22,7 @@ EXPECTED = {
     # ── Afrek, tölfræði, stillingar og vistun (kafli 18 og 25) ──
     "achievements": 34,           # V21: 15 ný afrek; V26: 2 (Skammdegi); V38: codex_full
     "stat_keys": 20,
-    "history_keys": 11,
+    "history_keys": 12,           # V44: mode
     "settings": 9,
     "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
@@ -96,6 +96,8 @@ EXPECTED = {
         # V19: nýjar stillingar (flipar Leikur og Aðgengi)
         "hints": True, "auto_pause": True, "crosshair": True, "mute_unfocused": True,
         "flash": 1.0, "clear_warnings": False, "telegraph_blink": True,
+        # V44: Skrá spilun
+        "record": True,
     },
     # tests/_state_helpers.py (M84_KEYS): raðirnar níu í stillingum, í röð.
     "settings_rows": ["master_volume", "sfx_volume", "music_volume", "muted", "fullscreen",
