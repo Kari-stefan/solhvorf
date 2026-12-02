@@ -231,7 +231,9 @@ class BossHallMixin:
         ctx.boss_fight = False
         ctx.bosses_defeated.append(boss.boss_id)
         self.boss = None
-        if boss.boss_id in NO_RUNE_CHOICE_BOSSES:
+        practice = getattr(self.game, "practice", None)    # ── V49 ── æfing: sigurskjár
+        if boss.boss_id in NO_RUNE_CHOICE_BOSSES or (practice is not None
+                                                     and practice.boss_ends_run()):
             self._pending_victory = True
             return
         for gate in self.boss_gates:

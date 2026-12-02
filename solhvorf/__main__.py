@@ -106,6 +106,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if "--play" in argv:    # ── V17 ── heiðarlegi botinn: allir --play-rofar í solhvorf/sim/play.py
         import solhvorf.sim.play; return solhvorf.sim.play.main(argv)  # noqa: E702
+    if "--practice" in argv or any(a.startswith("--practice=") for a in argv):  # ── V49 ── æfing
+        import solhvorf.practice; return solhvorf.practice.main(argv)  # noqa: E702
     if "--replay" in argv:  # ── V44 ── endurspilun: rofarnir í solhvorf/core/replay.py
         import solhvorf.core.replay; return solhvorf.core.replay.main(argv)  # noqa: E702
     # ── V07 ── --audio-dump DIR: á undan argparse (hvorki gluggi né pygame)

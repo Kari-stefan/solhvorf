@@ -452,3 +452,74 @@ def test_pack_registers_texts():
     from solhvorf import config, strings
     assert "play_practice" in strings.CLI
     assert config.PRACTICE_UI["top"] == 0
+
+
+# ── Samsetning bylgju 10 (X41): endurspilun og eftirmálinn ──
+def test_practice_replay_matches(home):
+    """Upptaka `boss=`-æfingar (Game í „glugga“, step_frame, inntak smoke-botsins) endurspilast
+    nákvæmlega (`replay.Player.setup` setur æfinguna upp eins: salurinn, fullt líf og lýsi,
+    sigurskjár eftir Boss): sama úrslit og sama events_sha1. Heimamappan er prófsins."""
+    from solhvorf.core import replay
+    from solhvorf.smoke import SmokeBot
+    game = _game(record=True)
+    rec = replay.attach(game)
+    assert rec is not None
+    seen = {"fight": False}
+    try:
+        pr = P.Practice("boss=djakni,runes=2,seed=4711").install(game)
+        pr.restart(game)
+        bot = SmokeBot(4711)
+        for i in range(1500):
+            top = game.stack.top
+            overlay = top is not None and (getattr(top, "is_overlay", False)
+                                           or getattr(top, "panel", None) is not None)
+            game.step_frame(1 / 60, list(bot.events(i, overlay=overlay)))
+            seen["fight"] = seen["fight"] or _fight_started(game)
+            if not rec.active:
+                break
+    finally:
+        game.close()
+    assert seen["fight"], "Bossbardaginn hófst aldrei í upptökunni"
+    assert rec.written, "engin upptaka"
+    path = rec.written[-1]
+    assert os.path.dirname(path).startswith(home)
+    data = replay.read(path)
+    assert data["mode"] == P.MODE_PRACTICE
+    assert data["run"]["practice"] == "boss=djakni,runes=2,seed=4711"
+    player = replay.Player(data, headless=True).setup()
+    run = player.run
+    try:
+        assert run.in_boss_hall() and run.floor_boss() == "djakni"
+        assert len(run.ctx.rune_manager.ids) == 2
+        assert run.player.hp == run.player.max_hp
+        player.play()
+    finally:
+        player.finish()
+    assert player.error is None
+    assert (player.result, player.sha) == (data["result"], data["events_sha1"])
+
+
+def test_practice_victory_skips_epilogue(hooks):
+    """Sigur í æfingu með hliðin á og vistun án sigurs: „Í baðstofuna“ fer beint í
+    baðstofuna (ekki eftirmálann V36) og ekkert er skráð í söguna (story.endings)."""
+    from solhvorf.meta import story
+    game = _game(gating=True)
+    try:
+        assert story.endings_of(game.save_data) == []
+        pr = P.Practice("boss=natttroll").install(game)
+        run = pr.restart(game)
+        assert _step_until(game, lambda: _fight_started(game))
+        assert _step_until(game, lambda: run.boss.fsm.state != "intro")
+        run._debug_kill_all()
+        assert _step_until(game, lambda: _top_is(game, "VictoryState"))
+        victory = game.stack.top
+        game.events.flush()
+        assert story.epilogue_variant(game.save_data) == story.ENDING_SOL  # án æfingar: eftirmáli
+        assert victory.epilogue_variant() is None
+        victory._to_hub()
+        assert _step_until(game, lambda: not _top_is(game, "VictoryState"), steps=120)
+        assert not _top_is(game, "EpilogueState")
+        assert any(type(s).__name__ == "HubState" for s in game.stack.states)
+        assert story.endings_of(game.save_data) == []
+    finally:
+        game.close()

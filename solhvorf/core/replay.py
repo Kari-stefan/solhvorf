@@ -749,6 +749,11 @@ class Player:
         if "biome_index" in kwargs:
             kwargs["biome_index"] = int(kwargs["biome_index"])
         game.stack.push(run, **kwargs)
+        spec = kwargs.get("practice")                    # ── V49 ── æfing: salurinn og rúnirnar
+        if spec:
+            from .. import practice
+            game.practice = practice.Practice(spec, seed=kwargs.get("seed"))
+            game.practice.after_enter(run)               # og sigurskjár eftir Boss (run_boss)
         return self
 
     def _on_run_ended(self, result=None, **_):

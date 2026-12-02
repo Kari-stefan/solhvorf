@@ -100,6 +100,7 @@ class Game:
         # ── V44 ── endurspilun (core/replay.py): Recorder aðeins í Game.play() (eins og V27)
         self.replay_recorder = None
         self.run_mode = MODE_NORMAL    # "normal" / "seed" (start_run); run-saga og runs.jsonl
+        self.practice = None           # ── V49 ── æfing (solhvorf/practice.py): --practice SPEC
         self.logic_steps = 0           # fixed-timestep skref alls (events_sha1 endurspilunar)
         self._frame_steps = 0          # skref sem eru byrjuð í núverandi ramma
         self._in_logic = False         # True meðan advance_logic keyrir
@@ -306,6 +307,8 @@ class Game:
         self.fx.update(frame_dt)
         self.fx.draw(self.screen)
         self._draw_toast(frame_dt)
+        if self.practice is not None:  # ── V49 ── „Æfing · ekkert vistast“ ofan á allt
+            self.practice.draw(self.screen, self.assets)
         if self.show_fps:
             self._draw_debug()
         return steps
@@ -539,7 +542,7 @@ class Game:
             y += spec["line_h"]
 
     # ── V18 ── lykkja leikmannsins: villa → villuskýrsla, silfrið vistað, gluggi
-    def play(self, max_frames=None):
+    def play(self, max_frames=None, after_boot=None):
         """Lykkja leikmannsins (Game.run án smoke_steps). BootState ef staflinn er tómur;
         install_logging í glugga (headless skrifar engan log); varnarhamur viðbóta
         (addon_guard). Exception í lykkjunni → crash.handle_crash (skýrsla, silfrið
@@ -561,7 +564,9 @@ class Game:
         frames = 0
         try:
             if len(self.stack) == 0:
-                self.stack.switch(BootState(self))     # BootState → MainMenuState
+                # ── V49 ── after_boot(game) í stað aðalvalmyndar (æfing, solhvorf/practice.py)
+                on_done = None if after_boot is None else (lambda: after_boot(self))
+                self.stack.switch(BootState(self), on_done=on_done)  # BootState → MainMenuState
             while self.running and (max_frames is None or frames < max_frames):
                 if crash_after is not None and time.perf_counter() - started >= crash_after:
                     raise RuntimeError(crash.CRASH_TEST_MESSAGE)
@@ -867,6 +872,9 @@ class Game:
         (annars `mode` eða "normal"); `run_mode` gildir þetta eina run (run-saga, runs.jsonl,
         best_time_s aðeins í "normal"). Upptakan (`replay_recorder`, aðeins í Game.play)
         byrjar á milli gamla skjásins og RunState.enter."""
+        practice = None if self.smoke else self.practice    # ── V49 ── sama æfing aftur
+        if practice is not None:
+            return practice.restart(self)
         from .states.run import RunState
         if seed is not None:
             seed = int(seed)

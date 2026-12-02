@@ -117,8 +117,9 @@ def _load_save(game, data):
 class Sim:
     def __init__(self, seed, weapon, skill, biome=1, garments="none", start="run",
                  audio=True, max_minutes=40, veteran=False, runes=(), gating=None,
-                 metrics=True, save=None, boss=None, overrides=None, skammdegi=None,
-                 boss_floor=None):
+                 metrics=True, save=None, boss=None,
+                 practice=None,  # ── V49 ── (á undan V47-breytunum: test_v47 festir þær aftast)
+                 overrides=None, skammdegi=None, boss_floor=None):
         self.seed = int(seed)
         self.weapon = weapon
         self.skill = skill
@@ -134,6 +135,11 @@ class Sim:
         self.metrics_on = bool(metrics)
         self.save = save
         self.boss = boss                    # ── V34 ── þvingaður Boss á hæð self.biome
+        # ── V49 ── æfing (solhvorf/practice.py): seed, vopn, hæð og hlið eftir SPEC
+        self.practice = None
+        if practice is not None:
+            from ..practice import Practice
+            self.practice = Practice.for_sim(practice, self)
         # ── V47 ── yfirskriftir, Skammdegi-stig og hæð þvingaða Bossins
         self.overrides = dict(overrides or {})
         self.skammdegi = int(skammdegi or 0)
@@ -207,9 +213,13 @@ class Sim:
         run = self.run_state = RunState(game)
         if self.metrics is not None:
             self.metrics.bind(run)
-        game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon,
-                          forced_boss=({self.boss_floor or self.biome: self.boss}   # V34, V47
-                                       if self.boss else None))
+        if self.practice is not None:       # ── V49 ── æfingaleiðin (Practice.restart)
+            self.practice.install(game)
+            self.practice.restart(game, run=run)
+        else:
+            game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon,
+                              forced_boss=({self.boss_floor or self.biome: self.boss}   # V34, V47
+                                           if self.boss else None))
         for rune_id in self.runes:          # ── V27 ── þvinguð rún, eins og valin í rúnavali
             run.take_rune(rune_id)
         game.fx.clear()
@@ -505,6 +515,8 @@ class Sim:
         # ── V27 ── hlið, þvingaðar rúnir og mælingarnar
         out["gating"] = bool(getattr(self.game, "gating", False))
         out["runes"] = list(self.runes)
+        if self.practice is not None:       # ── V49 ── æfingin (SPEC)
+            out["practice"] = self.practice.spec.text()
         out["overrides"] = dict(self.overrides)         # ── V47 ──
         out["skammdegi"] = (int(getattr(run, "skammdegi_level", self.skammdegi) or 0)
                             if run is not None else self.skammdegi)
@@ -525,8 +537,9 @@ class Sim:
 
 
 def run_one(seed, weapon, skill, biome=1, garments="none", audio=True, max_minutes=40,
-            veteran=False, runes=(), gating=None, metrics=True, boss=None, overrides=None,
-            skammdegi=None, boss_floor=None):
+            veteran=False, runes=(), gating=None, metrics=True, boss=None,
+            practice=None,  # ── V49 ── (á undan V47-breytunum: test_v47 festir þær aftast)
+            overrides=None, skammdegi=None, boss_floor=None):
     """Eitt run í þessu ferli (play.py kallar á þetta í eigin ferli). ── V47 ──
     `overrides`: SOLHVORF_OVERRIDES og yfirskriftirnar á undan leiknum (overrides.install)."""
     if overrides:
@@ -535,7 +548,7 @@ def run_one(seed, weapon, skill, biome=1, garments="none", audio=True, max_minut
     return Sim(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
                max_minutes=max_minutes, veteran=veteran, runes=runes, gating=gating,
                metrics=metrics, boss=boss, overrides=overrides, skammdegi=skammdegi,
-               boss_floor=boss_floor).run()      # ── V34 ── boss · ── V47 ──
+               boss_floor=boss_floor, practice=practice).run()      # ── V34 ── boss · ── V47 ──
 
 
 def shop_options(meta):

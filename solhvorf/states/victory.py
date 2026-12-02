@@ -454,6 +454,8 @@ class VictoryState(GameOverState):
             return None
         if getattr(game, "smoke", False):
             return None
+        if getattr(game, "practice", None) is not None:    # ── V49 ── æfing: beint í baðstofuna
+            return None
         from ..meta import story
         return story.epilogue_variant(getattr(game, "save_data", None))
 
