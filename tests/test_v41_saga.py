@@ -429,6 +429,13 @@ def test_killer_sprite_every_source():
         assert killer_sprite_name(hazard) is None
 
 
+# ── V41 (samsetning) ── orsakarlína: nafn Elite-afbrigðis (Leppalúði)
+def test_cause_line_names_leppaludi(game):
+    over = _over(game, "leppaludi")
+    assert "Leppalúði" in over.cause_text()
+    over.exit()
+
+
 # ── Sigur ─────────────────────────────────────────
 def _victory(game):
     from solhvorf.states.victory import VictoryState
@@ -562,6 +569,7 @@ def test_fallbacks_without_hooks(game, monkeypatch):
 
     monkeypatch.setattr(game, "fx", OldFx())
     monkeypatch.setattr(game, "fade", lambda ms=250: calls.append(("fade", ms)))
+    monkeypatch.setattr(game, "slide", None)     # samsetning: Game.slide (bútur 2) ekki til
     transitions._SIG_CACHE.clear()
     transitions.fade(game, 800, iris=(1, 2), card=(2, "is"))
     transitions.slide(game, -1)

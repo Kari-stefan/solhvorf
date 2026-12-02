@@ -853,7 +853,7 @@ class Game:
         """Baðstofan (kafli 21): aðalvalmynd „Byrja“, Game over og sigurskjár „Í
         baðstofuna“ og pása „Hætta í runi“. Fade og switch í HubState."""
         from .states.hub import HubState
-        self.fade()
+        self.slide()                    # ── V41 ── rennsli (120 ms)
         self.stack.switch(HubState(self))
 
     def start_run(self, biome_index=None, seed=None, mode=None):
@@ -1044,13 +1044,23 @@ class Game:
             return WORLD["fallback_seed"] if self.smoke_seed is None else self.smoke_seed
         return self._seed_rng.randint(SEED_MIN, SEED_MAX)
 
-    def fade(self, ms=UI["fade_ms"]):
+    def fade(self, ms=UI["fade_ms"], iris=None, card=None):
         """Fade milli skjáa: eingöngu sjónrænt, blokkar ekki (kafli 14).
 
         Kallað rétt ÁÐUR en skipt er um skjá; síðasti rammi dofnar í svart og
-        svart svo burt.
+        svart svo burt. ── V41 ── iris (staða Sunnu: tuple eða kallanlegt) og card
+        ((hæð, biome-id)): render/transitions.py teiknar iris og spjald milli hæða.
         """
-        self.fx.start_fade(self.screen.copy(), ms)
+        if iris is None and card is None:
+            self.fx.start_fade(self.screen.copy(), ms)
+        else:
+            self.fx.start_fade(self.screen.copy(), ms, iris=iris, card=card)
+
+    def slide(self, direction=1):
+        """── V41 ── 120 ms rennsli milli valmyndaskjáa (render/transitions.UI_SLIDE_MS):
+        gamla myndin rennur út yfir lifandi nýju myndina (+1 til vinstri, −1 til hægri)."""
+        from .render.transitions import UI_SLIDE_MS
+        self.fx.start_fade(self.screen.copy(), UI_SLIDE_MS, slide=direction)
 
     def quit(self):
         self.running = False

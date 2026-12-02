@@ -1273,7 +1273,7 @@ class HubState(GameState):
 
     def _to_menu(self):
         from .main_menu import MainMenuState
-        self.game.fade()
+        self.game.slide(-1)                         # ── V41 ── rennsli (120 ms)
         self.game.stack.switch(MainMenuState(self.game))
 
     def nearest_prop(self):

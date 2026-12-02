@@ -209,10 +209,12 @@ class PostFX:
         self._fade_snapshot = None
         self._fade_ms = 0.0
         self._fade_t = 0.0
+        self._transition = None        # ── V41 ── render/transitions.Transition (iris, spjald, rennsli)
         # Fade út (Game over): svart sem vex og helst
         self._out_ms = 0.0
         self._out_t = 0.0
         self._out_active = False
+        self._out_iris = None          # ── V41 ── iris dauðans (staða lampans)
         # Vignette
         self._vignette = None
         self.vignette_strength = 0.0
@@ -311,23 +313,29 @@ class PostFX:
         return self._flash_alpha * (1.0 - self._flash_t / self._flash_ms) * _FLASH["scale"]
 
     # ── Fade ──────────────────────────────────────
-    def start_fade(self, snapshot, ms):
-        """Snapshot dofnar í svart á ms, svo dofnar svart burt á ms."""
+    def start_fade(self, snapshot, ms, iris=None, card=None, slide=None):
+        """Snapshot dofnar í svart á ms, svo dofnar svart burt á ms. ── V41 ── iris, card
+        eða slide: render/transitions.py teiknar skiptin í stað alpha-fade (fading og
+        _fade_ms eins og áður)."""
         if ms <= 0:
             return
         self._fade_snapshot = snapshot
         self._fade_ms = float(ms)
         self._fade_t = 0.0
+        from . import transitions
+        self._transition = transitions.make(ms, iris=iris, card=card, slide=slide)
 
     @property
     def fading(self):
         return self._fade_ms > 0 and self._fade_t < 2 * self._fade_ms
 
-    def fade_out(self, ms):
-        """Svart sem vex úr gegnsæju í alsvart á ms og helst (Game over, kafli 14)."""
+    def fade_out(self, ms, iris=None):
+        """Svart sem vex úr gegnsæju í alsvart á ms og helst (Game over, kafli 14).
+        ── V41 ── iris (staða eða kallanlegt): hringur lokast á staðinn í stað svarts."""
         self._out_ms = max(0.0, float(ms))
         self._out_t = 0.0
         self._out_active = True
+        self._out_iris = iris
 
     def fade_out_alpha(self):
         if not self._out_active:
@@ -361,6 +369,7 @@ class PostFX:
                 self._fade_snapshot = None
                 self._fade_ms = 0.0
                 self._fade_t = 0.0
+                self._transition = None        # ── V41 ──
 
     def clear(self):
         self._flash_color = None
@@ -375,6 +384,8 @@ class PostFX:
         self._hurt_t = 0.0
         self.low_hp = False
         self._beat_t = 0.0
+        self._transition = None        # ── V41 ──
+        self._out_iris = None
 
     # ── Teikning (lag 7) ──────────────────────────
     def draw(self, surf):
@@ -397,24 +408,31 @@ class PostFX:
                 surf.blit(img, (0, 0))
 
         if self.fading:
-            ms, t = self._fade_ms, self._fade_t
-            if t < ms:
-                if self._fade_snapshot is not None:
-                    surf.blit(self._fade_snapshot, (0, 0))
-                a = int(round(ALPHA_MAX * t / ms))
+            if self._transition is not None:           # ── V41 ── iris, spjald eða rennsli
+                self._transition.draw(surf, self._fade_snapshot, self._fade_t)
             else:
-                a = int(round(ALPHA_MAX * (1.0 - (t - ms) / ms)))
-            a = max(0, min(ALPHA_MAX, a))
-            if a > 0:
-                black = _black_surf(self.size)
-                black.set_alpha(a)
-                surf.blit(black, (0, 0))
+                ms, t = self._fade_ms, self._fade_t
+                if t < ms:
+                    if self._fade_snapshot is not None:
+                        surf.blit(self._fade_snapshot, (0, 0))
+                    a = int(round(ALPHA_MAX * t / ms))
+                else:
+                    a = int(round(ALPHA_MAX * (1.0 - (t - ms) / ms)))
+                a = max(0, min(ALPHA_MAX, a))
+                if a > 0:
+                    black = _black_surf(self.size)
+                    black.set_alpha(a)
+                    surf.blit(black, (0, 0))
 
         a = self.fade_out_alpha()
         if a > 0:
-            black = _black_surf(self.size)
-            black.set_alpha(a)
-            surf.blit(black, (0, 0))
+            if self._out_iris is not None:             # ── V41 ── iris lokast á lampann
+                from . import transitions
+                transitions.draw_death_iris(surf, self._out_iris, a)
+            else:
+                black = _black_surf(self.size)
+                black.set_alpha(a)
+                surf.blit(black, (0, 0))
 
 
 # ── Damage numbers (kafli 16; kafli 24, pool-taflan) ──

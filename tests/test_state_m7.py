@@ -573,15 +573,33 @@ def test_m7_5_victory_sun_rises_above_mountain(victory_game):
 
 
 def test_m7_5_victory_seed_and_silver_drawn(victory_game, monkeypatch):
+    # v3 · V41 (X36): sólin ein á skjánum fyrstu 4 s; yfirlitið í hægri þriðjungi
+    # (layout.VICTORY_SUMMARY). Teiknað eftir 7000 ms (allar raðir komnar, silfrið talið).
+    import math
+    from solhvorf.config import COLORS
+    from solhvorf.states.victory import LAYOUT_VICTORY
     v = victory_game.stack.top
+    spec = LAYOUT_VICTORY["silver"]
+    assert spec["pos"] == (1053, 398)
+    silver_rect = v._render_text(v.silver_text(), spec["size"],
+                                 COLORS["focus"]).get_rect(center=spec["pos"])
+    seed_box = [(x, y) for x in range(32, 140) for y in range(672, 689)]
+    silver_box = [(x, y) for x in range(silver_rect.left, silver_rect.right)
+                  for y in range(silver_rect.top, silver_rect.bottom)]
+    # Við 0 ms er reitur silfurlínunnar tómur (aðeins himinn)
+    sky = pygame.Surface(WINDOW)
+    v.draw_background(sky)
+    full = pygame.Surface(WINDOW)
+    v.draw(full, 0.5)
+    assert all(sky.get_at(p) == full.get_at(p) for p in silver_box)
+    _steps(victory_game, int(math.ceil(7000 / MS_PER_STEP)))
+    assert v.anim_ms >= 7000
     a = pygame.Surface(WINDOW)
     v.draw(a, 0.5)
     monkeypatch.setattr(v, "seed_text", lambda: "")
     monkeypatch.setattr(v, "silver_text", lambda: "")
     b = pygame.Surface(WINDOW)
     v.draw(b, 0.5)
-    seed_box = [(x, y) for x in range(32, 140) for y in range(672, 689)]
-    silver_box = [(x, y) for x in range(520, 760) for y in range(528, 553)]
     assert any(a.get_at(p) != b.get_at(p) for p in seed_box)
     assert any(a.get_at(p) != b.get_at(p) for p in silver_box)
 

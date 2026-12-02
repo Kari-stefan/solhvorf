@@ -303,6 +303,20 @@ def new_line(items, unlocks=()):
 
 
 # ── V41: mynd þess sem drap ──────────────────────
+# ── V41 ── nafn orsakar: ENEMY_NAMES, svo strings.ELITE_VARIANTS[id]["name"] (Leppalúði)
+def cause_name(killed_by):
+    """Nafn upptakanna `killed_by` á orsakarlínunni, eða None."""
+    if not killed_by:
+        return None
+    name = strings.ENEMY_NAMES.get(killed_by)
+    if name:
+        return name
+    variant = (getattr(strings, "ELITE_VARIANTS", None) or {}).get(killed_by)
+    if isinstance(variant, dict) and variant.get("name"):
+        return variant["name"]
+    return None
+
+
 def killer_sprite_name(killed_by):
     """Grunn-sprite upptakanna `killed_by`: eigið grid (vera í ENEMIES, Boss í BOSSES eða
     Elite-afbrigði V25 með eigið grid), annars grid grunnverunnar afbrigðisins
@@ -477,7 +491,7 @@ class GameOverState(GameState):
     def cause_text(self):
         s = self.summary
         biome = strings.BIOME_NAMES_DATIVE.get(s.get("biome"), "")
-        killer = strings.ENEMY_NAMES.get(s.get("killed_by"))
+        killer = cause_name(s.get("killed_by"))          # ── V41 ── líka Elite-afbrigði
         if killer:
             return strings.GAME_OVER["cause"].format(biome=biome, killer=killer)
         return strings.GAME_OVER["cause_biome"].format(biome=biome)
