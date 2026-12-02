@@ -46,6 +46,7 @@ from .ui.widgets import draw_text
 
 MS_PER_S = 1000.0
 SEED_MIN, SEED_MAX = 1, 2 ** 31 - 1     # bil run-seeds (Game.new_seed)
+MODE_NORMAL, MODE_SEED = "normal", "seed"   # ── V44 ── hvernig run byrjaði (Game.run_mode)
 SMOKE_SKIP_STEPS = 450                  # --smoke: skiptitikk á 450 skrefa fresti (smoke_tick)
 SMOKE_BIOME_CYCLE = (1, 2, 3)           # --smoke: upphafshæð hvers nýs runs fer í hring
 # ── V28 ── --smoke: vopn hvers nýs runs fer í hring (SMOKE_WEAPON_ORDER): gömlu fjögur
@@ -96,6 +97,12 @@ class Game:
         # (aldrei headless, --smoke, --play, --benchmark né próf); True = á (próf); False = af.
         # SOLHVORF_NO_RECORD=1 slekkur alltaf.
         self.record = record
+        # ── V44 ── endurspilun (core/replay.py): Recorder aðeins í Game.play() (eins og V27)
+        self.replay_recorder = None
+        self.run_mode = MODE_NORMAL    # "normal" / "seed" (start_run); run-saga og runs.jsonl
+        self.logic_steps = 0           # fixed-timestep skref alls (events_sha1 endurspilunar)
+        self._frame_steps = 0          # skref sem eru byrjuð í núverandi ramma
+        self._in_logic = False         # True meðan advance_logic keyrir
         if not self.headless:
             # v3 · V09: skörp mynd á skjá með 125–150 % skölun (á undan display.init).
             os.environ.setdefault(*DPI_AWARENESS)
@@ -222,42 +229,68 @@ class Game:
             self.running = False
         return steps
 
-    def advance_logic(self, events, frame_dt=FIXED_DT):
+    def advance_logic(self, events, frame_dt=FIXED_DT, steps=None):
         """Rökfræði eins ramma án teikningar (v3 · V06): inntak, víxlar, fixed-timestep
         uppfærslur og audio.update. Skilar fjölda skrefa. `_advance` kallar á þetta og
-        teiknar svo; `--smoke-nodraw` (Game.run með draw=False) og V17 nota þetta eitt."""
+        teiknar svo; `--smoke-nodraw` (Game.run með draw=False) og V17 nota þetta eitt.
+
+        ── V44 ── `steps` gefið (endurspilun, core/replay.py): nákvæmlega svo mörg skref og
+        uppsöfnunin (accumulator) ósnert; annars uppsöfnun eins og áður. `events=None`
+        (aðeins endurspilun: afgangur rammans þar sem runið byrjaði): ekkert inntak, aðeins
+        skrefin. Upptakan (`replay_recorder`, aðeins í Game.play) fær atburði rammans og
+        fjölda skrefa."""
         frame_dt = min(float(frame_dt), MAX_FRAME_DT)
         self.frame_dt = frame_dt
+        rec = self.replay_recorder                      # ── V44 ──
+        self._in_logic = True
+        self._frame_steps = 0
+        if rec is not None:
+            rec.frame_begin(events)
 
         inp = self.input
-        inp.begin_frame()
-        inp.menu_mode = not _pad.play_mode(self)        # ── V40 ── tafla pinnans
-        for ev in events:
-            if ev.type == pygame.QUIT:
-                self.quit()
-            else:
-                inp.process_event(ev)
-        _pad.dispatch_focus_lost(self)                  # ── V40 ── pinni aftengdur: pása
+        if events is not None:
+            inp.begin_frame()
+            inp.menu_mode = not _pad.play_mode(self)    # ── V40 ── tafla pinnans
+            for ev in events:
+                if ev.type == pygame.QUIT:
+                    self.quit()
+                else:
+                    inp.process_event(ev)
+            _pad.dispatch_focus_lost(self)              # ── V40 ── pinni aftengdur: pása
 
-        # F11, F3 og M víxla stillingu hvar sem er í leiknum; hún tekur gildi og vistast.
-        for action, key in GLOBAL_TOGGLES:
-            if inp.pressed(action):
-                self.toggle_setting(key)
+            # F11, F3 og M víxla stillingu hvar sem er í leiknum; hún tekur gildi og vistast.
+            for action, key in GLOBAL_TOGGLES:
+                if inp.pressed(action):
+                    self.toggle_setting(key)
 
-        self.stack.handle_input(inp)
+            self.stack.handle_input(inp)
 
-        self.accumulator += frame_dt
-        steps = 0
-        while self.accumulator >= FIXED_DT and steps < MAX_STEPS_PER_FRAME:
-            inp.update(FIXED_DT)
-            self.stack.update(FIXED_DT)
-            self.accumulator -= FIXED_DT
-            steps += 1
-        if steps >= MAX_STEPS_PER_FRAME and self.accumulator >= FIXED_DT:
-            self.accumulator = 0.0      # afgangi er hent (kafli 22)
+        n = 0
+        if steps is None:
+            self.accumulator += frame_dt
+            while self.accumulator >= FIXED_DT and n < MAX_STEPS_PER_FRAME:
+                self._logic_step(inp)
+                self.accumulator -= FIXED_DT
+                n += 1
+            if n >= MAX_STEPS_PER_FRAME and self.accumulator >= FIXED_DT:
+                self.accumulator = 0.0      # afgangi er hent (kafli 22)
+        else:
+            for _ in range(int(steps)):                 # ── V44 ── endurspilun
+                self._logic_step(inp)
+                n += 1
 
         self.audio.update(frame_dt)
-        return steps
+        self._in_logic = False
+        if rec is not None:
+            rec.frame_end(n)
+        return n
+
+    def _logic_step(self, inp):
+        """Eitt fixed-timestep skref (inntak og efsta skjáinn); ── V44 ── talið."""
+        self._frame_steps += 1
+        self.logic_steps += 1
+        inp.update(FIXED_DT)
+        self.stack.update(FIXED_DT)
 
     def _advance(self, frame_dt, events):
         """Einn rammi án flip(): inntak, fixed-timestep uppfærslur og öll teikning.
@@ -515,10 +548,13 @@ class Game:
         RuntimeError(crash.CRASH_TEST_MESSAGE) eftir s sekúndur."""
         from .core import crash
         from .core import playlog               # ── V27 ── flytur ekki inn solhvorf.sim
+        from .core import replay as replay_mod  # ── V44 ── flytur ekki inn solhvorf.sim
         from .states.boot import BootState
         if not self.headless:
             crash.install_logging(self)
         self.addon_guard = True
+        # ── V44 ── á undan spilunarskránni: lína hennar vísar á endurspilunarskrána
+        replay_rec = replay_mod.attach(self)    # None ef upptakan er af
         recorder = playlog.attach(self)         # ── V27 ── None ef skráin er af
         crash_after = crash.crash_test_seconds()
         started = time.perf_counter()
@@ -536,6 +572,8 @@ class Game:
                     recorder.frame()
                 frames += 1
         except Exception as exc:
+            if replay_rec is not None:          # ── V44 ── á undan villuskýrslunni
+                replay_rec.write_crash()
             return crash.handle_crash(self, exc)
         self.close()
         return 0
@@ -818,13 +856,26 @@ class Game:
         self.fade()
         self.stack.switch(HubState(self))
 
-    def start_run(self, biome_index=None):
+    def start_run(self, biome_index=None, seed=None, mode=None):
         """Eina leiðin til að byrja run (dyrnar í baðstofunni; smoke og próf).
 
         Venjulegur leikur: nýtt seed og 1. hæð. --smoke: fallback_seed og upphafshæðin
         fer í hring (SMOKE_BIOME_CYCLE) eftir fjölda runa sem smoke hefur byrjað, og
-        vopnið líka (SMOKE_WEAPON_ORDER); venjulegur leikur notar vistaða vopnið."""
+        vopnið líka (SMOKE_WEAPON_ORDER); venjulegur leikur notar vistaða vopnið.
+
+        ── V44 ── `seed` gefið (seed-línan í baðstofunni): það seed og `mode="seed"`
+        (annars `mode` eða "normal"); `run_mode` gildir þetta eina run (run-saga, runs.jsonl,
+        best_time_s aðeins í "normal"). Upptakan (`replay_recorder`, aðeins í Game.play)
+        byrjar á milli gamla skjásins og RunState.enter."""
         from .states.run import RunState
+        if seed is not None:
+            seed = int(seed)
+            mode = MODE_SEED
+        mode = mode or MODE_NORMAL
+        self.run_mode = mode
+        stats = getattr(self, "stats", None)
+        if stats is not None:
+            stats.run_mode = mode       # ── V44 ── meta/stats.py les (bútur)
         if biome_index is None:
             biome_index = 1
             if self.smoke:
@@ -837,8 +888,20 @@ class Game:
             if self.smoke_stats is not None:
                 self.smoke_stats["mode_runs"][self.smoke_mode()] += 1
         self.fade()
-        self.stack.switch(RunState(self), seed=self.new_seed(), biome_index=biome_index,
-                          **kwargs)
+        run = RunState(self)
+        kwargs = dict(seed=self.new_seed() if seed is None else seed, biome_index=biome_index,
+                      **kwargs)
+        rec = self.replay_recorder
+        if rec is None:
+            self.stack.switch(run, **kwargs)
+            return
+        # ── V44 ── sama og stack.switch, en upptakan byrjar þegar gamli skjárinn er farinn
+        stack = self.stack
+        if stack.states:
+            stack.states.pop().exit()
+        rec.begin(kwargs, mode)
+        stack.push(run, **kwargs)
+        rec.started(run)
 
     # ── --smoke: stýringin (skiptitikk á SMOKE_SKIP_STEPS skrefa fresti) ──
     def smoke_mode(self, n=None):

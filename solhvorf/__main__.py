@@ -11,6 +11,7 @@ python -m solhvorf [--headless] [--smoke N [--smoke-report]] [--benchmark [--aud
                [--play [N] ...]   (V17: heiðarlegi botinn; rofarnir í solhvorf/sim/play.py)
                [--selfcheck]   (V31: athugar uppsetninguna; headless, skrifar ekkert)
                [--report PATH]   (V31: úttakið, og traceback, líka skrifað í PATH, UTF-8)
+               [--replay SKRÁ [--headless] [--until SKREF] [--screenshot PATH]]   (V44)
 """
 
 import argparse
@@ -105,6 +106,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if "--play" in argv:    # ── V17 ── heiðarlegi botinn: allir --play-rofar í solhvorf/sim/play.py
         import solhvorf.sim.play; return solhvorf.sim.play.main(argv)  # noqa: E702
+    if "--replay" in argv:  # ── V44 ── endurspilun: rofarnir í solhvorf/core/replay.py
+        import solhvorf.core.replay; return solhvorf.core.replay.main(argv)  # noqa: E702
     # ── V07 ── --audio-dump DIR: á undan argparse (hvorki gluggi né pygame)
     if any(a == "--audio-dump" or a.startswith("--audio-dump=") for a in argv):
         from solhvorf.audio.dump import main as audio_dump_main

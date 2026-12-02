@@ -12,8 +12,8 @@ stig: `--smoke` notar stig 0, eða `--skammdegi N`).
 - Spjaldið (rammi Ömmu, `layout.AMMA`): `max_level` kerti í röð (logandi = sigrað, dauft =
   læst), A/D velur 0 til `open` og valið vistast strax; texti valins stigs: „Stig {n} ·
   {name}“, reglan, breytingin og „Laun: +{pct}% silfur“; stig 0: „Venjuleg nótt“. Tvær
-  neðstu línur spjaldsins eru auðar (seed-innsláttur V44). Dyrnar byrja run strax með
-  síðasta vali.
+  neðstu línur spjaldsins eru seed-innsláttur V44 („Seed“ og „Síðasta seed“,
+  `hub_features/seed.py: SeedEntry`). Dyrnar byrja run strax með síðasta vali.
 - Vopnakistan: „Skammdegi {n}“ hægra megin í línu hvers vopns sem hefur sigrað stig ≥ 1.
 """
 
@@ -74,6 +74,7 @@ class Kertin(HubFeature):
         self.prop = None
         self._cache = {}
         self._close = None
+        self._seed_entry = None         # ── V44 ── línurnar Seed og Síðasta seed
 
     # ── Staða ─────────────────────────────────────
     @property
@@ -132,6 +133,14 @@ class Kertin(HubFeature):
     # ── Spjaldið ──────────────────────────────────
     def on_panel_open(self):
         self._close_button()
+        self.seed_entry().reset()       # ── V44 ──
+
+    def seed_entry(self):
+        """── V44 ── línurnar „Seed“ og „Síðasta seed“ neðst í spjaldinu."""
+        if self._seed_entry is None:
+            from .seed import KERTIN_ROWS, SeedEntry
+            self._seed_entry = SeedEntry(self.hub, KERTIN_ROWS)
+        return self._seed_entry
 
     def _close_button(self):
         if self._close is None:
@@ -168,6 +177,8 @@ class Kertin(HubFeature):
         if close_requested(inp, button):
             play_ui(game, UI_BACK)
             self.hub.close_panel()
+            return
+        if self.seed_entry().handle(inp):       # ── V44 ── Enter: run byrjað með seed
             return
         n = self.selected()
         if inp.pressed("move_left"):
@@ -252,6 +263,7 @@ class Kertin(HubFeature):
                 notched_ring(surf, pygame.Color(COLORS["focus"]),
                              cell.inflate(-2 * FOCUS_INSET, -2 * FOCUS_INSET))
         self._draw_level_text(surf, assets, sel, wrap_text, draw_text)
+        self.seed_entry().draw(surf, assets, t)         # ── V44 ──
 
     def level_lines(self, n):
         """Textinn sem spjaldið sýnir fyrir stig n: [(hlutverk, texti)]."""
