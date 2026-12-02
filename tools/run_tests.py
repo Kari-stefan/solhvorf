@@ -154,6 +154,12 @@ FILE_SECONDS = {
     "test_v45_ambience.py": 10.0,
     "test_v45_positional.py": 4.0,
     "test_v46_feel.py": 3.0,
+    # ── bylgja 10 (samsetning b10) ──
+    "test_v3b9_hverafugl.py": 5.0,
+    "test_v47_overrides.py": 2.0,
+    "test_v48_utgafa.py": 2.0,
+    "test_v49_practice.py": 6.0,
+    "test_v50_lokayfirferd.py": 20.0,
     "test_weapons.py": 0.1,
 }
 
@@ -267,6 +273,12 @@ FAST_SECONDS = {
     "test_v45_ambience.py": 10.0,
     "test_v45_positional.py": 4.0,
     "test_v46_feel.py": 3.0,
+    # ── bylgja 10 (samsetning b10) ──
+    "test_v3b9_hverafugl.py": 5.0,
+    "test_v47_overrides.py": 2.0,
+    "test_v48_utgafa.py": 2.0,
+    "test_v49_practice.py": 6.0,
+    "test_v50_lokayfirferd.py": 20.0,
     "test_weapons.py": 0.2,
 }
 
@@ -299,6 +311,7 @@ SERIAL_FILES = (
     "test_v38_sagnakver.py",         # ── bylgja 8 ── Sagnakverið < 3 ms (test_codex_draw_…)
     "test_v43_nesti.py",             # ── bylgja 9 ── spjöldin hröð (test_panels_draw_inside_and_fast)
     "test_v46_feel.py",              # ── bylgja 9 ── void < 1,0 ms (test_void_frame_time)
+    "test_v50_lokayfirferd.py",      # ── bylgja 10 ── grátónn ≤ 0,4 × gamla (test_draw_gray_cost)
 )
 
 _COLLECTED = re.compile(r"(\d+)(?:/\d+)? tests? collected")
