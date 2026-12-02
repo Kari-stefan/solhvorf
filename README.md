@@ -136,7 +136,7 @@ About 5000 tests, around 20 minutes with three processes; `--fast` leaves out th
 | `PROGRESS.md`, `PLAN-V3.md`, `POLISH.md` | How the game was built: status, decisions, and the plans for versions 3 and 2 |
 | `CHANGELOG.md` | What changed in each version |
 | `honnunarskjal.pdf` | The visual mock-up the look started from |
-| `SOLHVORF-honnunarskjal.pdf` | A twelve-page description of the game as it was in version 2 |
+| `SOLHVORF-honnunarskjal.pdf` | An eleven-page description of the game as it was in version 2 |
 
 ## Licences
 

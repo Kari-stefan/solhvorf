@@ -156,7 +156,7 @@ Um 5000 próf, um 20 mínútur með þremur ferlum; `--fast` sleppir löngu herm
 | `POLISH.md` | Saga útgáfu 2 |
 | `CHANGELOG.md` | Hvað breyttist í hverri útgáfu |
 | `honnunarskjal.pdf` | Sjónræna fyrirmyndin sem útlitið byrjaði á |
-| `SOLHVORF-honnunarskjal.pdf` | Tólf síðna lýsing á leiknum eins og hann var í útgáfu 2 |
+| `SOLHVORF-honnunarskjal.pdf` | Ellefu síðna lýsing á leiknum eins og hann var í útgáfu 2 |
 
 ## Leyfi
 

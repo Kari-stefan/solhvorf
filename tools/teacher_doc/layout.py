@@ -998,7 +998,7 @@ class Renderer:
         if info.get("version"):
             bits.append(f'Útgáfa <b>{esc(info["version"])}</b>')
         meta_line = '<span>◆</span>'.join(bits)
-        gen = "Skjalið er búið til sjálfvirkt úr leiknum sjálfum: tölur úr kóðanum, myndir teiknaðar af leiknum."
+        gen = ""
         draft = '<div class="draftmark">UPPKAST</div>' if info.get("draft") else ""
         return (f'<section class="page cover" data-line="{page.line}"><div class="pframe"></div>'
                 f'<div class="content"><div class="flow">{draft}'

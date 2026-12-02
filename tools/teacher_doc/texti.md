@@ -5,7 +5,6 @@
 title: SÓLHVÖRF
 subtitle: Lengsta nóttin
 doc: Hönnunarskjal
-literals: M1 M9 m9 p1 p6 v2 v2.1 5.2 5.5
 
 // ── Verur: þjóðsagan og reglan ──────────────────────────────
 
@@ -295,7 +294,7 @@ scene=fight_b3 crop=380,130,560,420 | **Grýluhellir.** Mosi, bein og pottar, og
 
 ## Kortagerðin
 
-Hver hæð er {{cfg.WORLD.floor_w}} × {{cfg.WORLD.floor_h}} tiles og verður til úr seed. Sama seed gefur alltaf sömu hæð, sem gerir kortagerðina prófanlega.
+Hver hæð er {{cfg.WORLD.floor_w}} × {{cfg.WORLD.floor_h}} tiles og verður til úr seed. Sama seed gefur alltaf sömu hæð.
 
 ::: cols 50/50
 - Hæðinni er skipt í reiti með BSP og eitt herbergi sett í hvern, svo þau skarast aldrei. Boss-salurinn er alltaf {{cfg.WORLD.hall.0}} × {{cfg.WORLD.hall.1}} tiles.
@@ -358,7 +357,7 @@ scene=victory_full crop=64,0,1152,720 | **Sigur.** Þegar Grýla fellur kemur s�
 @@ page kafli="Arkitektúr"
 # Arkitektúr og tæknilegar ákvarðanir
 
-Leikurinn er skrifaður í Python {{m.python}} með pygame-ce {{m.pygame}} og engu öðru safni: {{n.lines}} línur í {{n.modules}} einingum og {{n.classes}} klösum, auk {{n.lines_tests}} lína af prófum. Hver vera, hvert vopn og hver skjár er einn klasi.
+Leikurinn er skrifaður í Python {{m.python}} með pygame-ce {{m.pygame}} og engu öðru safni: {{n.lines}} línur í {{n.modules}} einingum og {{n.classes}} klösum. Hver vera, hvert vopn og hver skjár er einn klasi.
 
 ::: table code
 :::
@@ -375,46 +374,13 @@ TEIKNING | heimur, ljós, viðmót
 ::: table
 | Ákvörðun | Hvað hún þýðir | Hvers vegna |
 |---|---|---|
-| Fixed timestep | Rökfræðin gengur alltaf í {{cfg.FPS}} jöfnum skrefum á sekúndu, óháð því hve lengi ramminn var í teikningu. | Hreyfing, cooldown og árekstrar eru eins á öllum vélum og prófanleg án glugga. |
+| Fixed timestep | Rökfræðin gengur alltaf í {{cfg.FPS}} jöfnum skrefum á sekúndu, óháð því hve lengi ramminn var í teikningu. | Hreyfing, cooldown og árekstrar eru eins á öllum vélum. |
 | State stack | Hver skjár er state. Pása, rúnaval og búð leggjast ofan á runið án þess að það viti af því. | Skjáir eru sjálfstæðir og runið þarf enga sérstaka pásurökfræði. |
-| Gögn aðskilin frá kóða | Öll gildi sem stýra spilun eru í `config.py`, allur texti í `strings.py`, öll grafík í `sprites.py`. | Jafnvægi er stillt á einum stað, og þetta skjal les tölurnar sínar þaðan. |
+| Gögn aðskilin frá kóða | Öll gildi sem stýra spilun eru í `config.py`, allur texti í `strings.py`, öll grafík í `sprites.py`. | Jafnvægi er stillt á einum stað. |
 | Ljós sem lightmap | Sjónlína með shadowcasting; leiðarval óvina með flow field sem er aðeins endurreiknað þegar Sunna fer á nýtt tile. | Eitt kerfi þjónar teikningu, gervigreind og reglum, og kostar lítið. |
 | Atburðir í stað tenginga | Kerfin tala saman um EventBus: HUD, hljóð, achievements og tölfræði hlusta. | Ný kerfi bætast við án þess að breyta þeim gömlu. |
 | Viðbætur | {{n.addons}} sjálfstæðar einingar (áhrif, andrúmsloft, atburðir, bragur) sem leikurinn finnur sjálfur og má slökkva á. | Hverja viðbót má taka út án þess að annað brotni. |
-| Allt teiknað einu sinni | Sprites, ljós og gólf fara í cache; skot, agnir og tölur koma úr object pool. | {{cfg.FPS}} FPS: álagsprófið mælist {{m.benchmark_ms}} ms á ramma (mörk {{m.benchmark_limit_ms}} ms). |
+| Allt teiknað einu sinni | Sprites, ljós og gólf fara í cache; skot, agnir og tölur koma úr object pool. | {{cfg.FPS}} FPS: ramminn tekur {{m.benchmark_ms}} ms að meðaltali (mörk {{m.benchmark_limit_ms}} ms). |
 | Örugg vistun | Ein JSON-skrá, skrifuð í bráðabirgðaskrá fyrst. Skemmd skrá er lögð til hliðar og leikurinn byrjar með sjálfgildum. | Leikurinn ræsist alltaf. |
 :::
 
-// ── Smíði og prófanir ───────────────────────────────────
-
-@@ page kafli="Smíði og prófanir"
-# Smíði og prófanir
-
-**Hönnunarskjalið kom fyrst.** `DESIGN.md`, {{n.design_lines}} línur, lýsti leiknum í smáatriðum áður en nokkur kóði var skrifaður: reglum, tölum, klösum og prófunum. **Kóðann skrifuðu gervigreindar-agentar, ekki manneskja.** Í Claude Code skipulagði ein aðallota (Claude Fable 5.2) verkið, skrifaði verklýsingar, fór yfir og tók ákvarðanir; `coder`-agentar (Claude Opus 5.5) skrifuðu allan kóða og öll próf eftir verklýsingunum. Smíðin stóð frá {{git.first_date}} til {{git.last_date}}, í {{n.commits}} commitum, og keyrslan sem smíðaði leikinn var sjálfvirk: enginn samþykkti skref né prófaði á meðan. Hlutverk manneskjunnar var að leggja til hönnunarskjalið, fyrirmælin og markmiðin. Textinn í þessu skjali er líka skrifaður af aðallotunni, og skjalið er sett saman af forriti sem tekur skjámyndirnar úr leiknum og les tölurnar úr kóðanum.
-
-::: cols 52/48
-::: timeline
-M1–M9 | Áfangi eitt: leikurinn eftir skjalinu | Níu milestones: grunnur, kort, ljós, bardagi, rúnir, fyrsti Boss, hæðirnar þrjár, meta og vistun, hljóð. Hvert endaði á hliði: öll próf græn, sjálfspilandi bot keyrir án villu, commit og tag.
-p1–p6 | Áfangi tvö: útlit, tilfinning, efni | Sex bylgjur þar sem þrír til fimm agentar unnu samhliða, hver að sínum verkpakka og engir tveir í sömu skrá. Við bættust hreyfimyndir, dýpt og bjarmi, Boss-bardagar sem atriði, nýjar verur, atburðir, bragur og galdrastafir. Fyrir- og eftir-myndir af sömu senum voru bornar saman eftir hverja bylgju.
-v2.1 | Eftir fyrstu spilun | Höfundur spilaði leikinn og bað um mýkra myrkur; ljósakerfið var lagað með sama vinnulagi. Alls {{n.packages}} verkpakkar, enginn tekinn til baka, og {{n.decisions}} ákvarðanir skráðar með rökum.
-:::
-::: col
-::: chart tests
-Fjöldi sjálfvirkra prófa við hvert hlið.
-:::
-:::
-
-## Prófað án þess að nokkur sæti við leikinn
-
-::: cols 64/36
-- **{{n.tests}} sjálfvirk próf** (pytest) í {{n.test_files}} skrám festa reglur leiksins: kortagerð, ljós, bardaga, hverja veru, hvern Boss, vistun og viðmót. Ekkert próf var veikt til að koma breytingu í gegn.
-- **Sjálfspilandi bot** (`--smoke`) spilar leikinn án glugga í tugþúsundir skrefa. Löng keyrsla verður að hefja og sigra alla þrjá Bossa, og sama skrefatala gefur alltaf sömu atburðarás.
-- **Senur** (`--scenes`): {{n.scenes}} nafngreindar skjámyndir með föstum seed, bornar saman fyrir og eftir hverja breytingu. Myndirnar í þessu skjali eru þessar senur.
-- **Álagspróf** (`--benchmark`) heldur leiknum undir {{m.benchmark_limit_ms}} ms á ramma; nú mælist hann {{m.benchmark_ms}} ms.
-::: col
-::: figure smoke=700
-Rammi úr `--smoke`: botinn mætir Nátttröllinu. Rauði flöturinn er viðvörun um áhlaup.
-:::
-:::
-
->! **Hvað er prófað af manneskju.** Eftir sjálfvirku keyrsluna spilaði höfundur leikinn og lét laga ljósakerfið: myrkrið, sem var teiknað í hörðum kubbum, er nú mjúkt. Skipulögð prófun hefur þó ekki farið fram. Jafnvægi (lýsi, lengd Boss-bardaga og hve gjafmilt nýja efnið er) er aðeins mælt með bot, sem spilar ekki eins og maður, og hraðinn er aðeins mældur á einni vél. Nokkrar smáveilur eru þekktar og skráðar í `PROGRESS.md`, til dæmis áhrif tveggja galdrastafa sem leggjast saman öðruvísi en ætlað var.
