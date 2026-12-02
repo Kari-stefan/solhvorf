@@ -588,9 +588,10 @@ class Registry:
     def tune(self, path, value, reason):
         """V47: breytir tölu sem pakki v3 skráði („TAFLA.lykill.undirlykill“), með ástæðu;
         slóð úr v2 → ValueError("S7: tala úr v2 breytist ekki eftir bot"), óþekkt slóð →
-        KeyError, önnur tegund → TypeError. Skráð í self.tunes (sim/overrides.py)."""
-        from ..sim import overrides
-        return overrides.tune(self, path, value, reason)
+        KeyError, önnur tegund → TypeError. Skráð í self.tunes (content/tuning.py; leikurinn
+        flytur solhvorf.sim aldrei inn, V17)."""
+        from . import tuning
+        return tuning.tune(self, path, value, reason)
 
 
 REGISTRY = Registry()

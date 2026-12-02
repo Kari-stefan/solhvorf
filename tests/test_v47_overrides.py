@@ -427,3 +427,92 @@ def test_sweep_cli_and_plan_defaults():
     assert params[-3:] == ["overrides", "skammdegi", "boss_floor"]
     assert list(inspect.signature(Sim.__init__).parameters)[-3:] == [
         "overrides", "skammdegi", "boss_floor"]
+
+
+# ── reg.tune án solhvorf.sim (leiðrétting bylgju 10) ─
+def _tune_subprocess(tunes):
+    """Undirferli: TUNES í v47_jafnvaegi fær `tunes` ÁÐUR en efnisskráin hleðst, svo
+    content.ensure_loaded() og innflutningur leiksins eins og í
+    test_v17_bot.py::test_game_never_imports_sim. Skrifar ekkert á disk."""
+    code = (
+        "import json, os, sys\n"
+        "os.environ['SDL_VIDEODRIVER'] = 'dummy'\n"
+        "os.environ['SDL_AUDIODRIVER'] = 'dummy'\n"
+        "sys.path.insert(0, os.getcwd())\n"
+        "from solhvorf.content.packs import v47_jafnvaegi\n"
+        "v47_jafnvaegi.TUNES[:] = [tuple(t) for t in json.loads(sys.argv[1])]\n"
+        "from solhvorf import config, content\n"
+        "try:\n"
+        "    content.ensure_loaded()\n"
+        "    err = None\n"
+        "except Exception as exc:\n"
+        "    err = [type(exc).__name__, str(exc)]\n"
+        "if err is None:\n"
+        "    import main, solhvorf.game, solhvorf.scenes\n"
+        "path = v47_jafnvaegi.TUNES[0][0].split('.')\n"
+        "node = getattr(config, path[0])\n"
+        "for k in path[1:]:\n"
+        "    node = node[k]\n"
+        "print(json.dumps([node, len(content.REGISTRY.tunes), err,\n"
+        "                  any(m.startswith('solhvorf.sim') for m in sys.modules)]))\n")
+    env = dict(os.environ, PYGAME_HIDE_SUPPORT_PROMPT="1")
+    env.pop(ov.ENV, None)
+    out = subprocess.run([sys.executable, "-c", code, json.dumps(tunes)], cwd=str(ROOT),
+                         env=env, capture_output=True, text=True, encoding="utf-8",
+                         timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def test_tune_does_not_import_sim():
+    assert ov.origin("ENEMIES.hverafugl.hp") != ov.V2
+    assert isinstance(config.ENEMIES["hverafugl"]["hp"], int)
+    value, n_tunes, err, sim_loaded = _tune_subprocess([("ENEMIES.hverafugl.hp", 17,
+                                                         "próf")])
+    assert err is None
+    assert value == 17
+    assert n_tunes == 1
+    assert sim_loaded is False
+
+
+def test_tune_v2_path_still_refused():
+    drain = config.LAMP["drain_per_s"]
+    value, n_tunes, err, sim_loaded = _tune_subprocess([("LAMP.drain_per_s", 0.5, "próf")])
+    assert err is not None and err[0] == "ValueError"
+    assert err[1].startswith("S7")
+    assert err[1] == ov.S7_MESSAGE
+    assert value == drain and n_tunes == 0
+    assert sim_loaded is False
+
+
+def test_tuning_module_is_light():
+    import ast
+    src = ROOT / "solhvorf" / "content" / "tuning.py"
+    tree = ast.parse(src.read_text(encoding="utf-8"))
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = "." * node.level + (node.module or "")
+            names += [base] + [f"{base}:{a.name}" for a in node.names]
+    assert names, "tuning.py flytur þó inn config"
+    for name in names:
+        assert "pygame" not in name, name
+        assert "sim" not in name.split(":")[0].split("."), name
+        assert not name.startswith(("solhvorf.sim", "..sim")), name
+    # Í undirferli: innflutningur tuning.py dregur hvorki pygame né solhvorf.sim með sér
+    code = ("import sys\nimport solhvorf.content.tuning as t\n"
+            "print('PG', 'pygame' in sys.modules, 'SIM', "
+            "any(m.startswith('solhvorf.sim') for m in sys.modules))\n")
+    env = dict(os.environ, PYGAME_HIDE_SUPPORT_PROMPT="1")
+    env.pop(ov.ENV, None)
+    out = subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), env=env,
+                         capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "SIM False" in out.stdout
+    # Opinberu nöfnin í overrides eru sömu föllin (eitt eintak)
+    from solhvorf.content import tuning
+    for name in ("apply", "restore", "origin", "tune", "coerce", "resolve", "split_path",
+                 "snapshot", "get", "exists"):
+        assert getattr(ov, name) is getattr(tuning, name), name
