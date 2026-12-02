@@ -357,7 +357,7 @@ scene=victory_full crop=64,0,1152,720 | **Sigur.** Þegar Grýla fellur kemur s�
 @@ page kafli="Arkitektúr"
 # Arkitektúr og tæknilegar ákvarðanir
 
-Leikurinn er skrifaður í Python {{m.python}} með pygame-ce {{m.pygame}} og engu öðru safni: {{n.lines}} línur í {{n.modules}} einingum og {{n.classes}} klösum. Hver vera, hvert vopn og hver skjár er einn klasi.
+Leikurinn er skrifaður í Python með pygame og engu öðru safni: {{n.lines}} línur í {{n.modules}} einingum og {{n.classes}} klösum. Hann keyrir bæði á venjulegu pygame og á pygame-ce. Hver vera, hvert vopn og hver skjár er einn klasi.
 
 ::: table code
 :::
