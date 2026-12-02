@@ -31,7 +31,7 @@ EXPECTED = {
     "mixer_channels": 24,
     "mixer_format": (22050, -16, 1),
     # ── Agnir og sprites ─────────────────────────────
-    "particles": 14,
+    "particles": 22,              # V46: átta nýjar forskriftir
     "sprites": 31,
     # ── Heimurinn ────────────────────────────────────
     "biomes": 3,
@@ -118,5 +118,5 @@ EXPECTED = {
                     "show_gryla",
                     "show_jolakottur", "show_natttroll", "show_ormur", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
-                    "v29_verur", "v32_herbergi", "v39_atburdir", "vfx"),
+                    "v29_verur", "v32_herbergi", "v39_atburdir", "vfx", "void"),
 }
