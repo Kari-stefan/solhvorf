@@ -53,6 +53,7 @@ SKILL_ORDER = tuple(SKILLS)
 
 # ══ Vopnaprófílar: fjarlægð (lo, hi) í px frá miðju skotmarks og sérárás ══
 from .policy import WEAPON_PROFILES as PROFILES  # noqa: E402  ── V28 ──
+from .policy import QUICK_SHOT  # noqa: E402  ── v3-b9 ──
 DEFAULT_PROFILE = {"kind": "melee", "lo": 22.0, "hi": 28.0, "rmb": "none", "dash_gap": False}
 
 # ══ Tölur botsins (stýra aðeins botinum, ekki spiluninni) ══
@@ -94,6 +95,15 @@ LOST_SWITCH_PX = 20.0           # v3-b6: horfið skotmark fyrst nema nýtt sé s
 SWEEP_POINT_S = 8.0             # v3-b6: leitarpunktur sem næst ekki svona lengi: næsti
 PATH_STALL_S = 4.0              # engin framvinda eftir leið svona lengi: hnikað
 CRACK_STEP_PENALTY = 0.05       # skref inn á sprungu (meiðir aðeins ef staðið er á henni)
+# v3-b9: síðast séður staður telst skoðaður innan max(SEEN_REACHED_PX, hálft skref botsins
+# milli ákvarðana + SEEN_REACHED_SLACK_PX). Byrjandi gengur 22,5 px á milli ákvarðana (250 ms
+# á 90 px/s) og hittir því aldrei innan 10 px: hann sveiflaðist yfir staðnum í 6–12 s
+SEEN_REACHED_PX = 10.0
+SEEN_REACHED_SLACK_PX = 2.0
+# v3-b9: skytta (prófíll með quick_hi) gegn verum QUICK_SHOT sem sjást ekki: stendur innan
+# QUICK_WATCH_PX frá varðstað sem sér flestar sprungur herbergisins innan QUICK_WATCH_REACH_PX
+QUICK_WATCH_PX = 12.0
+QUICK_WATCH_REACH_PX = 80.0
 BRAZIER_COST = float(LAMP["brazier_cost"])
 # ── V34 ── Djákninn: klukkan
 BELL_SAFE_PX = 56.0
@@ -455,6 +465,9 @@ class Bot:
         self.tactics = WeaponTactics(self)          # ── V28 ── vopn á slepptu og vörn
         self.replan_steps = max(1, int(round(self.cfg["replan_ms"] / (FIXED_DT * 1000.0))))
         self.reaction_s = self.cfg["reaction_ms"] / 1000.0
+        # ── v3-b9 ── síðast séður staður telst skoðaður innan þessarar fjarlægðar (px)
+        self.seen_reached_px = max(SEEN_REACHED_PX, 0.5 * SPEED * self.replan_steps * FIXED_DT
+                                   + SEEN_REACHED_SLACK_PX)
         self.last_step = -10 ** 9
         self.step = 0
         self.cont = Action(self.keys)
@@ -495,6 +508,10 @@ class Bot:
         self.stall_seen_hp = {}         # lykill veru -> hp-hlutfall síðast séð
         self.chasing = False
         self.chase_visited = set()      # leitarreitir herbergisins sem Sunna hefur staðið á
+        # ── v3-b9 ── staðir (tile) þar sem vera QUICK_SHOT hefur sést uppi í bardaganum
+        self.quick_room = -1
+        self.quick_spots = set()
+        self._watch_cache = None        # (lykill, varðstaður) sjá _watch_spot
         self.mode = "start"
         # ── V34 ── klukka Djáknans
         self.bell_hold = False
@@ -1034,7 +1051,12 @@ class Bot:
         recent = None
         for key, v in list(self.last_seen.items()):
             x, y, t = v[0], v[1], v[2]
-            if now - t > CHASE_MEMORY_S or math.hypot(x - p.x, y - p.y) < 10.0:
+            if now - t > CHASE_MEMORY_S:
+                continue
+            if math.hypot(x - p.x, y - p.y) < self.seen_reached_px:
+                # ── v3-b9 ── staðurinn hefur verið skoðaður: gleymdur (eins og í _sweep),
+                # annars togast botinn á milli hans og næsta markmiðs þar til minnið rennur út
+                del self.last_seen[key]
                 continue
             if recent is not None and t <= recent[2]:
                 continue
@@ -1184,8 +1206,13 @@ class Bot:
             out.append(boss)
         if fight >= 0:
             now = snap.time_s
+            if self.quick_room != fight:                # ── v3-b9 ──
+                self.quick_room = fight
+                self.quick_spots = set()
             for c in out:
                 self.last_seen[c.key] = (c.x, c.y, now)
+                if getattr(c, "kind", None) in QUICK_SHOT:
+                    self.quick_spots.add((int(c.x // TILE), int(c.y // TILE)))
         return out
 
     def _pick_target(self, snap, targets):
@@ -1226,6 +1253,12 @@ class Bot:
         rad = tgt.radius
         if prof["kind"] == "ranged":
             lo, hi = prof["lo"], prof["hi"]
+            if "quick_hi" in prof and getattr(tgt, "kind", None) in QUICK_SHOT:
+                # ── v3-b9 ── uppi í 1,2 s: skotið af stuttu færi (stutt skot hittir áður en
+                # veran stingur sér, og miðskekkjan munar minna)
+                danger = self._enemy_reach(tgt.kind) + PR + 1.5
+                lo = max(prof["quick_lo"], danger)
+                return lo, max(prof["quick_hi"], lo + 3.0)
             if self.cfg["eyes"] == "none" and not hasattr(tgt, "boss_id"):
                 # v3-b5: sér ekki augu í myrkri (byrjandi), svo hörfar ekki með veruna út úr
                 # eigin ljóshring (lamp_radius, sem leikmaðurinn sér á skjánum): annars
@@ -1384,6 +1417,9 @@ class Bot:
                 if lost is not None:
                     return self._steer(snap, lost[0], lost[1]), None
                 return self._fight_vector(snap, tgt, targets), None
+            watch = self._quick_watch(snap)             # ── v3-b9 ──
+            if watch is not None:
+                return watch, None
             return self._sweep(snap), None
         self.fight_room = -1
         if tgt is not None:
@@ -1417,6 +1453,70 @@ class Bot:
             return fl
         self.fight_lost = (tgt.x, tgt.y, now, tgt.key, d)
         return None
+
+    def _quick_watch(self, snap):
+        """── v3-b9 ── Skytta (prófíll með quick_hi) í bardaga þar sem vera QUICK_SHOT
+        (Hverafugl) hefur sést en engin vera sést núna: (ósk um stefnu) að varðstað, eða ()
+        ef Sunna stendur þar (bíður). Varðstaðurinn er þekktur gólfreitur herbergisins (ekki
+        sprunga) þaðan sem flestar séðar sprungur herbergisins eru í sjónlínu innan
+        QUICK_WATCH_REACH_PX (og minnst surface_min_px frá, þar sem fuglinn kemur ekki upp),
+        styst að þeim að meðaltali, svo næsta uppkoma sé innan færis og ljóss. None ef þetta
+        á ekki við. Aðeins það sem leikmaður sér: fuglinn þegar hann var uppi, glóandi
+        sprungurnar á gólfinu og veggirnir."""
+        if "quick_hi" not in self.profile or not self.quick_spots                 or self.quick_room != snap.fight_room:
+            return None
+        nav = self.nav
+        if nav.walk is None:
+            return None
+        spot = self._watch_spot(snap)
+        if spot is None:
+            return None
+        gx, gy = spot
+        p = snap.player
+        if math.hypot(gx - p.x, gy - p.y) <= QUICK_WATCH_PX:
+            return ()
+        return self._steer(snap, gx, gy)
+
+    def _watch_spot(self, snap):
+        """── v3-b9 ── (x, y) varðstaðarins (sjá _quick_watch), geymt eftir herbergi og
+        séðum sprungum; None ef engin séð sprunga sést frá þekktum reit."""
+        room = next((r for r in snap.rooms if r.index == snap.fight_room), None)
+        if room is None:
+            return None
+        floor = snap.floor
+        nav = self.nav
+        seen = floor.seen
+        tiles = floor.tiles
+        cracks = tuple((tx, ty) for ty in range(room.y, room.y + room.h)
+                       for tx in range(room.x, room.x + room.w)
+                       if (tx, ty) in seen and tiles[ty][tx] == T_CRACK)
+        key = (snap.floor_key, room.index, cracks)
+        cached = self._watch_cache
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        lo = float(ENEMIES.get(QUICK_SHOT[0], {}).get("surface_min_px", 24.0))
+        centers = [((tx + 0.5) * TILE, (ty + 0.5) * TILE) for tx, ty in cracks]
+        best = None
+        for ty in range(room.y, room.y + room.h):
+            for tx in range(room.x, room.x + room.w):
+                if not nav.known(ty * nav.W + tx) or tiles[ty][tx] == T_CRACK:
+                    continue
+                x, y = (tx + 0.5) * TILE, (ty + 0.5) * TILE
+                n, tot = 0, 0.0
+                for cx, cy in centers:
+                    d = math.hypot(cx - x, cy - y)
+                    if lo <= d <= QUICK_WATCH_REACH_PX and has_los(floor.is_wall, (x, y),
+                                                                   (cx, cy)):
+                        n += 1
+                        tot += d
+                if n == 0:
+                    continue
+                score = (-n, tot / n, ty, tx)
+                if best is None or score < best[0]:
+                    best = (score, (x, y))
+        spot = best[1] if best is not None else None
+        self._watch_cache = (key, spot)
+        return spot
 
     def _go_prop(self, snap, prop):
         p = snap.player
@@ -1484,7 +1584,7 @@ class Bot:
                 del self.last_seen[key]
                 continue
             d = math.hypot(x - p.x, y - p.y)
-            if d < 10.0:
+            if d < self.seen_reached_px:                # ── v3-b9 ── (var 10 px)
                 del self.last_seen[key]
                 continue
             # ── v3-b6 ── jafnnýlegar: síðasta skotmarkið fyrst (annars fer botinn að veru

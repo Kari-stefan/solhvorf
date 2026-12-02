@@ -412,6 +412,11 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
             continue
         if not (see_all or tile_at(e.pos) in visible):
             continue
+        if getattr(e, "under", False) and e is not boss_obj:
+            # ── v3-b9 ── Hverafugl í kafi teiknar ekkert (ekki einu sinni augu): leikmaður sér
+            # aðeins tóma sprunguna. Áður var hann í myndinni á gamla staðnum og botinn beið
+            # við tóma sprungu eftir fugli sem kom upp annars staðar
+            continue
         is_boss = e is boss_obj
         lit = bool(getattr(e, "lit", True))
         shown = bool(e.show_sprite()) if hasattr(e, "show_sprite") else lit

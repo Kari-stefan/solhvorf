@@ -42,7 +42,11 @@ WEAPON_PROFILES = {
     # skýtur helst framhjá logandi eldstæði (lane_px frá línunni, sjá _bow_lane).
     "bogi": {"kind": "ranged", "lo": 120.0, "hi": 200.0, "rmb": "volley", "dash_gap": False,
              "draw_ms": 700.0, "short_ms": 60.0, "close_px": 60.0, "lane_px": 16.0,
-             "lane_seek_px": 90.0, "volley_n": 2, "volley_px": 150.0},
+             "lane_seek_px": 90.0, "volley_n": 2, "volley_px": 150.0,
+             # v3-b9: verur QUICK_SHOT (Hverafugl, uppi 1,2 s) skotnar af stuttu færi
+             # (quick_lo–quick_hi px), og þegar enginn sést bíður botinn á varðstað sem sér
+             # sprungurnar (bot._quick_watch)
+             "quick_lo": 28.0, "quick_hi": 48.0},
     # Fótbítur: ≤ 24 px; RMB (Bera af sér) þegar hætta verður virk innan parry_s.
     "fotbitur": {"kind": "melee", "lo": 12.0, "hi": 24.0, "rmb": "parry", "dash_gap": False,
                  "parry_s": 0.2, "parry_near_px": 40.0},
