@@ -637,3 +637,74 @@ def test_export_texts_covers_tables():
     path, _ = et.write(out)
     with open(path, encoding="utf-8") as fh:
         assert fh.read() == text
+
+
+# ══ A3 · samsetning (X43): sama atburðarás með og án skiptingar ══════════
+def _split_trace(monkeypatch, split, draw, seed=20261212):
+    """Run með föstu seed og inntaki smoke-botsins yfir upphaf runs (undir fade) og ein
+    hæðaskipti (stiginn, `next_floor`), með allar viðbætur virkar og skiptinguna þvingaða á
+    eða af. Skilar (events_sha1, mælipunktar)."""
+    from solhvorf import addons
+    from solhvorf.core import replay
+    from solhvorf.smoke import SmokeBot
+    from solhvorf.states import run as runmod
+    monkeypatch.setattr(runmod.RunState, "_split_allowed", lambda self: split)
+    old_sel = addons.selected()
+    addons.select(None)
+    random.seed(4242)
+    g = _new_game()
+    points = []
+    try:
+        sb.veteran(g)
+        tracer = replay.Tracer(g).start()
+        g.start_run(seed=seed)
+        run = g.stack.top
+        assert isinstance(run, runmod.RunState) and g.fx.fading
+        assert run.addons.addons, "engar viðbætur virkar"
+        bot = SmokeBot(seed)
+        split_seen = [False]
+
+        def snap(i):
+            p = run.player
+            ents = sorted((type(e).__name__, round(e.pos.x, 6), round(e.pos.y, 6),
+                           getattr(e, "hp", None)) for e in run.entities if e.alive)
+            points.append((i, run.ctx.biome_index, run.rng.getstate(), random.getstate(),
+                           (round(p.pos.x, 6), round(p.pos.y, 6)), p.hp,
+                           round(float(p.lantern.oil), 6), len(ents), ents))
+
+        for i in range(700):
+            if i == 200:
+                run.next_floor()
+            top = g.stack.top
+            overlay = top is not None and (getattr(top, "is_overlay", False)
+                                           or getattr(top, "panel", None) is not None)
+            events = list(bot.events(i, overlay=overlay))
+            if draw:
+                g.step_frame(FIXED_DT, events)
+            else:
+                g.advance_logic(events, FIXED_DT)
+            split_seen[0] = split_seen[0] or bool(run._split)
+            if i in (0, 1, 2, 10, 199, 201, 202, 203, 204, 210, 260, 510, 699):
+                snap(i)
+        assert run.ctx.biome_index == 2, "hæðaskiptin urðu ekki"
+        assert split_seen[0] == split, "skiptingin var ekki eins og þvingað var"
+        return tracer.hexdigest(), points
+    finally:
+        g.close()
+        addons.select(old_sel)
+
+
+@pytest.mark.parametrize("draw", [True, False], ids=["gluggi", "an_teikningar"])
+def test_split_floor_change_same_events(monkeypatch, draw):
+    """X43: skipting hæðaskipta (glugginn og --smoke) breytir ENGU í atburðarásinni miðað
+    við gömlu röðina (headless próf, --play, --replay --headless): sömu atburðir á
+    EventBus (kennitala eins og events_sha1), sama run.rng og random eftir hæðaskiptin og
+    300 skrefum síðar, sama staða, líf og lýsi Sunnu og sömu verur á sömu skrefum."""
+    from solhvorf.states import run as runmod
+    off_sha, off_pts = _split_trace(monkeypatch, False, draw)
+    on_sha, on_pts = _split_trace(monkeypatch, True, draw)
+    assert len(on_pts) == len(off_pts) == 13
+    for a, b in zip(off_pts, on_pts):
+        assert a == b, "munur á skrefi %d" % a[0]
+    assert on_sha == off_sha
+    assert runmod.SPLIT_FLOOR_CHANGE is True        # skiptingin stendur (X43)
