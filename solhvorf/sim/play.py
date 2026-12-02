@@ -5,6 +5,10 @@
                    [--veteran] [--fresh] [--jobs J] [--min-wins K] [--play-report]
                    [--play-out SKRÁ] [--no-audio]
 
+V49: `--practice SPEC` (sama SPEC og `python -m solhvorf --practice SPEC`, `solhvorf/practice.py`):
+hvert run er æfingin (`Sim(..., practice=SPEC)`); `weapon=` í SPEC ræður vopninu (í stað
+`--weapon`). Ógilt SPEC: skilaboð á stderr og skilakóði 2, ekkert run.
+
 V27: `--fresh` (sama merking og `--smoke --fresh`): hlið á efni á (`Sim(gating=True)`) og ný
 vistun í minni, eins og nýr leikmaður sér leikinn. `--veteran` fer áfram í `Sim` og
 `tools/balance.py`. Hver JSON-lína fær mælingar runsins (`line["metrics"]`,
@@ -80,6 +84,8 @@ def parse_args(argv):
     ap.add_argument("--max-minutes", type=float, default=DEFAULT_MAX_MINUTES,
                     help=C["play_max_minutes"])
     ap.add_argument("--boss", default=None, metavar="ID", help=C["play_boss"])   # ── V34 ──
+    ap.add_argument("--practice", default=None, metavar="SPEC",                 # ── V49 ──
+                    help=C.get("play_practice"))
     return ap.parse_args([a for a in argv])
 
 
@@ -208,7 +214,17 @@ def main(argv=None):
     args = parse_args(argv)
     from ..config import WEAPONS
     from .bot import SKILL_ORDER
+    spec = None
+    if args.practice is not None:           # ── V49 ── æfing: SPEC athugað áður en run byrja
+        from ..practice import SpecError, parse_spec
+        try:
+            spec = parse_spec(args.practice)
+        except SpecError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     weapons = list(WEAPONS) if args.weapon == ALL else [args.weapon]
+    if spec is not None and spec.weapon:
+        weapons = [spec.weapon]
     skills = list(SKILL_ORDER) if args.skill == ALL else [args.skill]
     runs = plan_runs(args.play, args.runs_per_weapon, weapons, skills, args.seed_base)
     jobs = args.jobs if args.jobs is not None else DEFAULT_JOBS
@@ -219,6 +235,9 @@ def main(argv=None):
                 "gating": True if args.fresh else None,            # ── V27 ──
                 "boss": args.boss}                                  # ── V34 ──
                for (_k, seed, w, s) in runs]
+    if spec is not None:                    # ── V49 ── aðeins þá (run_one án practice annars)
+        for p in payload:
+            p["practice"] = spec.text()
     lines = [None] * len(payload)
     out_fh = open(args.play_out, "w", encoding="utf-8") if args.play_out else None
     try:
