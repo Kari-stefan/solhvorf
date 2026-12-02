@@ -26,10 +26,10 @@ EXPECTED = {
     "settings": 9,
     "save_version": 2,
     # ── Hljóð (kafli 17) ─────────────────────────────
-    "sounds": 86,                 # V22: 27 ný hljóð; V30: 9 stef; V37: 21 rödd
-    "loops": 6,                   # V22: heartbeat; V37: v_skuggabaldur
-    "mixer_channels": 24,
-    "mixer_format": (22050, -16, 1),
+    "sounds": 87,                 # V22: 27; V30: 9 stef; V37: 21 rödd; V45: kirkjuklukka
+    "loops": 10,                  # V22: heartbeat; V37: v_skuggabaldur; V45: 4 umhverfi
+    "mixer_channels": 25,         # V45: rás 8 (eldstæði)
+    "mixer_format": (22050, -16, 2),   # V45: steríó
     # ── Agnir og sprites ─────────────────────────────
     "particles": 22,              # V46: átta nýjar forskriftir
     "sprites": 31,
@@ -65,9 +65,13 @@ EXPECTED = {
                   "tg_spirit", "tg_brute", "tg_beast", "tg_ranged", "tg_thief", "tg_boss",
                   "v_utburdur", "v_hurdaskellir", "v_nykur", "v_thorgeirsboli", "v_haugbui",
                   "v_tilberi", "shadow_warn", "die_spirit", "die_beast", "slam", "rock",
-                  "pounce", "shadow_jump", "darkness", "cackle"],
+                  "pounce", "shadow_jump", "darkness", "cackle",
+                  # V45
+                  "kirkjuklukka"],
     "loop_ids": ["drone_hraun", "drone_is", "drone_hellir", "boss_layer", "heartbeat",
-                 "v_skuggabaldur"],
+                 "v_skuggabaldur",
+                 # V45
+                 "amb_hraun", "amb_is", "amb_hellir", "amb_badstofa"],
     # tests/test_save.py (ACHIEVEMENTS_16, STAT_KEYS): mengi.
     "achievement_ids": {
         "first_light", "daybreak", "new_clothes", "solstice", "untouched", "in_the_dark",
@@ -98,6 +102,8 @@ EXPECTED = {
         "flash": 1.0, "clear_warnings": False, "telegraph_blink": True,
         # V44: Skrá spilun
         "record": True,
+        # V45: Einóma
+        "mono": False,
     },
     # tests/_state_helpers.py (M84_KEYS): raðirnar níu í stillingum, í röð.
     "settings_rows": ["master_volume", "sfx_volume", "music_volume", "muted", "fullscreen",
