@@ -44,7 +44,7 @@ Fifty work packages in eleven waves (tags `v2.3`, `v3-b1` to `v3-b10`, `v3-alpha
 - Menus and settings in tabs, including accessibility settings (screen flash, clearer warnings, mono sound).
 - Controller support with rumble, and rebinding of every action for keyboard, mouse and controller.
 - Damage numbers in the pixel font, eight new particle effects, and a camera that settles on the middle of small rooms.
-- `--practice` for practising one boss, floor or weapon outside your save, and `PLAYTEST.md` for a one-hour play test.
+- `--practice` for practising one boss, floor or weapon outside your save.
 - "Um leikinn" (F1 in the main menu): version, folders and licences.
 
 ### For development
@@ -57,7 +57,7 @@ Fifty work packages in eleven waves (tags `v2.3`, `v3-b1` to `v3-b10`, `v3-alpha
 ### Not in this version
 
 - No Windows executable and no release archive.
-- The numbers that steer difficulty in the base game are unchanged from version 2: they wait for play by people (`PLAYTEST.md`).
+- The numbers that steer difficulty in the base game are unchanged from version 2: they wait for play by people.
 
 ## 2.3 · 26 November 2026
 
@@ -73,7 +73,7 @@ The first wave of version 3, tagged on its own: creatures can no longer leave th
 
 ## 2.0 · 26 November 2026
 
-The polish phase (`POLISH.md`), tag `v2`: animation for every creature, walls with a face and detailed floors, glow and particles for hits, kills, Dash and the flare, rooms that remember a fight, bosses as set pieces, folklore events with a choice, and a new look for every screen.
+The polish phase, tag `v2`: animation for every creature, walls with a face and detailed floors, glow and particles for hits, kills, Dash and the flare, rooms that remember a fight, bosses as set pieces, folklore events with a choice, and a new look for every screen.
 
 ## 1.0 · 26 November 2026
 

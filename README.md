@@ -114,8 +114,6 @@ Set the environment variable `SOLHVORF_HOME` to use another folder. Nothing is s
 .venv\Scripts\python main.py --smoke 1800 --screenshot build/screens/smoke.png
 ```
 
-[`PLAYTEST.md`](PLAYTEST.md) is a one-hour play test in five sessions, with the questions the numbers in the game are still waiting on.
-
 ## Tests
 
 ```
@@ -133,7 +131,7 @@ About 5000 tests, around 20 minutes with three processes; `--fast` leaves out th
 | `tests/` | The tests; `tests/expected_counts.py` is the one place where counts are fixed |
 | `tools/` | Test runner, balance measurements, fuzzing and measurement scripts |
 | `DESIGN.md` | The design document (Icelandic) |
-| `PROGRESS.md`, `PLAN-V3.md`, `POLISH.md` | How the game was built: status, decisions, and the plans for versions 3 and 2 |
+| `PROGRESS.md` | How the game was built: status, measurements and decisions |
 | `CHANGELOG.md` | What changed in each version |
 | `honnunarskjal.pdf` | The visual mock-up the look started from |
 | `SOLHVORF-honnunarskjal.pdf` | An eleven-page description of the game as it was in version 2 |

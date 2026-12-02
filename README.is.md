@@ -114,8 +114,6 @@ Umhverfisbreytan `SOLHVORF_HOME` velur aðra möppu. Ekkert er sent neitt.
 .venv\Scripts\python main.py --smoke 1800 --screenshot build/screens/smoke.png
 ```
 
-[`PLAYTEST.md`](PLAYTEST.md) er klukkutíma prófun í fimm lotum, með spurningunum sem tölurnar í leiknum bíða enn eftir.
-
 ## Próf
 
 ```
@@ -152,8 +150,6 @@ Um 5000 próf, um 20 mínútur með þremur ferlum; `--fast` sleppir löngu herm
 | `tools/` | Prófakeyrsla, jafnvægismælingar, fuzz og mæliskriftur |
 | `DESIGN.md` | Hönnunarskjalið |
 | `PROGRESS.md` | Hvernig leikurinn var smíðaður: staða, mælingar og ákvarðanir |
-| `PLAN-V3.md` | Áætlun útgáfu 3 |
-| `POLISH.md` | Saga útgáfu 2 |
 | `CHANGELOG.md` | Hvað breyttist í hverri útgáfu |
 | `honnunarskjal.pdf` | Sjónræna fyrirmyndin sem útlitið byrjaði á |
 | `SOLHVORF-honnunarskjal.pdf` | Ellefu síðna lýsing á leiknum eins og hann var í útgáfu 2 |

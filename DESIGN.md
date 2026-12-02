@@ -4194,7 +4194,7 @@ Allur texti leiksins og skjalsins er á íslensku, leikjahugtök á ensku og öl
 
 ## 30. Yfirlit áfanga 2
 
-Markmið áfanga 2, í forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Unnið í sex bylgjum samhliða verkpakka (`POLISH.md`); staða og ákvarðanir í `PROGRESS.md`.
+Markmið áfanga 2, í forgangsröð: (A) útlit og animation, (B) game feel og effects, (C) meira efni. Unnið í sex bylgjum samhliða verkpakka; staða og ákvarðanir í `PROGRESS.md`.
 
 **Í tölum** (við tag `v2`): 28 verkpakkar í 6 bylgjum, enginn tekinn til baka; 16 viðbætur í `solhvorf/addons/`; 136 grid í `EXTRA_SPRITES` (auk 31 í `SPRITES`); 239 nafngreindar senur fyrir `--scenes`; 2183 próf (1339 við `m9`), og engri prófunarskrá áfanga 1 var breytt; álagsprófið sýnir 5.71 ms meðalramma (4.80 ms við `m9`; mörk 16.6 ms).
 
@@ -4407,11 +4407,11 @@ Villulagfæring eftir spilun, engin ný hönnun. Skuggastökk Jólakattarins (ka
 
 # H. Viðauki: v3
 
-*Allt sem bættist við eftir áfanga 2, svo skjalið og leikurinn séu sammála. Kaflar 1–29 lýsa leiknum við tag `m9` og viðauki G (kaflar 30–37) því sem áfangi 2 lagði ofan á; þessi viðauki lýsir útgáfu 3.0.0 (tag `v3`). Þar sem viðaukinn og eldri kaflar segja ólíkt ræður viðaukinn. Tölur sem stýra spilun grunnleiksins (kafli 23) eru óbreyttar nema þar sem það er tekið fram hér: þær bíða mannlegrar spilunar (`PLAYTEST.md`).*
+*Allt sem bættist við eftir áfanga 2, svo skjalið og leikurinn séu sammála. Kaflar 1–29 lýsa leiknum við tag `m9` og viðauki G (kaflar 30–37) því sem áfangi 2 lagði ofan á; þessi viðauki lýsir útgáfu 3.0.0 (tag `v3`). Þar sem viðaukinn og eldri kaflar segja ólíkt ræður viðaukinn. Tölur sem stýra spilun grunnleiksins (kafli 23) eru óbreyttar nema þar sem það er tekið fram hér: þær bíða mannlegrar spilunar.*
 
 ## 38. Yfirlit v3
 
-Markmið v3, í þremur áföngum: **A „Traustur“** (bylgjur 0–4, tag `v3-alpha`): ekkert festist, ekkert tapast og leikurinn skýrir sig sjálfur; **B „Djúpur“** (bylgjur 5–7, `v3-beta`): fleiri vopn, rúnir, verur, Bossar og ástæða til að spila aftur; **C „Fágaður“** (bylgjur 8–10, `v3`): saga, hljóðheimur, stýripinni og frágangur. Unnið í 50 verkpökkum (V01–V50) í 11 bylgjum eftir `PLAN-V3.md`; staða, mælingar og ákvarðanir (X1–X43) eru í `PROGRESS.md`.
+Markmið v3, í þremur áföngum: **A „Traustur“** (bylgjur 0–4, tag `v3-alpha`): ekkert festist, ekkert tapast og leikurinn skýrir sig sjálfur; **B „Djúpur“** (bylgjur 5–7, `v3-beta`): fleiri vopn, rúnir, verur, Bossar og ástæða til að spila aftur; **C „Fágaður“** (bylgjur 8–10, `v3`): saga, hljóðheimur, stýripinni og frágangur. Unnið í 50 verkpökkum (V01–V50) í 11 bylgjum; staða, mælingar og ákvarðanir (X1–X43) eru í `PROGRESS.md`.
 
 **Í tölum** (við tag `v3`): 50 verkpakkar, enginn tekinn til baka; 38 efnispakkar í `solhvorf/content/packs/`; 29 viðbætur í `solhvorf/addons/`; 342 grid í `EXTRA_SPRITES` (136 við `v2`; áfram 31 í `SPRITES`); 332 nafngreindar senur (239 við `v2`); 5120 próf (2183 við `v2`); álagsprófið sýnir 6,94 ms meðalramma (5,71 við `v2`; mörk 16,6) og 8,53 ms með tónlist; vinnsluminni eftir 45 000 sjálfspiluð skref er 198 MB (803 við `v2`).
 
@@ -4764,7 +4764,7 @@ Damage-tölur í pixel-letri sem spretta upp og leggjast saman þegar sama vera 
 ### 41.10 Útgáfa, æfing og lokayfirferð (V47–V50)
 
 - **Útgáfa (V48):** útgáfunúmerið er 3.0.0 (`solhvorf/_version.py`). „Um leikinn“ (F1 eða smellur á útgáfutextann í aðalvalmynd) sýnir útgáfu, Python, pygame og SDL, möppurnar þrjár (vistun, villuskýrslur og spilunarskrá, endurspilanir) og vísar í `THIRD-PARTY-NOTICES.txt`. `README.md` er á ensku og `README.is.md` á íslensku, með takkatöflu sem er búin til úr sjálfgefnu bindingunum (`tools/readme_keys.py`); `CHANGELOG.md` rekur útgáfurnar.
-- **Æfing (V49):** `--practice SPEC`, með lyklunum `boss=<id>` (Bossarnir fimm; fyrri Bossar taldir sigraðir, fullt líf og lýsi, innkoman spiluð), `floor=1–3`, `weapon=<id>` (vopnin sjö, keypt eða ekki), `runes=N` (0–36), `seed=N` og `fresh` (ný vistun með opnanir á, eins og nýr leikmaður). Æfing les vistunina en skrifar aldrei: hvorki vistun, tölfræði, afrek, Sagnakver né run-sögu. Lína efst á skjánum segir „Æfing · ekkert vistast“; dauði byrjar sömu æfingu aftur með sama seed, og fallinn Boss opnar sigurskjá í stað stiga (nema í `fresh` einu sér, sem er venjulegt run). Ógilt SPEC gefur skýr skilaboð og skilakóða 2. `PLAYTEST.md` lýsir klukkutíma prófun í fimm lotum.
+- **Æfing (V49):** `--practice SPEC`, með lyklunum `boss=<id>` (Bossarnir fimm; fyrri Bossar taldir sigraðir, fullt líf og lýsi, innkoman spiluð), `floor=1–3`, `weapon=<id>` (vopnin sjö, keypt eða ekki), `runes=N` (0–36), `seed=N` og `fresh` (ný vistun með opnanir á, eins og nýr leikmaður). Æfing les vistunina en skrifar aldrei: hvorki vistun, tölfræði, afrek, Sagnakver né run-sögu. Lína efst á skjánum segir „Æfing · ekkert vistast“; dauði byrjar sömu æfingu aftur með sama seed, og fallinn Boss opnar sigurskjá í stað stiga (nema í `fresh` einu sér, sem er venjulegt run). Ógilt SPEC gefur skýr skilaboð og skilakóða 2.
 - **Jafnvægistól (V47):** `SOLHVORF_OVERRIDES` og `tools/balance.py sweep --set SLÓÐ=gildi,…` keyra botinn með breyttum tölum án þess að breyta skrám, með sömu seeds fyrir hvert gildi og pöruðu 95% bili á muninum; `reg.tune(slóð, gildi, ástæða)` er eina leiðin til að breyta tölu sem pakki v3 skráði, og tölu úr útgáfu 2 er aldrei breytt eftir bot. Engin tala var stillt í v3 (43. kafli).
 - **Lokayfirferð (V50):** þök á skyndiminnum sem v3 bætti við (spjöld viðmóts 8 MB, takkaheiti 2048 færslur, ljósgrunnar 32 og 512, tölustafir damage-talna 256 o.fl.), hvert með prófi; grátónninn eftir dauða Boss er teiknaður á 640 × 360 (4,87 → 0,44 ms á ramma); hæðaskipti eru dreifð á fjóra ramma undir fade (lengsti rammi í sjálfspilun 150 → 87 ms), með nákvæmlega sömu atburðarás og áður; `tools/export_texts.py` skrifar alla texta leiksins (80 töflur, 1671 lykill) í eina skrá til yfirlestrar.
 
@@ -4775,7 +4775,7 @@ Auk rofanna í kafla 27 og viðauka G: `--invariants`, `--smoke-seed S`, `--smok
 ## 43. Skorið og ekki gert
 
 - **Enginn `.exe`, engin zip-skrá og engin Release** (ósk notanda); PyInstaller-hluti V31 féll niður. Leikurinn er keyrður úr frumkóða (`python main.py`) eða settur upp með `pip install .`.
-- **Tölur grunnleiksins** (kafli 23) eru óbreyttar frá útgáfu 2: þær bíða mannlegrar spilunar (`PLAYTEST.md`), ekki mælinga botsins.
+- **Tölur grunnleiksins** (kafli 23) eru óbreyttar frá útgáfu 2: þær bíða mannlegrar spilunar, ekki mælinga botsins.
 - **Tölur nýja efnisins voru ekki stilltar eftir mælingu:** sweep-mælingar V47 voru ekki keyrðar og `TUNES` er tómt; jafnvægishlið hverrar bylgju (230 run) er eina mælingin.
 - **Skorið úr pökkum:** Bil sem staðfestir ekki í valmyndum (V40; `confirm` er áfram Enter og Bil); mynd banamanns sexfölduð á Game over (V41; 48 px reitur V20 stendur); hægagangur við síðasta dráp herbergis (V46); `amb_eldur` sem sérstakt hljóð (V45; eldstæði nota snark baðstofunnar); staðsetning árásarhljóða Bossa (V45); styttri rammar við inngöngu í baðstofu og á sigurskjá (V50; 28–44 ms, undir fade).
 - **Venjulegt pygame 2.6.1** var sannreynt í skýjalotu á bylgjum 0–6; á smíðavélinni er aðeins Python 3.14 með pygame-ce, svo bylgjur 7–10 eru aðeins athugaðar með kyrrstæðu prófi á notkun API (`tests/test_x32_pygame_api.py`).
