@@ -7,7 +7,7 @@
   (aðeins lesnar úr `paths`), útgáfur Python / pygame / SDL, leyfi safnanna; engin
   höfundarlína þegar nafnið er tómt.
 - Engin ný Surface í 60 römmum eftir fyrsta.
-- Takkataflan í `README.md` og `README.is.md` er nákvæmlega úttak `tools/readme_keys.py`
+- Takkataflan í `README.en.md` og `README.md` er nákvæmlega úttak `tools/readme_keys.py`
   (bíður þess að aðallotan líma úttakið milli `<!-- keys -->` og `<!-- /keys -->`).
 """
 
@@ -255,7 +255,7 @@ KEYS_BLOCK = re.compile(r"<!-- keys -->\n(.*?)<!-- /keys -->", re.S)
 
 def test_readme_keys_match_config():
     tool = _tool()
-    for name, lang in (("README.is.md", "is"),):
+    for name, lang in (("README.en.md", "en"), ("README.md", "is")):
         text = (ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n")
         m = KEYS_BLOCK.search(text)
         assert m is not None, f"{name}: vantar <!-- keys --> … <!-- /keys -->"

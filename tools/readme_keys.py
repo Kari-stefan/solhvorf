@@ -1,7 +1,7 @@
 """Takkatafla README-skránna (v3 · V48): `python tools/readme_keys.py --lang en|is`.
 
 Prentar Markdown-töflu sjálfgefinna bindinga, sem stendur milli `<!-- keys -->` og
-`<!-- /keys -->` í `README.md` (en) og `README.is.md` (is), svo hún úreldist ekki:
+`<!-- /keys -->` í `README.en.md` (en) og `README.md` (is), svo hún úreldist ekki:
 
 - Línurnar: hver aðgerð í `config.KEYS` (eftir að efnisskráin er hlaðin) og músaraðgerðirnar
   (`core.input.MOUSE_ACTIONS`), í röð `ORDER`; aðgerð sem er ekki í `ORDER` kemur aftast í

@@ -6,7 +6,7 @@
 
 Allt sem sést og heyrist verður til í kóða. Í repo-inu eru engar myndaskrár og engar hljóðskrár: sprites eru textagrid, og hljóð og tónlist eru smíðuð við ræsingu. Einu söfnin eru pygame (leikurinn) og pytest (prófin).
 
-Þetta er útgáfa 3.0.0.
+Þetta er útgáfa 3.0.0. [`README.en.md`](README.en.md) er þessi skrá á ensku.
 
 ## Uppsetning
 
