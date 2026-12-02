@@ -15,6 +15,11 @@ markgilda eru viðvörun í töflunni, og botinum er ekki breytt til að standas
     python tools/balance.py runes --skill medal --seeds 100 [--weapons atgeir] --jobs J
                                   --out <nafn>.jsonl
     python tools/balance.py gate [--wave 5] [--jobs J]
+    python tools/balance.py sweep --set SLÓÐ=v1,v2,... [--set …] --skill medal|all
+                                  --weapons all --seeds 60 --seed-base 7000
+                                  [--garments none|all] [--skammdegi N] [--boss ID]
+                                  [--propose] [--min-skills 2] [--from SKRÁ]
+                                  --jobs J --out sweep_<nafn>.jsonl
 
 - `run`: vopn × færnistig × seeds (röð `play.plan_runs`: sömu seeds á hvern reit), JSONL.
 - `report`: tafla á reit (vopn × færnistig) fyrir hvern mælikvarða, með markgildi og „✓“
@@ -26,6 +31,14 @@ markgilda eru viðvörun í töflunni, og botinum er ekki breytt til að standas
   `--fresh`, þar sem allt er opnað, og hve mörg ný atriði (opnun, ný vera, Boss, Elite,
   afbrigði, rún, stafur, atburður, bragur sem birtist í fyrsta sinn) hvert run sýnir.
 - `runes`: hver rún þvinguð (`Sim(runes=(id,))`) á sömu seeds á móti engri rún (pöruð hönnun).
+- `sweep` (V47): hver slóð (`solhvorf/sim/overrides.py`) á hverju gildi, alltaf `--veteran`,
+  SÖMU seeds fyrir öll gildi og núverandi gildi (pöruð hönnun). Gildi sem er jafnt núverandi
+  gildi notar núverandi run. Tafla í `<out>.md`: hver mælikvarði á hvert gildi, pöruð
+  breyting frá núverandi gildi með 95% bili (t-bil á mun para; hópmælikvarðar: bootstrap
+  á pörum) og ✓/utan. Slóð úr v2 er merkt „aðeins mæling (S7)“ og fer aldrei í tillögu.
+  `--propose` skrifar `build/balance/v3/tillogur_v47.md` (sjá `propose`). `--from SKRÁ`:
+  taflan úr eldri keyrslu án nýrra runa.
+- `--skammdegi N` (`run`, `sweep`): runið á Skammdegi-stigi N (eins og `--smoke --skammdegi`).
 - `gate`: litla taflan í hliði hverrar bylgju frá 5: öll vopn × 3 færnistig × 4 seeds án
   flíka, bæði `--fresh` og `--veteran`; `--play 4 --skill medal --weapon atgeir --fresh`
   (undirferli `main.py`); `godur` með öllum flíkum (sömu run og `--play`-keyrsla hliðsins,
@@ -112,6 +125,18 @@ TARGETS = {
     "buy_all_runs": {"medal": (15, 25)},
     "unlock_all_runs": {"medal": (10, 15)},
     "no_new_p10_pct": {"byrjandi": (0, 20), "medal": (0, 20), "godur": (0, 20)},
+    # ── V47 ── markgildi nýja efnisins (PLAN-V3.md, V47; medal nema annað sé sagt; F5 þar
+    # sem pakkalýsingin nefnir það, annars viðbót ritara)
+    "weapon_dev_pp": {"medal": (0, 10)},        # sigur hvers vopns frá meðaltali vopnanna (F5)
+    "elite_hp_ratio": {"medal": (1, 2)},        # líf í Elite-herbergi / í bardagaherbergi hæðar
+    "bandrune_delta_pp": {"medal": (3, 20)},    # þvinguð bandrún (rúnir: rune_delta_pp, F5)
+    "crossroads_delta_pp": {"medal": (-8, 8)},  # spil Krossgatna miðað við að þegja
+    "skammdegi_step_pp": {"godur": (2, 8)},     # godur, allar flíkur: fall á stig
+    "skammdegi6_win_pct": {"godur": (20, 100)},
+    "skammdegi13_win_pct": {"godur": (5, 100)},
+    "alt_boss_fell_pp": {"medal": (0, 10)},     # |fellir varaboss − fellir Bossinn sem hann leysir af|
+    "silver_delta_pct": {"medal": (-15, 15)},   # atburðir, fundir og herbergi: silfur á run
+    "oil_delta_pct": {"medal": (-15, 15)},      # … og lýsi á run (við stigann á 1. hæð)
 }
 # Víð mörk litlu töflunnar (viðvörun, ekki fall hliðsins)
 GATE_LIMITS = {"byrjandi_none_max_pct": 12.5, "godur_all_min_pct": 12.5}
@@ -653,15 +678,26 @@ def report(lines, title="Jafnvægi", sources=(), extra=None):
 
 # ══ Keyrsla ═══════════════════════════════════════
 def plan(skills, weapons, seeds, seed_base, garments="none", runes=(), gating=None,
-         veteran=False, max_minutes=DEFAULT_MAX_MINUTES, audio=False):
-    """kwargs `harness.run_one` í röð `play.plan_runs` (sömu seeds á hvern reit)."""
+         veteran=False, max_minutes=DEFAULT_MAX_MINUTES, audio=False, skammdegi=None,
+         overrides=None, boss=None, boss_floor=None):
+    """kwargs `harness.run_one` í röð `play.plan_runs` (sömu seeds á hvern reit). ── V47 ──
+    skammdegi, overrides, boss og boss_floor bætast aðeins við kwargs þegar þau eru gefin."""
     from solhvorf.sim.play import plan_runs
     out = []
     for _k, seed, w, s in plan_runs(None, int(seeds), list(weapons), list(skills),
                                     int(seed_base)):
-        out.append({"seed": seed, "weapon": w, "skill": s, "garments": garments,
-                    "runes": list(runes), "gating": gating, "veteran": bool(veteran),
-                    "max_minutes": float(max_minutes), "audio": bool(audio)})
+        kw = {"seed": seed, "weapon": w, "skill": s, "garments": garments,
+              "runes": list(runes), "gating": gating, "veteran": bool(veteran),
+              "max_minutes": float(max_minutes), "audio": bool(audio)}
+        if skammdegi:
+            kw["skammdegi"] = int(skammdegi)
+        if overrides:
+            kw["overrides"] = dict(overrides)
+        if boss:
+            kw["boss"] = boss
+            if boss_floor:
+                kw["boss_floor"] = int(boss_floor)
+        out.append(kw)
     return out
 
 
@@ -1104,6 +1140,552 @@ def gate(wave=GATE_WAVE, jobs=None, seeds=GATE_SEEDS, seed_base=GATE_SEED_BASE,
     return 1 if fails else 0
 
 
+# ══ Sweep (V47) ═══════════════════════════════════
+SWEEP_SEEDS = 60
+SWEEP_SEED_BASE = 7000
+SWEEP_BOOT = 200                # bootstrap-úrtök fyrir hópmælikvarða (pöruð)
+SWEEP_BOOT_SEED = 47
+PROPOSE_FILE = "tillogur_v47.md"
+PROPOSE_MIN_SKILLS = 2          # regla F6: minnst tvö færnistig
+S7_LABEL = "aðeins mæling (S7)"
+CURRENT = "núverandi"
+UNCHANGED = "óbreytt"
+TOO_FEW = "óbreytt (of fá run)"
+# Töflur atburða, funda og herbergja (V32, V39) og Krossgatna (V24): silfur og lýsi á run
+EVENT_TABLES = ("EVENTS", "EVENTS_P21", "ROOM_TEMPLATES", "ROOM_VARIANTS", "CROSSROADS")
+# t-gildi (tvíhliða 95%) eftir frígráðum; stærri frígráður: 1,96
+_T95 = ((1, 12.706), (2, 4.303), (3, 3.182), (4, 2.776), (5, 2.571), (6, 2.447),
+        (7, 2.365), (8, 2.306), (9, 2.262), (10, 2.228), (12, 2.179), (15, 2.131),
+        (20, 2.086), (25, 2.060), (30, 2.042), (40, 2.021), (60, 2.000), (120, 1.980))
+
+# (lykill, heiti, gerð, markgildislykill): gerð "run" = gildi á run (t-bil á mun para),
+# "group" = hópgildi (bootstrap á pörum). "win" = win_none eða win_all eftir flíkum.
+SWEEP_METRICS = (
+    ("win_pct", "Sigurhlutfall (%)", "run", "win"),
+    ("natttroll_pct", "Fellir Nátttröllið (% runa)", "run", "natttroll_pct"),
+    ("oil_stairs1", "Lýsi við stigann á 1. hæð", "run", "oil_stairs1"),
+    ("oil_zero_pct", "Lýsið í 0 minnst einu sinni (% runa)", "run", "oil_zero_pct"),
+    ("fight_hp1", "Líf töpuð í bardagaherbergi, 1. hæð", "run", "fight_hp1"),
+    ("fight_hp2", "Líf töpuð í bardagaherbergi, 2. hæð", "run", "fight_hp2"),
+    ("fight_hp3", "Líf töpuð í bardagaherbergi, 3. hæð", "run", "fight_hp3"),
+    ("fight_t1", "Bardagaherbergi, 1. hæð (s)", "run", "fight_t1"),
+    ("fight_t2", "Bardagaherbergi, 2. hæð (s)", "run", "fight_t2"),
+    ("fight_t3", "Bardagaherbergi, 3. hæð (s)", "run", "fight_t3"),
+    ("boss_t1", "Boss 1. hæðar með innkomu (s, felldur)", "run", "boss_t1"),
+    ("boss_t2", "Boss 2. hæðar með innkomu (s, felldur)", "run", "boss_t2"),
+    ("boss_t3", "Boss 3. hæðar með innkomu (s, felldur)", "run", "boss_t3"),
+    ("boss_fell1", "Fellir Boss 1. hæðar (% runa)", "run", None),
+    ("boss_fell2", "Fellir Boss 2. hæðar (% runa)", "run", None),
+    ("boss_fell3", "Fellir Boss 3. hæðar (% runa)", "run", None),
+    ("win_time_min", "Sigur-run (mínútur)", "run", "win_time_min"),
+    ("death_cause_max_pct", "Algengasta dauðaorsök (% dauðsfalla)", "group",
+     "death_cause_max_pct"),
+    ("elite_hp_ratio1", "Líf í Elite-herbergi / bardagaherbergi, 1. hæð", "group",
+     "elite_hp_ratio"),
+    ("elite_hp_ratio2", "Líf í Elite-herbergi / bardagaherbergi, 2. hæð", "group",
+     "elite_hp_ratio"),
+    ("elite_hp_ratio3", "Líf í Elite-herbergi / bardagaherbergi, 3. hæð", "group",
+     "elite_hp_ratio"),
+    ("weapon_dev_pp", "Mesta frávik vopns frá meðalsigri (prósentustig)", "group",
+     "weapon_dev_pp"),
+    ("silver_end", "Silfur lagt inn við lok", "run", None),
+    ("hp_total", "Líf töpuð á run", "run", None),
+    ("time_min", "Lengd runs (mínútur)", "run", None),
+)
+SWEEP_MEDIAN = ("oil_stairs1",)     # miðgildi eins og V27; annað meðaltal
+
+
+def t95(df):
+    """t-gildi 95% fyrir df frígráður (næsta lægri lína töflunnar; yfir 120: 1,96)."""
+    if df < 1:
+        return None
+    if df > _T95[-1][0]:
+        return 1.96
+    out = _T95[0][1]
+    for d, t in _T95:
+        if d <= df:
+            out = t
+    return out
+
+
+def paired_ci(diffs):
+    """(meðaltal, lægra, hærra, n) 95% t-bils á mun para; bil None ef n < 2."""
+    d = [float(x) for x in diffs if x is not None]
+    n = len(d)
+    if not n:
+        return None, None, None, 0
+    m = sum(d) / n
+    if n < 2:
+        return m, None, None, n
+    var = sum((x - m) ** 2 for x in d) / (n - 1)
+    half = t95(n - 1) * math.sqrt(var / n)
+    return m, m - half, m + half, n
+
+
+def excludes_zero(lo, hi):
+    return lo is not None and hi is not None and (lo > 0 or hi < 0)
+
+
+def run_summary(line):
+    """Gildi eins runs fyrir sweep: {mælikvarði: gildi eða None} og hjálpargögn hópa."""
+    m = metrics_of(line)
+    res = line.get("result")
+    out = {"_weapon": line.get("weapon"), "_skill": line.get("skill"),
+           "_failed": run_failed(line)}
+    out["win_pct"] = 100.0 if res == "victory" else 0.0
+    if int(line.get("biome_start", 1) or 1) == 1:
+        rec = (m.get("bosses") or {}).get("natttroll") or (line.get("bosses") or {}).get(
+            "natttroll") or {}
+        out["natttroll_pct"] = 100.0 if rec.get("defeated") else 0.0
+    else:
+        out["natttroll_pct"] = None
+    floors = m.get("floors") or {}
+    out["oil_stairs1"] = (floors.get("1") or {}).get("oil_stairs")
+    oil = m.get("oil") or {}
+    out["oil_zero_pct"] = (100.0 if oil.get("zero_n", 0) >= 1 else 0.0) if m else None
+    fights = m.get("fights") or ()
+    bosses = m.get("bosses") or {}
+    out["_elite"], out["_combat"] = {}, {}
+    for b in FLOORS:
+        combat = [f for f in fights if f.get("b") == b and f.get("type", "combat") == "combat"]
+        out["fight_hp%d" % b] = mean(f.get("hp", 0) for f in combat) if combat else None
+        done = [f.get("t") for f in combat if f.get("done")]
+        out["fight_t%d" % b] = mean(done) if done else None
+        elite = [f for f in fights if f.get("b") == b and f.get("type") == "elite"]
+        out["_elite"][b] = (sum(float(f.get("hp", 0) or 0) for f in elite), len(elite))
+        out["_combat"][b] = (sum(float(f.get("hp", 0) or 0) for f in combat), len(combat))
+        recs = [r for r in bosses.values() if int(r.get("b") or 0) == b]
+        fell = [r for r in recs if r.get("defeated")]
+        out["boss_t%d" % b] = fell[0].get("t") if fell else None
+        out["boss_fell%d" % b] = 100.0 if fell else 0.0
+    t = metrics_of(line).get("time_s") or line.get("time_s") or 0
+    out["win_time_min"] = float(t) / 60.0 if res == "victory" else None
+    out["time_min"] = float(line.get("time_s") or 0) / 60.0
+    out["silver_end"] = m.get("silver_end")
+    out["hp_total"] = (m.get("hp") or {}).get("total") if m else None
+    src = {}
+    for b, srcs in ((m.get("hp") or {}).get("floor_source") or {}).items():
+        try:
+            src[int(b)] = {k: int(v) for k, v in srcs.items()}
+        except (TypeError, ValueError):
+            continue
+    out["_src"] = src
+    cause = None
+    if res == "death":
+        d = m.get("death") or {}
+        cause = (d.get("source") or line.get("killed_by") or "?") + (
+            ":" + d["pattern"] if d.get("pattern") else "")
+    out["_cause"] = cause
+    return out
+
+
+def group_value(key, runs, extra=None):
+    """Hópgildi mælikvarðans `key` yfir run (listi af run_summary)."""
+    if key == "death_cause_max_pct":
+        causes = Counter(r["_cause"] for r in runs if r["_cause"])
+        total = sum(causes.values())
+        return pct(causes.most_common(1)[0][1], total) if total else None
+    if key.startswith("elite_hp_ratio"):
+        b = int(key[-1])
+        es = sum(r["_elite"].get(b, (0, 0))[0] for r in runs)
+        en = sum(r["_elite"].get(b, (0, 0))[1] for r in runs)
+        cs = sum(r["_combat"].get(b, (0, 0))[0] for r in runs)
+        cn = sum(r["_combat"].get(b, (0, 0))[1] for r in runs)
+        if not en or not cn or not cs:
+            return None
+        return (es / en) / (cs / cn)
+    if key == "weapon_dev_pp":
+        by = {}
+        for r in runs:
+            by.setdefault(r["_weapon"], []).append(r["win_pct"])
+        if len(by) < 2:
+            return None
+        rates = [sum(v) / len(v) for v in by.values()]
+        avg = sum(rates) / len(rates)
+        return max(abs(x - avg) for x in rates)
+    if key.startswith("pool_share:"):
+        _p, enemy, floor = key.split(":")
+        floor = int(floor)
+        total = sum(sum(r["_src"].get(floor, {}).values()) for r in runs)
+        got = sum(r["_src"].get(floor, {}).get(enemy, 0) for r in runs)
+        return pct(got, total) if total else None
+    if key == "silver_change_pct" or key == "oil_change_pct":
+        base = (extra or {}).get(key)
+        field = "silver_end" if key == "silver_change_pct" else "oil_stairs1"
+        v = mean(r[field] for r in runs)
+        if v is None or not base:
+            return None
+        return 100.0 * (v - base) / base
+    vals = [r.get(key) for r in runs]
+    if key in SWEEP_MEDIAN:
+        return median(vals)
+    return mean(vals)
+
+
+def sweep_target(key, tkey, skill, garments, skammdegi=0):
+    if tkey == "win":
+        if skammdegi in (6, 13):
+            return target_for("skammdegi%d_win_pct" % skammdegi, skill)
+        return target_for("win_all" if garments == "all" else "win_none", skill)
+    return target_for(tkey, skill) if tkey else None
+
+
+def sweep_values(path, values, current):
+    """[(merki, gildi eða None)]: núverandi gildi fyrst (engin yfirskrift), svo hin í
+    röðinni sem gefin var; gildi jafnt núverandi notar núverandi run."""
+    out = [(CURRENT, None)]
+    for v in values:
+        if v == current or any(v == x for _l, x in out[1:]):
+            continue
+        out.append((v, v))
+    return out
+
+
+def sweep_plan(sets, current, skills, weapons, seeds, seed_base, garments="none",
+               skammdegi=None, boss=None, boss_floor=None, max_minutes=DEFAULT_MAX_MINUTES):
+    """kwargs `run_one` allra runa sweep: núverandi gildi einu sinni, svo hvert gildi hverrar
+    slóðar (ein slóð í senn), alltaf --veteran og SÖMU (seed, vopn, færnistig) fyrir öll
+    gildi. sets: [(slóð, [gildi])]; current: {slóð: núverandi gildi}."""
+    common = dict(garments=garments, veteran=True, max_minutes=max_minutes,
+                  skammdegi=skammdegi, boss=boss, boss_floor=boss_floor)
+    payload = plan(skills, weapons, seeds, seed_base, **common)
+    for path, values in sets:
+        for _label, v in sweep_values(path, values, current.get(path))[1:]:
+            payload += plan(skills, weapons, seeds, seed_base, overrides={path: v}, **common)
+    return payload
+
+
+def _line_key(line):
+    return (line.get("seed"), line.get("weapon"), line.get("skill"))
+
+
+def _line_override(line):
+    ov = line.get("overrides") or {}
+    if len(ov) == 1:
+        return next(iter(ov.items()))
+    return None, None
+
+
+def _ci_text(mid, lo, hi, nd):
+    if mid is None:
+        return NA
+    sign = "+" if mid >= 0 else ""
+    if lo is None:
+        return "Δ %s%s [of fá run]" % (sign, _f(mid, nd))
+    return "Δ %s%s [%s; %s]" % (sign, _f(mid, nd), _f(lo, nd), _f(hi, nd))
+
+
+def _bootstrap(key, pairs, extra_v=None, extra_b=None, n=SWEEP_BOOT):
+    """(meðalmunur, lægra, hærra) hópmælikvarða með bootstrap á pörum."""
+    import random as _random
+    if len(pairs) < 2:
+        return None, None, None
+    rng = _random.Random(SWEEP_BOOT_SEED)
+    diffs = []
+    k = len(pairs)
+    for _ in range(n):
+        idx = [rng.randrange(k) for _ in range(k)]
+        gv = group_value(key, [pairs[i][0] for i in idx], extra_v)
+        gb = group_value(key, [pairs[i][1] for i in idx], extra_b)
+        if gv is not None and gb is not None:
+            diffs.append(gv - gb)
+    if len(diffs) < n // 2:
+        return None, None, None
+    diffs.sort()
+    return (sum(diffs) / len(diffs), diffs[int(0.025 * (len(diffs) - 1))],
+            diffs[int(round(0.975 * (len(diffs) - 1)))])
+
+
+def path_metrics(path):
+    """Mælikvarðar sweep fyrir slóðina: allir í SWEEP_METRICS, auk hlutar veru í töpuðu lífi
+    hæðar hennar (ENEMIES.<vera>…, WAVES.pools.<hæð>.<vera>) og breytingar á silfri og lýsi
+    (atburðir, fundir, herbergi og Krossgötur)."""
+    from solhvorf.config import ENEMIES, WAVES
+    rows = list(SWEEP_METRICS)
+    parts = path.split(".")
+    enemy = floor = None
+    if parts[0] == "ENEMIES" and len(parts) > 1 and parts[1] in ENEMIES:
+        enemy = parts[1]
+        for f, pool in (WAVES.get("pools") or {}).items():
+            if enemy in pool:
+                floor = f
+    elif parts[:2] == ["WAVES", "pools"] and len(parts) >= 4:
+        enemy, floor = parts[3], int(parts[2])
+    if enemy and floor:
+        rows.append(("pool_share:%s:%d" % (enemy, floor),
+                     "Hlutur %s í töpuðu lífi %d. hæðar (%%)" % (enemy, floor), "group",
+                     "pool_share_pct"))
+    if parts[0] in EVENT_TABLES:
+        rows.append(("silver_change_pct", "Silfur á run: breyting frá núverandi (%)", "group",
+                     "silver_delta_pct"))
+        rows.append(("oil_change_pct", "Lýsi við stigann 1: breyting frá núverandi (%)",
+                     "group", "oil_delta_pct"))
+    return rows
+
+
+def sweep_analyse(lines, sets, current, origins, garments="none", skammdegi=0):
+    """{slóð: {"origin", "current", "values": [{"label", "value", "n", "skills": {færnistig:
+    {mælikvarði: {"v", "d", "lo", "hi", "n", "target", "in"}}}}]}} úr línum sweep."""
+    base_runs = {}
+    by_value = {}
+    for ln in lines:
+        path, value = _line_override(ln)
+        if not (ln.get("overrides") or {}):
+            base_runs[_line_key(ln)] = run_summary(ln)
+        elif path is not None:
+            by_value.setdefault((path, json.dumps(value)), {})[_line_key(ln)] = run_summary(ln)
+    skills = [s for s in SKILLS if any(k[2] == s for k in base_runs)] + sorted(
+        {k[2] for k in base_runs} - set(SKILLS))
+    out = {}
+    for path, values in sets:
+        rows = path_metrics(path)
+        entry = {"origin": origins.get(path), "current": current.get(path), "values": [],
+                 "rows": [(k, name, tkey) for k, name, _kind, tkey in rows]}
+        for label, value in sweep_values(path, values, current.get(path)):
+            runs = base_runs if value is None else by_value.get((path, json.dumps(value)), {})
+            col = {"label": label, "value": value, "n": len(runs), "skills": {},
+                   "failed": sum(1 for r in runs.values() if r["_failed"])}
+            for s in skills:
+                keys = [k for k in runs if k[2] == s]
+                pairs = [(runs[k], base_runs[k]) for k in keys if k in base_runs]
+                cur = [runs[k] for k in keys]
+                base_all = [base_runs[k] for k in base_runs if k[2] == s]
+                extra_b = {"silver_change_pct": mean(r["silver_end"] for r in base_all),
+                           "oil_change_pct": mean(r["oil_stairs1"] for r in base_all)}
+                cells = {}
+                for key, _name, kind, tkey in rows:
+                    v = group_value(key, cur, extra_b) if (kind == "group") else (
+                        group_value(key, cur))
+                    if value is None:
+                        d = lo = hi = None
+                        n = len(cur)
+                    elif kind == "run":
+                        d, lo, hi, n = paired_ci([(a.get(key) - b.get(key))
+                                                  if a.get(key) is not None
+                                                  and b.get(key) is not None else None
+                                                  for a, b in pairs])
+                    else:
+                        d, lo, hi = _bootstrap(key, pairs, extra_b, extra_b)
+                        n = len(pairs)
+                    target = sweep_target(key, tkey, s, garments, skammdegi)
+                    cells[key] = {"v": v, "d": d, "lo": lo, "hi": hi, "n": n,
+                                  "target": target, "in": in_target(v, target)}
+                col["skills"][s] = cells
+            entry["values"].append(col)
+        out[path] = entry
+    return out
+
+
+def propose(entry, min_skills=PROPOSE_MIN_SKILLS):
+    """Tillaga fyrir eina slóð: (gildi eða None, texti). Regla (F6 og verklýsing V47): gildið
+    sem færir flesta mælikvarða INN í markgildi hjá minnst `min_skills` færnistigum, þar sem
+    paraða bilið útilokar núll, án þess að færa nokkurn annan út (punktmat). Slóð úr v2:
+    aldrei tillaga (S7)."""
+    if entry.get("origin") == "v2":
+        return None, S7_LABEL
+    cols = entry["values"]
+    if not cols:
+        return None, UNCHANGED
+    base = cols[0]
+    if len(base["skills"]) < min_skills:
+        return None, "%s (F6: tillaga þarf %d færnistig; keyrðu --skill all)" % (
+            UNCHANGED, min_skills)
+    best = None
+    too_few = False
+    for col in cols[1:]:
+        moved_in = {}
+        moved_out = []
+        for s, cells in col["skills"].items():
+            bcells = base["skills"].get(s, {})
+            for key, c in cells.items():
+                b = bcells.get(key) or {}
+                if c["target"] is None or c["in"] is None or b.get("in") is None:
+                    continue
+                if b["in"] and not c["in"]:
+                    moved_out.append("%s/%s" % (key, s))
+                elif not b["in"] and c["in"]:
+                    if excludes_zero(c["lo"], c["hi"]):
+                        moved_in.setdefault(s, []).append(key)
+                    else:
+                        too_few = True
+        if moved_out:
+            continue
+        if len(moved_in) < min_skills:
+            if moved_in:
+                too_few = True
+            continue
+        score = sum(len(v) for v in moved_in.values())
+        cur = entry.get("current")
+        try:
+            dist = abs(float(col["value"]) - float(cur))
+        except (TypeError, ValueError):
+            dist = 0.0
+        cand = (score, -dist, col, moved_in)
+        if best is None or cand[:2] > best[:2]:
+            best = cand
+    if best is None:
+        return None, TOO_FEW if too_few else UNCHANGED
+    _score, _d, col, moved_in = best
+    parts = []
+    for s, keys in moved_in.items():
+        for key in keys:
+            b = base["skills"][s][key]["v"]
+            a = col["skills"][s][key]["v"]
+            parts.append("%s/%s %s → %s (markgildi %s)" % (
+                key, s, _f(b), _f(a), fmt_target(col["skills"][s][key]["target"])))
+    return col["value"], "; ".join(parts)
+
+
+def sweep_md(analysis, title, run_count, min_skills=PROPOSE_MIN_SKILLS):
+    out = ["# " + title, "",
+           "Búið til %s (%d run). Alltaf `--veteran`; sömu seeds, vopn og færnistig fyrir öll "
+           "gildi (pöruð hönnun). „Δ“ = pöruð breyting frá núverandi gildi með 95%% bili "
+           "(run: t-bil á mun para; hópmælikvarðar: bootstrap á pörum, %d úrtök). "
+           "„%s“ = utan markgilda. Tölum leiksins er aðeins breytt í "
+           "`content/packs/v47_jafnvaegi.py` (S7: aldrei tala úr v2)." % (
+               datetime.now().strftime("%Y-%m-%d %H:%M"), run_count, SWEEP_BOOT, OUT_MARK),
+           ""]
+    for path, entry in analysis.items():
+        origin = entry.get("origin") or "?"
+        head = "## `%s` · uppruni %s · núverandi %s" % (path, origin,
+                                                        json.dumps(entry.get("current")))
+        if origin == "v2":
+            head += " · " + S7_LABEL
+        out += [head, ""]
+        value, text = propose(entry, min_skills)
+        out.append("Tillaga: %s" % (("`%s` (%s)" % (json.dumps(value), text))
+                                     if value is not None else text))
+        out.append("")
+        cols = entry["values"]
+        out.append("Run á gildi: " + ", ".join("%s: %d (féllu %d)" % (
+            c["label"] if c["value"] is None else json.dumps(c["value"]), c["n"], c["failed"])
+            for c in cols))
+        out.append("")
+        skills = list(cols[0]["skills"]) if cols else []
+        for s in skills:
+            out.append("### %s" % s)
+            out.append("")
+            head_row = ["mælikvarði", "markgildi"] + [
+                ("%s %s" % (CURRENT, json.dumps(entry.get("current"))) if c["value"] is None
+                 else json.dumps(c["value"])) for c in cols]
+            rows = []
+            for key, name, _tkey in entry["rows"]:
+                target = cols[0]["skills"][s][key]["target"] if cols else None
+                row = [name, fmt_target(target)]
+                for c in cols:
+                    cell = c["skills"].get(s, {}).get(key)
+                    if cell is None or cell["v"] is None:
+                        row.append(NA)
+                        continue
+                    nd = 2 if key.startswith(("fight_hp", "elite_hp")) else 1
+                    txt = _f(cell["v"], nd)
+                    if cell["in"] is not None:
+                        txt += " " + (OK_MARK if cell["in"] else OUT_MARK)
+                    if c["value"] is not None:
+                        txt += " · " + _ci_text(cell["d"], cell["lo"], cell["hi"], nd) + (
+                            " (%d)" % cell["n"])
+                    row.append(txt)
+                rows.append(row)
+            out += _table(head_row, rows) + [""]
+    return "\n".join(out)
+
+
+def write_proposals(analysis, path=None, min_skills=PROPOSE_MIN_SKILLS, source=""):
+    """Uppfærir tillogur_v47.md: einn kafli á slóð (kafli sömu slóðar er skrifaður yfir).
+    Skilar slóð skrárinnar."""
+    target = Path(path) if path else out_path(PROPOSE_FILE)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    sections = {}
+    order = []
+    if target.exists():
+        cur = None
+        for raw in target.read_text(encoding="utf-8").splitlines():
+            if raw.startswith("## "):
+                cur = raw[3:].strip()
+                order.append(cur)
+                sections[cur] = []
+            elif cur is not None:
+                sections[cur].append(raw)
+    for p, entry in analysis.items():
+        value, text = propose(entry, min_skills)
+        name = "`%s`" % p
+        body = ["", "- uppruni: %s · núverandi: %s · úr: %s · %s" % (
+            entry.get("origin"), json.dumps(entry.get("current")), source,
+            datetime.now().strftime("%Y-%m-%d %H:%M"))]
+        if value is not None:
+            body.append("- tillaga: %s → %s" % (json.dumps(entry.get("current")),
+                                                json.dumps(value)))
+            body.append("- ástæða: %s" % text)
+            body.append("- lína í TUNES: `(%r, %s, %r),`" % (
+                p, json.dumps(value), "%s; %s" % (text, PROPOSE_FILE)))
+        else:
+            body.append("- %s" % text)
+        body.append("")
+        if name not in sections:
+            order.append(name)
+        sections[name] = body
+    lines = ["# Tillögur V47 (`tools/balance.py sweep --propose`)", "",
+             "Regla: gildið sem færir flesta mælikvarða inn í markgildi hjá minnst %d "
+             "færnistigum (F6), þar sem paraða 95%% bilið útilokar núll, án þess að færa annan "
+             "út; annars „%s“ eða „%s“. Slóð úr v2: „%s“. Aðallotan ákveður og skráir í "
+             "PROGRESS.md; tala fer í `solhvorf/content/packs/v47_jafnvaegi.py` (TUNES)." % (
+                 min_skills, UNCHANGED, TOO_FEW, S7_LABEL), ""]
+    for name in order:
+        if name.startswith("Tillögur"):
+            continue
+        lines.append("## " + name)
+        lines += sections[name]
+    target.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    return target
+
+
+def sweep(args):
+    """`tools/balance.py sweep`: keyrir (eða les `--from`) og skrifar töflu og tillögur."""
+    from solhvorf.config import BOSSES, WEAPONS
+    from solhvorf.sim import overrides as ov
+    sets = [ov.parse_set(s) for s in args.set]
+    current, origins = {}, {}
+    for path, values in sets:
+        cur = ov.get(path)
+        current[path] = cur
+        origins[path] = ov.origin(path)
+        for v in values:
+            ov.coerce(path, cur, v)          # TypeError strax, ekki í undirferli
+    skills = list(SKILLS) if args.skill == ALL else _resolve(args.skill, SKILLS)
+    weapons = _resolve(args.weapons, WEAPONS)
+    boss_floor = None
+    if args.boss:
+        spec = BOSSES.get(args.boss)
+        if spec is None:
+            raise SystemExit("sweep: óþekktur Boss %r" % args.boss)
+        boss_floor = int(spec.get("alt_floor") or spec.get("biome") or 1)
+    out = out_path(args.out, ".jsonl")
+    if args.from_file:
+        lines = read_jsonl(args.from_file)
+    else:
+        payload = sweep_plan(sets, current, skills, weapons, args.seeds, args.seed_base,
+                             garments=args.garments, skammdegi=args.skammdegi,
+                             boss=args.boss, boss_floor=boss_floor,
+                             max_minutes=args.max_minutes)
+        t0 = time.perf_counter()
+        lines = run_batch(payload, args.jobs, out, "sweep")
+        print("%d run í %s (%.0f s)" % (len(lines), out, time.perf_counter() - t0))
+    analysis = sweep_analyse(lines, sets, current, origins, garments=args.garments,
+                             skammdegi=int(args.skammdegi or 0))
+    title = "Sweep %s" % ", ".join(p for p, _v in sets)
+    md = out.with_suffix(".md")
+    md.write_text(sweep_md(analysis, title, len(lines), args.min_skills), encoding="utf-8")
+    print("Tafla: %s" % md)
+    for path, entry in analysis.items():
+        value, text = propose(entry, args.min_skills)
+        print("%s (%s): %s" % (path, entry["origin"], text if value is None else "%s → %s (%s)"
+                               % (json.dumps(entry["current"]), json.dumps(value), text)))
+    if args.propose:
+        p = write_proposals(analysis, min_skills=args.min_skills, source=out.name)
+        print("Tillögur: %s" % p)
+    return 1 if any(run_failed(ln) for ln in lines) else 0
+
+
 # ══ CLI ═══════════════════════════════════════════
 def _parser():
     ap = argparse.ArgumentParser(prog="tools/balance.py", description=__doc__.split("\n")[0])
@@ -1123,6 +1705,8 @@ def _parser():
     r.add_argument("--audio", action="store_true", help="hljóð á dummy-rekli (hægara)")
     r.add_argument("--out", required=True)
     r.add_argument("--md", default=None, help="skrifar líka report í þessa skrá")
+    r.add_argument("--skammdegi", type=int, default=None, metavar="N",       # ── V47 ──
+                   help="Skammdegi-stig runanna")
     p = sub.add_parser("report", help="markdown-tafla úr JSONL-skrám")
     p.add_argument("files", nargs="+")
     p.add_argument("--out", required=True)
@@ -1154,6 +1738,26 @@ def _parser():
                    help="línur --play-keyrslu hliðsins (godur, allar flíkur)")
     t.add_argument("--no-godur", action="store_true")
     t.add_argument("--campaign-runs", type=int, default=GATE_CAMPAIGN_RUNS)
+    w = sub.add_parser("sweep", help="V47: gildi slóðar á sömu seeds (pöruð hönnun), "
+                                     "--veteran")
+    w.add_argument("--set", action="append", required=True, metavar="SLÓÐ=v1,v2,...")
+    w.add_argument("--skill", default="medal")
+    w.add_argument("--weapons", default=ALL)
+    w.add_argument("--seeds", type=int, default=SWEEP_SEEDS)
+    w.add_argument("--seed-base", type=int, default=SWEEP_SEED_BASE)
+    w.add_argument("--garments", default="none", choices=("none", "all"))
+    w.add_argument("--skammdegi", type=int, default=None, metavar="N")
+    w.add_argument("--boss", default=None, metavar="ID",
+                   help="þvingaður Boss á sinni hæð (varaboss, V34)")
+    w.add_argument("--jobs", type=int, default=None)
+    w.add_argument("--max-minutes", type=float, default=DEFAULT_MAX_MINUTES)
+    w.add_argument("--propose", action="store_true",
+                   help="skrifar build/balance/v3/tillogur_v47.md")
+    w.add_argument("--min-skills", type=int, default=PROPOSE_MIN_SKILLS,
+                   help="færnistig sem tillaga þarf (F6: 2)")
+    w.add_argument("--from", dest="from_file", default=None, metavar="SKRÁ",
+                   help="les línur eldri keyrslu í stað þess að keyra")
+    w.add_argument("--out", required=True)
     return ap
 
 
@@ -1177,7 +1781,7 @@ def main(argv=None):
             payload += plan(skills, weapons, args.seeds, args.seed_base, garments=gar,
                             runes=args.rune or (), gating=True if args.fresh else None,
                             veteran=args.veteran, max_minutes=args.max_minutes,
-                            audio=args.audio)
+                            audio=args.audio, skammdegi=args.skammdegi)
         out = out_path(args.out, ".jsonl")
         lines = run_batch(payload, args.jobs, out, "run")
         print("%d run í %s" % (len(lines), out))
@@ -1225,6 +1829,8 @@ def main(argv=None):
         md.write_text("\n".join(text) + "\n", encoding="utf-8")
         print("\n".join(text))
         return 1 if any(run_failed(ln) for ln in lines) else 0
+    if args.cmd == "sweep":                     # ── V47 ──
+        return sweep(args)
     if args.cmd == "gate":
         return gate(args.wave, args.jobs, args.seeds, args.seed_base, args.godur,
                     not args.no_godur, args.campaign_runs)

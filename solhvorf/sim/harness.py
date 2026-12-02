@@ -33,6 +33,16 @@ V27 (PLAN-V3.md, V27):
 - `save` (dict, `tools/balance.py campaign`): vistunin sem runið byrjar á (afrit; sett Á
   STAÐNUM í vistun leiksins eins og „Eyða vistun“ gerir, svo hlustendur haldi tilvísunum);
   `Sim.save_data()` skilar vistuninni eftir runið. `run_with_save(...)` -> (lína, vistun).
+
+V47 (PLAN-V3.md, V47; nýjar valkvæðar breytur aftast):
+- `overrides` ({slóð: gildi}, `solhvorf/sim/overrides.py`): beitt í `setup` og skilað í
+  `finish` (próf í sama ferli). `run_one(overrides=...)` (undirferli mælinga) setur
+  `SOLHVORF_OVERRIDES` og beitir þeim ÁÐUR en leikurinn er fluttur inn
+  (`overrides.install`), svo gildi sem eru afrituð við innflutning breytist líka.
+- `skammdegi=N`: runið á Skammdegi-stigi N (`world/skammdegi.force` á vistunina í minni,
+  eins og `--smoke --skammdegi N`, V26).
+- `boss_floor`: hæðin sem `boss` er þvingaður á (sjálfgefið `biome`, eins og V34).
+- Línan fær `overrides` ({} ef engar) og `skammdegi` (0 ef ekkert).
 """
 
 import copy
@@ -107,7 +117,8 @@ def _load_save(game, data):
 class Sim:
     def __init__(self, seed, weapon, skill, biome=1, garments="none", start="run",
                  audio=True, max_minutes=40, veteran=False, runes=(), gating=None,
-                 metrics=True, save=None, boss=None):
+                 metrics=True, save=None, boss=None, overrides=None, skammdegi=None,
+                 boss_floor=None):
         self.seed = int(seed)
         self.weapon = weapon
         self.skill = skill
@@ -123,6 +134,11 @@ class Sim:
         self.metrics_on = bool(metrics)
         self.save = save
         self.boss = boss                    # ── V34 ── þvingaður Boss á hæð self.biome
+        # ── V47 ── yfirskriftir, Skammdegi-stig og hæð þvingaða Bossins
+        self.overrides = dict(overrides or {})
+        self.skammdegi = int(skammdegi or 0)
+        self.boss_floor = int(boss_floor) if boss_floor else None
+        self._undo = None
         self.metrics = None
         self.meter = None
         self.game = None
@@ -164,6 +180,9 @@ class Sim:
         from .bot import Bot
         from .perception import Memory
         self._wall0 = time.perf_counter()
+        if self.overrides:                  # ── V47 ── á undan Game (og RunState)
+            from . import overrides as _ov
+            self._undo = _ov.apply(self.overrides)
         game = self.game = Game(headless=True, save_path=None, audio=self.audio,
                                 gating=self.gating)
         self._boot(game)
@@ -175,6 +194,9 @@ class Sim:
                 levels[gid] = len(spec["costs"])
         if self.veteran:
             self._veteran(game)
+        if self.skammdegi:                  # ── V47 ── eins og --smoke --skammdegi N (V26)
+            from ..world import skammdegi as _sk
+            _sk.force(game.save_data, self.skammdegi)
         st = game.save_data["stats"]
         self.start_stats = (int(st.get("runs_started", 0)), len(game.save_data["run_history"]))
         self.inv = Invariants(game, modes={rid: "collect" for rid in MODES}, draw=False)
@@ -186,7 +208,8 @@ class Sim:
         if self.metrics is not None:
             self.metrics.bind(run)
         game.stack.switch(run, seed=self.seed, biome_index=self.biome, weapon=self.weapon,
-                          forced_boss={self.biome: self.boss} if self.boss else None)  # V34
+                          forced_boss=({self.boss_floor or self.biome: self.boss}   # V34, V47
+                                       if self.boss else None))
         for rune_id in self.runes:          # ── V27 ── þvinguð rún, eins og valin í rúnavali
             run.take_rune(rune_id)
         game.fx.clear()
@@ -442,6 +465,10 @@ class Sim:
                 if self.result is None:
                     self.result = "error"
                     self.error = traceback.format_exc()[-2000:]
+            if self._undo is not None:      # ── V47 ── gildin aftur (próf í sama ferli)
+                from . import overrides as _ov
+                _ov.restore(self._undo)
+                self._undo = None
         return self.line()
 
     def line(self):
@@ -478,6 +505,9 @@ class Sim:
         # ── V27 ── hlið, þvingaðar rúnir og mælingarnar
         out["gating"] = bool(getattr(self.game, "gating", False))
         out["runes"] = list(self.runes)
+        out["overrides"] = dict(self.overrides)         # ── V47 ──
+        out["skammdegi"] = (int(getattr(run, "skammdegi_level", self.skammdegi) or 0)
+                            if run is not None else self.skammdegi)
         if self.metrics is not None:
             m = self.metrics.to_dict()
             m["reaction_ms"] = self.meter.median() if self.meter is not None else None
@@ -495,11 +525,17 @@ class Sim:
 
 
 def run_one(seed, weapon, skill, biome=1, garments="none", audio=True, max_minutes=40,
-            veteran=False, runes=(), gating=None, metrics=True, boss=None):
-    """Eitt run í þessu ferli (play.py kallar á þetta í eigin ferli)."""
+            veteran=False, runes=(), gating=None, metrics=True, boss=None, overrides=None,
+            skammdegi=None, boss_floor=None):
+    """Eitt run í þessu ferli (play.py kallar á þetta í eigin ferli). ── V47 ──
+    `overrides`: SOLHVORF_OVERRIDES og yfirskriftirnar á undan leiknum (overrides.install)."""
+    if overrides:
+        from . import overrides as _ov
+        _ov.install(overrides)
     return Sim(seed, weapon, skill, biome=biome, garments=garments, audio=audio,
                max_minutes=max_minutes, veteran=veteran, runes=runes, gating=gating,
-               metrics=metrics, boss=boss).run()       # ── V34 ── boss
+               metrics=metrics, boss=boss, overrides=overrides, skammdegi=skammdegi,
+               boss_floor=boss_floor).run()      # ── V34 ── boss · ── V47 ──
 
 
 def shop_options(meta):
