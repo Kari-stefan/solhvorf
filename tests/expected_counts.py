@@ -114,7 +114,8 @@ EXPECTED = {
     # tests/test_p26_perf.py (ALL): viðbæturnar, í stafrófsröð.
     "addon_names": ("aim_arrow", "atmosphere", "boli", "boss_frame", "camfeel", "decals",
                     "detail",
-                    "events", "fylgja", "galdravedur", "haunts", "moods", "show_djakni",
+                    "events", "fylgja", "galdravedur", "haunts", "moods", "nesti",
+                    "show_djakni",
                     "show_gryla",
                     "show_jolakottur", "show_natttroll", "show_ormur", "skammdegi", "staves",
                     "v23_runir", "v24_krossgotur", "v25_elite", "v28_vopn",
