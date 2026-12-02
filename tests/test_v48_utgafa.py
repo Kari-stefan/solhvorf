@@ -4,7 +4,7 @@
 - F1 eða smellur á útgáfutextann opnar `AboutState` yfir aðalvalmyndinni; Esc lokar og
   hnapparnir fimm standa í sömu röð. Myndir yfirlagsins losna þegar það lokast.
 - Línur „Um leikinn“: útgáfa, þjóðtrúin, „SÓLHVÖRF · 2026“, skráning spilunar, möppurnar
-  (aðeins lesnar úr `paths`), útgáfur Python / pygame / SDL, THIRD-PARTY-NOTICES.txt; engin
+  (aðeins lesnar úr `paths`), útgáfur Python / pygame / SDL, leyfi safnanna; engin
   höfundarlína þegar nafnið er tómt.
 - Engin ný Surface í 60 römmum eftir fyrsta.
 - Takkataflan í `README.md` og `README.is.md` er nákvæmlega úttak `tools/readme_keys.py`
@@ -146,7 +146,7 @@ def test_about_lines(menu_game):
     assert lines["logs"] == f"Villuskýrslur og spilunarskrá: {paths.log_dir()}"
     assert lines["replays"] == f"Endurspilanir: {replay.replay_dir()}"
     assert replay.replay_dir() == os.path.join(paths.user_dir(), "replays")
-    assert lines["licenses"] == "Leyfi þriðju aðila: THIRD-PARTY-NOTICES.txt"
+    assert lines["licenses"] == "Söfn: pygame (LGPL 2.1) og SDL (zlib)"
     assert "author" not in lines and not any(t.startswith("Höfundur") for t in texts)
     # röðin er röð pakkalýsingarinnar
     order = [k for k, _ in about_mod.about_lines()]
@@ -255,7 +255,7 @@ KEYS_BLOCK = re.compile(r"<!-- keys -->\n(.*?)<!-- /keys -->", re.S)
 
 def test_readme_keys_match_config():
     tool = _tool()
-    for name, lang in (("README.md", "en"), ("README.is.md", "is")):
+    for name, lang in (("README.is.md", "is"),):
         text = (ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n")
         m = KEYS_BLOCK.search(text)
         assert m is not None, f"{name}: vantar <!-- keys --> … <!-- /keys -->"

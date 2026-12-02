@@ -24,7 +24,7 @@ ABOUT_TEXTS = {
     "folklore": "Byggt á íslenskri þjóðtrú",
     "tech": "Python {py} · {dist} {pg} · SDL {sdl}",
     "made": "Öll grafík og öll hljóð eru búin til í kóða",
-    "licenses": "Leyfi þriðju aðila: THIRD-PARTY-NOTICES.txt",
+    "licenses": "Söfn: pygame (LGPL 2.1) og SDL (zlib)",
     "save": "Vistun: {path}",
     "logs": "Villuskýrslur og spilunarskrá: {path}",
     "replays": "Endurspilanir: {path}",

@@ -6,7 +6,7 @@
 
 Allt sem sést og heyrist verður til í kóða. Í repo-inu eru engar myndaskrár og engar hljóðskrár: sprites eru textagrid, og hljóð og tónlist eru smíðuð við ræsingu. Einu söfnin eru pygame (leikurinn) og pytest (prófin).
 
-Þetta er útgáfa 3.0.0. [`README.md`](README.md) er þessi skrá á ensku.
+Þetta er útgáfa 3.0.0.
 
 ## Uppsetning
 
@@ -156,4 +156,4 @@ Um 5000 próf, um 20 mínútur með þremur ferlum; `--fast` sleppir löngu herm
 
 ## Leyfi
 
-Leikurinn notar pygame (LGPL 2.1) og, gegnum það, SDL (zlib). [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) telur upp söfnin og heimildir þjóðsagnanna. Ekkert leyfi hefur enn verið valið fyrir kóða leiksins sjálfs.
+Leikurinn notar pygame (LGPL 2.1) og, gegnum það, SDL (zlib). Ekkert leyfi hefur enn verið valið fyrir kóða leiksins sjálfs.
