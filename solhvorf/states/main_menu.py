@@ -21,8 +21,8 @@ import pygame
 from .. import strings
 from ..config import COLORS, PALETTE, UI, VERSION, WINDOW
 from ..ui import layout
-from ..ui.widgets import (PX, Button, anchored_rect, button_list_input, draw_text_spec,
-                          focus_first, mix, stepped_glow)
+from ..ui.widgets import (PX, UI_SELECT, Button, anchored_rect, button_list_input,
+                          draw_text_spec, focus_first, mix, play_ui, stepped_glow)
 from .base import GameState
 
 L = layout.MAIN_MENU
@@ -154,6 +154,11 @@ INTRO_DELAY_MS = 100
 INTRO_STAGGER_MS = 70
 INTRO_SLIDE_MS = 280
 INTRO_DY = 36
+
+# ── V48 ── útgáfutextinn neðst til vinstri: „v3.0.0 · [F1] Um leikinn“; smellur opnar
+# „Um leikinn“ (ramminn stækkaður um VERSION_HIT_PAD px, svo smái textinn hitti).
+VERSION_SEP = " · "
+VERSION_HIT_PAD = 8
 
 _LAYERS = {}                   # stærð → teiknuð lög (sameiginleg öllum valmyndum)
 
@@ -415,6 +420,18 @@ def _pulse(t, period, phase=0.0):
     return 0.5 + 0.5 * math.sin(2 * math.pi * t / period + phase)
 
 
+def _fill_clipped(surf, bounds, color, rect):
+    """── V48 (X27) ── surf.fill(color, rect) með rect klipptan á flötinn: venjulegt pygame
+    fyllir of stórt svæði þegar x eða y er neikvætt (stjörnur og snjór við skjábrúnir).
+    Á pygame-ce er útkoman bæti fyrir bæti sú sama."""
+    r = pygame.Rect(rect)
+    if r.x < 0 or r.y < 0 or r.right > bounds.right or r.bottom > bounds.bottom:
+        r = r.clip(bounds)
+        if not r.w or not r.h:
+            return
+    surf.fill(color, r)
+
+
 def _draw_animated_background(surf, lay, t):
     w, h = surf.get_size()
     surf.blit(lay["static"], (0, 0))
@@ -427,17 +444,17 @@ def _draw_animated_background(surf, lay, t):
         img.set_alpha(int(255 * k))
         surf.blit(img, (0, top), (off, 0, w, img.get_height()))
     # Stjörnur sem tindra.
-    fill = surf.fill
+    bounds = surf.get_rect()
     last = STAR_LEVELS - 1
     for x, y, s, levels, period, phase in lay["stars"]:
         b = _pulse(t, period, phase)
-        fill(levels[int(b * last + 0.5)], (x, y, s, s))
+        _fill_clipped(surf, bounds, levels[int(b * last + 0.5)], (x, y, s, s))
         if s > 1 and b > STAR_SPARKLE:
             c = levels[last // 2]
-            fill(c, (x - 2, y, 2, s))
-            fill(c, (x + s, y, 2, s))
-            fill(c, (x, y - 2, s, 2))
-            fill(c, (x, y + s, s, 2))
+            _fill_clipped(surf, bounds, c, (x - 2, y, 2, s))
+            _fill_clipped(surf, bounds, c, (x + s, y, 2, s))
+            _fill_clipped(surf, bounds, c, (x, y - 2, s, 2))
+            _fill_clipped(surf, bounds, c, (x, y + s, s, 2))
     _shooting_star(surf, t, h)
     # Sólin í hellismunnanum púlsar hægt.
     img, pos = lay["sun"]
@@ -453,7 +470,7 @@ def _draw_animated_background(surf, lay, t):
         d2 = (x - cx) ** 2 + (y - cy) ** 2
         if d2 < SNOW_WARM_RADIUS ** 2:
             c = c.lerp(warm, 0.6 * (1.0 - math.sqrt(d2) / SNOW_WARM_RADIUS))
-        fill(c, (x, y, s, s))
+        _fill_clipped(surf, bounds, c, (x, y, s, s))
 
 
 def _shooting_star(surf, t, h):
@@ -558,6 +575,8 @@ class MainMenuState(GameState):
         self._title = None              # (bjarmi, texti, staður, skraut, staður skrauts)
         self._story_imgs = {}
         self._story_lines = None        # ── V36 ──
+        self._version_text = None       # ── V48 ──
+        self._version_rect = None
 
     @property
     def story_index(self):
@@ -614,9 +633,37 @@ class MainMenuState(GameState):
     def _quit(self):
         self.game.quit()
 
+    def _about(self):
+        """── V48 ── „Um leikinn“ (F1 eða smellur á útgáfutextann)."""
+        from .about import AboutState
+        self.game.stack.push(AboutState(self.game))
+
+    # ── V48 ── útgáfutextinn: „v3.0.0 · [F1] Um leikinn“ og rammi hans (smellur)
+    def version_text(self):
+        if self._version_text is None:
+            from .about import about_texts
+            self._version_text = (strings.MENU["version"].format(v=VERSION) + VERSION_SEP
+                                  + about_texts()["menu_hint"])
+        return self._version_text
+
+    def version_rect(self):
+        if self._version_rect is None:
+            spec = L["version"]
+            size = self.game.assets.font(spec["size"]).size(self.version_text())
+            self._version_rect = anchored_rect(size, spec["pos"], spec.get("align", "center"))
+        return self._version_rect
+
     # ── Inntak og uppfærsla ───────────────────────
     def handle_input(self, inp):
         self._mouse = button_list_input(self.buttons, inp, self._mouse, game=self.game)
+        if self.game is None or self.game.stack.top is not self:
+            return                      # hnappur opnaði annan skjá
+        if inp.pressed("about") or (
+                inp.pressed("primary")
+                and self.version_rect().inflate(VERSION_HIT_PAD, VERSION_HIT_PAD)
+                .collidepoint(inp.mouse_pos)):
+            play_ui(self.game, UI_SELECT)
+            self._about()
 
     def update(self, dt):
         self.story_ms += dt * 1000.0
@@ -667,5 +714,4 @@ class MainMenuState(GameState):
                 b.draw(surf, assets, off)
         draw_text_spec(surf, assets, strings.MENU["silver"].format(n=self.game.meta.silver),
                        L["silver"], COLORS["silver"])
-        draw_text_spec(surf, assets, strings.MENU["version"].format(v=VERSION),
-                       L["version"], UI["text_dim"])
+        draw_text_spec(surf, assets, self.version_text(), L["version"], UI["text_dim"])

@@ -86,7 +86,7 @@ if str(ROOT) not in sys.path:
 CACHE_FILE = ROOT / "build" / "teacher_doc" / "cache" / "facts.json"
 PROGRESS_FILE = ROOT / "PROGRESS.md"
 DESIGN_FILE = ROOT / "DESIGN.md"
-README_FILE = ROOT / "README.md"
+README_FILE = ROOT / "README.is.md"     # v3 · V48: README.md er á ensku; „Skipulag“ er í íslensku skránni
 GAME_DIR = ROOT / "solhvorf"
 MAIN_FILE = ROOT / "main.py"
 TESTS_DIR = ROOT / "tests"
@@ -676,7 +676,7 @@ def _invalidate():
 
 
 def _readme_roles():
-    """{„solhvorf/core/“: „…“} úr töflunni „Skipulag“ í README.md."""
+    """{„solhvorf/core/“: „…“} úr töflunni „Skipulag“ í README.is.md."""
     try:
         text = README_FILE.read_text(encoding="utf-8")
     except OSError:

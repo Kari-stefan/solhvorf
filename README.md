@@ -1,123 +1,143 @@
 # SÓLHVÖRF
 
-*Lengsta nóttin.* Top-down action roguelike úr íslenskri þjóðtrú, skrifaður í Python 3.12+ og pygame 2.6.1 (keyrir líka óbreyttur á pygame-ce 2.5.8). Sunna gengur með lýsislampa niður í þrjár hæðir (Hraunhella, Íshella og Grýluhelli), sigrar Nátttröllið, Jólaköttinn og Grýlu og sækir sólina aftur. Lýsið er bæði ljósið og gjaldmiðill árásanna: það brennur stöðugt og myrkrið gerir óvinina hættulegri.
+*The longest night.* A top-down action roguelike built on Icelandic folklore, written in Python with pygame.
 
-Öll grafík og öll hljóð eru búin til í kóða; engar mynda- eða hljóðskrár fylgja. Einu söfnin eru pygame (leikurinn) og pytest (prófin).
+It is the winter solstice. Sunna walks down through three floors of caves with an oil lamp, because the sun has not come back. What the lamp does not light she cannot see, and the things in the dark can still see her.
 
-`DESIGN.md` er hönnunarskjalið og sannleikurinn um leikinn; „Viðauki: Áfangi 2“ aftast í því lýsir öllu sem bættist við eftir fyrstu útgáfu. `PROGRESS.md` segir hvar smíðin stendur, hvaða ákvarðanir voru teknar og hvað þarf að prófa í höndunum. `POLISH.md` er áætlun og úttekt áfanga 2.
+Everything you see and hear is made in code. The repository holds no image files and no sound files: sprites are text grids, sounds and music are synthesised at start-up. The only libraries are pygame (the game) and pytest (the tests).
 
-## Uppsetning
+The game's text is in Icelandic. This is version 3.0.0; [`README.is.md`](README.is.md) is this file in Icelandic.
 
-Það þarf Python 3.12 eða 3.13 og venjulegt `pygame` (2.6.1). pygame 2.6.1 hefur engar tilbúnar wheel-skrár fyrir Python 3.14, svo þar reynir `pip install pygame` að þýða úr frumkóða og fellur. Á Windows með fleiri en eina útgáfu Python: `py -3.13 -m venv .venv`.
+## Install
+
+You need Python 3.12 or 3.13 and ordinary pygame 2.6.1.
 
 ```
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-Á macOS og Linux er Python í `.venv/bin/python`.
+On macOS and Linux the interpreter is `.venv/bin/python`.
 
-Var pygame-ce sett upp í `.venv` áður: fjarlægðu það fyrst (`.venv\Scripts\python -m pip uninstall -y pygame-ce`), því bæði söfnin setja upp sömu `pygame`-möppuna og skrifa yfir hvort annað. Leikurinn keyrir á hvoru tveggja; `--selfcheck` segir hvort er í notkun.
+pygame 2.6.1 has no ready-made wheels for Python 3.14. On 3.14, install pygame-ce 2.5.8 instead (`pip install pygame-ce==2.5.8`); the game runs unchanged on either. Do not install both in the same environment: they unpack into the same `pygame` folder and overwrite each other.
 
-## Keyrsla
+## Play
 
 ```
 .venv\Scripts\python main.py
 ```
 
-Leikurinn opnar 1280 × 720 glugga: hleðsluskjá, svo aðalvalmynd. „Byrja“ fer í baðstofuna, þar sem Amma selur flíkur (varanlegt forskot) og vopnakistan geymir vopnin fjögur. Dyrnar efst í baðstofunni liggja út í nóttina: þar hefst runið. Run tekur 15–20 mínútur og er ekki vistað í miðjum klíðum; silfrið sem þú safnar leggst inn þegar því lýkur.
+`python -m solhvorf` does the same, and after `pip install .` the command is `solhvorf`.
 
-| Rofi | Hvað hann gerir |
+The game opens a 1280 × 720 window (F11 toggles fullscreen). "Byrja" in the main menu takes you to the baðstofa, the home between runs; the door at the top starts a run. F1 in the main menu shows the version, where your save lives and the third-party licences.
+
+### Controls
+
+Every action can be rebound, for keyboard, mouse and controller, under Stillingar → Stýring. These are the defaults:
+
+<!-- keys -->
+| Action | Keyboard and mouse | Controller |
+|---|---|---|
+| Move up | W / Up | ↑ / LS ↑ (menu) |
+| Move down | S / Down | ↓ / LS ↓ (menu) |
+| Move left | A / Left | ← / LS ← (menu) |
+| Move right | D / Right | → / LS → (menu) |
+| Attack | Left click | RT |
+| Special attack | Right click | LT / Y |
+| Dash | Space | A / LB |
+| Flare (Blossi) | Q | B / RB |
+| Use / talk | E | X |
+| Map | Tab | Back |
+| Pause / back | Esc | Start / B (menu) |
+| Confirm | Enter / Space | A (menu) |
+| Previous tab | Q | LB (menu) |
+| Next tab | E | RB (menu) |
+| Pick card 1 | 1 | – |
+| Pick card 2 | 2 | – |
+| Pick card 3 | 3 | – |
+| Pick card 4 | 4 | – |
+| Play again | R | – |
+| About the game | F1 | – |
+| Fullscreen | F11 | – |
+| Mute | M | – |
+<!-- /keys -->
+
+With a controller you move with the left stick and aim with the right stick; "(menu)" marks buttons that only apply in menus.
+
+## What is in the game
+
+- **Light is the core.** The lamp burns oil. An unlit enemy is only a pair of eyes; lit braziers, the flare (Blossi) and oil you find keep the dark back. At zero oil the Shadow comes.
+- **Three floors, generated from a seed:** Hraunhellar (lava caves), Íshellar (ice caves) and Grýluhellir. Each floor has ten rooms: four fights, and a merchant, a rune stone, a chest and other special rooms.
+- **Five bosses.** Nátttröllið, Jólakötturinn and Grýla close the three floors; Djákninn á Myrká and Lagarfljótsormurinn can take the place of the first two once you have beaten the originals.
+- **Seven weapons, 36 runes, six galdrastafir.** Every enemy attack has a warning before it lands, red always means danger, and enemies deal 1 or 2 damage.
+- **More than 25 creatures from the folk tales**, each built on one trait from its story, with a rule card the first time you meet it and an entry in the Sagnakver (108 entries to collect).
+- **The baðstofa:** Amma sells garments (permanent upgrades), offers a packed lunch for the next run and has a word about how the last one went; the weapon chest, the candles (seed entry), the spinning wheel (wool colours for Sunna) and the Sagnakver are there too.
+- **Skammdegi:** 13 difficulty levels on top of the base game, opened one at a time by winning.
+- **34 achievements, ten folklore events with a choice, an opening sequence and an ending** that changes with what you have done.
+- **Controller support** with rumble and button prompts that follow the device you last touched.
+
+`DESIGN.md` (in Icelandic) is the design document and the source of truth about the game; its appendices list everything that was added after the first version, with numbers.
+
+## Your save, logs and replays
+
+The game keeps its data in a per-user folder, wherever it is started from:
+
+| System | Folder |
 |---|---|
-| `--smoke N` | Sjálfvirk keyrsla án glugga: bot spilar N skref og hættir með 0 (1 og traceback ef villa kemur upp) |
-| `--smoke-report` | Með `--smoke`: prentar yfirlit (run, dauðsföll, sigrar, Bossar, hljóð, achievements) |
-| `--screenshot PATH` | Vistar síðasta rammann (1280 × 720) |
-| `--benchmark` | Álagspróf: 150 óvinir, 100 skot og 1500 agnir í 10 s; skilar 1 ef meðalrammi fer yfir 16.6 ms |
-| `--headless` | Enginn gluggi og bíður ekki eftir klukkunni (með `--benchmark`) |
-| `--scenes DIR` | Teiknar nafngreindar senur með föstum seed (valmyndir, bardagar, Bossar, nýtt efni) í `DIR`, með yfirlitsblöðum og ræmum; `--scene NAFN` velur stakar senur |
-| `--scenes-compare A B UT` | Fyrir- og eftir-myndir af sömu senum hlið við hlið og listi yfir þær sem breyttust |
-| `--no-addons`, `--addons A,B` | Slekkur á viðbótum áfanga 2 (eða velur stakar), til samanburðar og bilanaleitar |
+| Windows | `%APPDATA%\Solhvorf` |
+| macOS | `~/Library/Application Support/Solhvorf` |
+| Linux | `~/.local/share/solhvorf` (or `$XDG_DATA_HOME/solhvorf`) |
+
+- `save.json`: progress, settings and statistics. It is written atomically and a damaged file is set aside, not deleted.
+- `logs/runs.jsonl`: one line per run (weapon, time, what killed you). `logs/crash-*.txt`: a report if the game ever crashes.
+- `replays/`: every run is recorded as a small file of inputs that plays back exactly. Turn it off under Stillingar → Leikur → "Skrá spilun".
+
+Set the environment variable `SOLHVORF_HOME` to use another folder. Nothing is sent anywhere.
+
+## Command line
+
+| Switch | What it does |
+|---|---|
+| `--practice SPEC` | Practice outside your save: `boss=gryla`, `floor=2`, `weapon=bogi`, `runes=…`, `seed=…`, `fresh`. Nothing is saved |
+| `--replay FILE` | Plays a recorded run back (`--headless` checks it without a window) |
+| `--skammdegi N` | Starts runs at Skammdegi level N |
+| `--selfcheck` | Checks the installation without opening a window and prints a short report |
+| `--smoke N` | No window: a bot plays N steps with a fixed seed and exits with 0, or 1 and a traceback |
+| `--play` | No window: an honest bot (it sees only what a player sees) plays whole runs and reports the results |
+| `--scenes DIR` | Draws named scenes with a fixed seed into `DIR`, one image per scene |
+| `--benchmark --headless` | Load test: 150 enemies, 100 projectiles and 1500 particles for 10 s; fails above 16.6 ms per frame. `--audio` adds the mixer and music |
+| `--audio-dump DIR` | Writes every sound and music track to WAV files with measurements |
 
 ```
+.venv\Scripts\python main.py --practice boss=gryla
+.venv\Scripts\python main.py --selfcheck
 .venv\Scripts\python main.py --smoke 1800 --screenshot build/screens/smoke.png
-.venv\Scripts\python main.py --benchmark --headless
-.venv\Scripts\python main.py --scenes build/screens/scenes/nu
 ```
 
-## Það sem bættist við í áfanga 2
+[`PLAYTEST.md`](PLAYTEST.md) is a one-hour play test in five sessions, with the questions the numbers in the game are still waiting on.
 
-- **Útlit og hreyfing:** verur ganga, svífa, hnipra sig í aðdraganda og stökkva fram; hæðirnar hafa veggi með framhlið, hellugólf, skraut og sérkenni hvers herbergis; ljósið hefur bjarma, snjór fellur í Íshellum og glóð stígur úr hrauninu; aðalvalmyndin lifir og baðstofan er heimili með eldi, Ömmu sem prjónar og ketti.
-- **Tilfinning:** högg, dráp, Dash og Blossi sjást (neistar, ryk, höggbylgjur); herbergi muna bardaga (sviðablettir, bein, spor í snjó); myndavélin horfir fram í miðunarátt; HUD bregst við (hjarta brotnar, stikur sýna hvað tapaðist).
-- **Bossar sem atriði:** Nátttröllið dagar uppi í ljósgeisla og molnar; Jólakötturinn er augu og slóð í myrkrinu; Myrkur Grýlu skríður inn og sólin brýst út þegar hún fellur; sigurskjárinn er sólarupprás yfir bænum.
-- **Meira að uppgötva:** atburðir úr þjóðtrú með vali (Álfasteinn, Haugaeldur, Krummi, Dvergasteinn, Draugaljós), fundir (Fylgja sem bendir á það sem leynist í myrkrinu, Óskasteinn), nýjar verur (Útburður, Sending, Haugbúi, Gluggagægir, Þorgeirsboli), bragur bardagaherbergja (Hrunhætta, Skafrenningur, Glóðagos) og galdrastafir úr Rauðskinnu (sex stafir með eina reglu hver).
-
-Reglur hönnunarinnar haldast: ljósið er kjarninn, hver árás hefur viðvörun, rautt þýðir hætta og óvinir gera 1 eða 2 damage. Vopnin eru áfram fjögur og rúnirnar átján.
-
-## Hönnunarskjal fyrir kennara
-
-`SOLHVORF-honnunarskjal.pdf` (A4, 12 síður) lýsir leiknum eins og hann er: hugmynd og hönnunarstoðir, ljóskerfið, vopn og rúnir, allar verur og Bossar, kortagerð, útlit og hljóð, arkitektúr og hvernig leikurinn var smíðaður og prófaður. Skjalið er búið til af einu forriti, úr texta í `tools/teacher_doc/texti.md`, alvöru skjámyndum (`--scenes`, `--smoke`) og tölum sem forritið les úr `config.py` og kóðanum:
+## Tests
 
 ```
-.venv\Scripts\python tools/build_teacher_doc.py            # um 10 s með skyndiminni
-.venv\Scripts\python tools/build_teacher_doc.py --fresh    # allar skjámyndir og mælingar upp á nýtt
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python tools/run_tests.py --jobs 3
 ```
 
-Forritið notar aðeins staðalsafn Python og pygame-ce og prentar PDF-ið með Chrome eða Edge í headless-ham. Smíðin fellur ef texti flæðir út af síðu, ef tala er slegin inn í textann í stað þess að vera lesin úr leiknum, eða ef mynd vantar. Skýrsla smíðinnar og mynd af hverri síðu lenda í `build/teacher_doc/`.
+About 5000 tests, around 20 minutes with three processes; `--fast` leaves out the long simulations. The tests never touch your save: they run with `SOLHVORF_HOME` pointed into `build/`.
 
-## Takkar
+## The repository
 
-| Takki | Aðgerð |
+| Path | What it is |
 |---|---|
-| W A S D | Hreyfa |
-| Mús | Miða |
-| Vinstri músarhnappur | Árás |
-| Hægri músarhnappur | Sérárás vopnsins (kostar lýsi) |
-| Bil | Dash (ósæranleg augnablik) |
-| Q | Blossi: vankar óvini í kring (25 lýsi) |
-| E | Nota: lýsistunna, eldstæði (10 lýsi), kista, rúnasteinn, búð, stigi, dyr |
-| Tab | Stórt kort meðan haldið er |
-| Esc | Pása (kort og rúnir); lokar spjöldum og valmyndum |
-| 1 / 2 / 3 | Velja rún í rúnavali |
-| W / S, Enter, A / D | Valmyndir: velja, staðfesta, breyta sleða eða rofa |
-| F11 | Fullscreen |
-| M | Hljóð af og á |
-| F3 | FPS, rammatími, fjöldi vera og seed |
+| `main.py`, `solhvorf/` | The game. `solhvorf/content/packs/` holds content registered through the content registry: creatures, weapons, runes, bosses, sounds, text |
+| `tests/` | The tests; `tests/expected_counts.py` is the one place where counts are fixed |
+| `tools/` | Test runner, balance measurements, fuzzing and measurement scripts |
+| `DESIGN.md` | The design document (Icelandic) |
+| `PROGRESS.md`, `PLAN-V3.md`, `POLISH.md` | How the game was built: status, decisions, and the plans for versions 3 and 2 |
+| `CHANGELOG.md` | What changed in each version |
+| `honnunarskjal.pdf` | The visual mock-up the look started from |
+| `SOLHVORF-honnunarskjal.pdf` | A twelve-page description of the game as it was in version 2 |
 
-Debug-takkarnir F5–F10 (sleppa herbergi, sýna hæðina, lýsi ±10, 150 draugar, rúnaval, Boss-salur) virka aðeins ef `DEBUG = True` í `solhvorf/config.py`.
+## Licences
 
-## Vistun
-
-Leikurinn vistar í `save/save.json` (silfur, flíkur, vopn, stillingar, achievements, tölfræði og síðustu 20 runs). Mappan er ekki í git. Eyddu henni til að byrja upp á nýtt. Skemmd skrá stöðvar ekki leikinn: hún er endurnefnd í `save.corrupt.json` og byrjað er með sjálfgildum.
-
-Leikurinn virkar án hljóðs: ef hljóðkortið svarar ekki heldur hann áfram þögull.
-
-## Prófanir
-
-```
-.venv\Scripts\python -m pytest -q
-```
-
-Prófin (um 2200 í `tests/`, um átta mínútur) nota engan glugga og ekkert hljóðkort og skrifa aldrei í `save/`. Stakur hópur: `.venv\Scripts\python -m pytest -q tests/test_p16_events.py`. Hvert milestone í `DESIGN.md` (kafli 26) á sér „Done when“-viðmið; `PROGRESS.md` segir hvaða próf staðfestir hvert þeirra og hvað þarf að skoða í höndunum.
-
-## Skipulag
-
-| Mappa eða skrá | Innihald |
-|---|---|
-| `main.py` | Ræsir leikinn og les rofana |
-| `solhvorf/config.py` | Öll föst gildi leiksins (kafli 23 í `DESIGN.md`) |
-| `solhvorf/sprites.py` | Sprite-grid (kafli 15) |
-| `solhvorf/strings.py` | Allur íslenskur texti |
-| `solhvorf/core/` | Leikjalykkjan í kring: state-stafli, inntak, atburðir, myndavél, pool |
-| `solhvorf/states/` | Skjáirnir: hleðsla, aðalvalmynd, baðstofa, run, pása, rúnaval, búð, lokaskjáir, stillingar, achievements, tölfræði |
-| `solhvorf/world/` | Kortagerð, sjónlína, leiðarval, óvinabylgjur |
-| `solhvorf/entities/` | Sunna, lampinn, óvinir, Bossar, skot, hlutir |
-| `solhvorf/combat/` | Árekstrar, damage, vopn |
-| `solhvorf/runes/` | Rúnirnar átján |
-| `solhvorf/render/` | Sprites, teikning, ljós, agnir, skjááhrif |
-| `solhvorf/ui/` | HUD, kort, hnappar, sleðar, rammar |
-| `solhvorf/audio/` | Hljóðgervill, uppskriftir hljóða, hljóðstjórn |
-| `solhvorf/meta/` | Vistun, flíkur og vopn, achievements, tölfræði |
-| `solhvorf/addons/` | Viðbætur áfanga 2: sjálfstæðar einingar sem leikurinn finnur sjálfur (áhrif, bjarmi og loft, ummerki, skraut hæða, atriði Bossa, atburðir, fylgja, bragur herbergja, galdrastafir) |
-| `solhvorf/scenes/` | Nafngreindar senur fyrir `--scenes` |
-| `tools/` | `build_teacher_doc.py` og einingar þess: hönnunarskjalið fyrir kennara |
-| `tests/` | pytest-prófin |
+The game uses pygame (LGPL 2.1) and, through it, SDL (zlib). [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) lists the libraries and the folklore sources. No licence has been chosen for the game's own code yet.

@@ -36,7 +36,7 @@ def test_version_single_source():
     from solhvorf import _version, config
     assert solhvorf.__version__ == config.VERSION == _version.__version__
     assert PEP440.match(solhvorf.__version__)
-    assert solhvorf.__version__ == "3.0.0b1"
+    assert solhvorf.__version__ == "3.0.0"                # v3 · V48: var "3.0.0b1"
 
 
 def test_import_solhvorf_is_light():
@@ -47,7 +47,7 @@ def test_import_solhvorf_is_light():
     out = _run(["-c", code])
     assert out.returncode == 0, out.stderr[-2000:]
     assert "PG False" in out.stdout and "PACKS False" in out.stdout
-    assert "V 3.0.0b1" in out.stdout
+    assert "V 3.0.0" in out.stdout and "3.0.0b1" not in out.stdout    # v3 · V48
 
 
 def test_pack_imports_no_pygame():
@@ -161,7 +161,7 @@ def test_selfcheck_ok(cli, capsys, tmp_path):
     assert _count(lines, "senur: ") >= 46
     assert _count(lines, "efnispakkar: ") == len(content.REGISTRY.packs) >= 1
     assert _count(lines, "hljóð-id: ") >= 1
-    assert "útgáfa: 3.0.0b1" in lines
+    assert "útgáfa: 3.0.0" in lines                        # v3 · V48: var "3.0.0b1"
     assert "keyrsla: úr kóða" in lines
     assert "letur: í lagi" in lines
     assert any(ln.startswith("python: ") for ln in lines)
