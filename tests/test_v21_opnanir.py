@@ -65,13 +65,14 @@ OPENS_TODAY = {
     # X15 (samsetning b5): opnanir V23 (rúnir), V25 (afbrigði) og V26 (Skammdegi)
     "rune_master": [("rune", "vend"), ("rune", "gjof")],
     "braziers50": [("rune", "ing")],
-    "flikur8": [("rune", "odal")],
+    "flikur8": [("rune", "odal"), ("system", "nesti")],                      # V43
     "knitting": [("elite", "myvatnsskotta"), ("enemy", "skeljaskrimsli")],  # X21: V29
     "solstice": [("rune", "dagur"), ("elite", "gattathefur"), ("system", "skammdegi")],
     # X21 (samsetning b6): V29 (verur); kvaðirnar tvær (V24) fylgja svo mengið sé nákvæmt
     "boli_slain": [("kvod", "brothaett"), ("kvod", "gustur"), ("enemy", "svipur")],
     "dancer": [("enemy", "skyrgamur"), ("encounter", "huldufolk")],         # X21: V39
-    "threttandinn": [("decor", "jolastjarna")],                              # X21: V36
+    "threttandinn": [("decor", "jolastjarna"), ("look", "hvitt")],           # X21: V36; V43
+    "codex_full": [("look", "saudsvart")],                                   # V43
     "natttroll2": [("boss", "djakni")],                                      # X21: V34
     "first_light": [("event", "dys")], "last_drop": [("event", "tilberasmjor")], "master": [("encounter", "saemundur")], "collector": [("encounter", "marbendill")],   # X21: V39
 }

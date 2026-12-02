@@ -439,13 +439,13 @@ def test_dawn_window_only_that_visit():
 def test_threttandinn_card_shows_star():
     from solhvorf.meta import unlocks as U
     from solhvorf.states.achievements import AchievementsState
-    assert U.items_of("threttandinn") == [("decor", "jolastjarna")]
-    assert U.unlock_of("threttandinn") == "Jólastjarna"
+    assert U.items_of("threttandinn") == [("decor", "jolastjarna"), ("look", "hvitt")]   # X21: V43
+    assert U.unlock_of("threttandinn") == "Jólastjarna, Hvítt"
     game = new_game(gating=False)
     state = AchievementsState(game)
     game.stack.push(state)
     _steps(game, 1)
-    assert state.opens_text("threttandinn") == "Opnar: Jólastjarna"
+    assert state.opens_text("threttandinn") == "Opnar: Jólastjarna, Hvítt"
 
 
 def test_threttandinn_on_level_13_win():

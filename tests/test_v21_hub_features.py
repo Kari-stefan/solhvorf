@@ -118,14 +118,16 @@ def test_discover_finds_no_features_in_package():
     # X15 (samsetning b5, V26 C1): pakkinn á nú nákvæmlega Kertin (V26)
     found = hub_features.discover()
     assert [hub_features.feature_name(c) for c in found] == [
-        "amma_talar", "gluggi", "kertin", "sagnakver", "seed"]  # X28: V36; V38; V44
+        "amma_talar", "gluggi", "kertin", "nesti", "rokkur", "sagnakver",
+        "seed"]  # X28: V36; V38; V44; V43
     fake = type("M", (), {"FEATURE": ProbeFeature})
     other = type("M2", (), {"FEATURE": NullFeature})
     assert hub_features.discover([("b", other), ("a", fake), ("_x", fake)]) == [
         ProbeFeature, NullFeature]                      # (order, nafn): 10 á undan 100
     from solhvorf.states.hub import HubState
     assert [hub_features.feature_name(type(f)) for f in HubState(None).features] == [
-        "amma_talar", "gluggi", "kertin", "sagnakver", "seed"]  # X15 (b5): Kertin; X28: V36; V38; V44
+        "amma_talar", "gluggi", "kertin", "nesti", "rokkur", "sagnakver",
+        "seed"]  # X15 (b5): Kertin; X28: V36; V38; V44; V43
 
 
 def test_feature_prop_panel_and_hooks():

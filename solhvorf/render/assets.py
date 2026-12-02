@@ -11,6 +11,7 @@ import pygame
 from ..config import ELITE, OUTLINE, PALETTE, TILE
 from ..sprites import EXTRA_SPRITES, SPRITES
 from ..ui.pixelfont import PixelFont
+from . import looks                     # ── V43 ── litur á húfu og peysu Sunnu
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_ICE, T_WALL
 
 # ── Letur (v3 · V13): leturstærð → (letur, heiltölukvarði) ──
@@ -162,6 +163,11 @@ class AssetFactory:
 
     def sprite(self, name, flip=False, white=False, eyes=False, elite=False, outline=True):
         """`outline=False`: myndin án 1 px útlínunnar (stærð gridsins, eða Elite-stærð)."""
+        # ── V43 ── litur á húfu og peysu Sunnu (render/looks.py); None: grunnmyndin
+        if looks.SELECTED:
+            img = looks.sprite_hook(self, name, flip, white, eyes, elite, outline)
+            if img is not None:
+                return img
         key = (name, bool(flip), bool(white), bool(eyes), bool(elite), bool(outline))
         cached = self._sprites.get(key)
         if cached is not None:
