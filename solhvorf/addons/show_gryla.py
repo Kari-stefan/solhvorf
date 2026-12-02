@@ -34,6 +34,7 @@ from ..render.dither import BAYER4, quantize_surface
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_FLOOR, T_ICE, T_WALL
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sprite-grid pakkans eru í sprites.py (kafli P13 í EXTRA_SPRITES) ══
 GRIDS = {name: EXTRA_SPRITES[name]["grid"] for name in ("g_gryla_dazed", "g_sack", "g_sack_feet", "g_sack_hang", "g_sack_open", "g_bones", "g_ladle", "g_rack", "g_smallpot", "g_lid", "g_cage", "g_cage_open")}
@@ -554,6 +555,40 @@ def puff_image(r, color):
     return img
 
 
+# V50: (stærðir, grunnlitur) skammlífra hnoðra (`_add("dust"|"smoke", …)`); `_draw_fx`
+# teiknar þá með puff_image(max(1, int(size · (0,6 + 0,8 u))), _shade(litur, 1 − 0,4 u)).
+FX_PUFFS = (((3, 4, 5), (104, 92, 76)), ((3,), (90, 84, 78)), ((3, 4, 5), SMOKE))
+WARM_STEPS = 2048
+_WARM_PUFFS = []                    # lyklar puff_image sem eru hitaðir (reiknaðir einu sinni)
+
+
+def _puff_keys():
+    if _WARM_PUFFS:
+        return _WARM_PUFFS
+    keys = {}
+    for sizes, color in FX_PUFFS:
+        for size in sizes:
+            for i in range(WARM_STEPS):
+                u = i / WARM_STEPS
+                s = max(1, int(size * (0.6 + 0.8 * u)))
+                keys[(s, _shade(color, 1.0 - 0.4 * u))] = True
+    for i in range(STOMP_DUST_PUFFS):                       # rykhringur Stapps
+        size = 3 + int(_hash(i, 23) * 3)
+        col = STOMP_DUST[i % 3]
+        keys[(size, col)] = True
+        keys[(size, _shade(col, STOMP_DUST_GLOW))] = True
+    _WARM_PUFFS.extend(keys)
+    return _WARM_PUFFS
+
+
+def warm_puffs():
+    """V50: allir hnoðrar sem árásir Grýlu geta teiknað smíðaðir í einu við hleðslu hæðar
+    hennar (fastur staður), svo fyrsti hnoðri nýs lits/stærðar smíði enga mynd í miðjum
+    bardaga. Myndirnar eru hrein föll af lyklinum: útkoman er sú sama."""
+    for s, c in _puff_keys():
+        puff_image(s, c)
+
+
 def steam_image(r, color, level):
     """P24b: mjúkur gufustrókur: hnoðri úr þremur hringjum (STEAM_LOBES) með ljósari
     toppi og dithered jaðri; `level` 0–2 þynnir hann (köflótt, strjált). Í cache (litur
@@ -661,6 +696,7 @@ class ShowGrylaAddon(Addon):
         self.rng = random.Random(self.seed)
         if self.layout is None or self.layout.get("floor") is not run.floor:
             self.layout = self._make_layout()
+        warm_puffs()                    # V50: skyndiminnið hitað á föstum stað
 
     # ── Uppröðun ─────────────────────────────────
     def _make_layout(self):
@@ -1255,14 +1291,14 @@ class ShowGrylaAddon(Addon):
                 if u < 0.45:
                     surf.fill(BREW, (x, y, 1, 1))
                 elif u < 0.8:
-                    surf.fill(BREW_D, (x - 1, y - 2, 3, 3))
-                    surf.fill(BREW, (x - 1, y - 2, 2, 1))
+                    fill_clipped(surf, BREW_D, (x - 1, y - 2, 3, 3))
+                    fill_clipped(surf, BREW, (x - 1, y - 2, 2, 1))
                     surf.fill(BUBBLE_HI, (x - 1, y - 2, 1, 1))
                 elif u < 0.92:
                     surf.fill(BUBBLE_HI, (x - 2, y - 2, 1, 1))
                     surf.fill(BUBBLE_HI, (x + 2, y - 2, 1, 1))
                     surf.fill(BREW, (x, y - 4, 1, 1))
-                    surf.fill(BREW, (x - 1, y, 3, 1))
+                    fill_clipped(surf, BREW, (x - 1, y, 3, 1))
         for x, y in lay["smallpots"]:
             surf.blit(grid_image("g_lid"), (x + 1 + rdx - ox, y - 3 + rdy - oy))
 
@@ -1546,7 +1582,7 @@ class ShowGrylaAddon(Addon):
                 rr = r1 - k * (r1 - r0) / 8.0
                 px = int(x + ca * rr) - ox
                 py = int(y + sa * rr) - oy
-                surf.fill(cols[(i + k) % 3] if s > 0.3 else cols[2], (px, py, 2, 2))
+                fill_clipped(surf, cols[(i + k) % 3] if s > 0.3 else cols[2], (px, py, 2, 2))
         if st == "active":
             # pokinn sjálfur á oddinum
             a = math.radians(a1)
@@ -1572,7 +1608,7 @@ class ShowGrylaAddon(Addon):
                 c = (122, 78, 45) if k == 1 else (74, 47, 29)
                 if k == LADLE_TRAIL and int(p.traveled) % 2:
                     continue
-                surf.fill(c, (tx, ty, 2 if k == 1 else 1, 1))
+                fill_clipped(surf, c, (tx, ty, 2 if k == 1 else 1, 1))
             img = ladle_frame(int(p.traveled // LADLE_SPIN_PX))
             surf.blit(img, (int(x) - img.get_width() // 2 - ox,
                             int(y) - img.get_height() // 2 - oy))
@@ -1609,7 +1645,7 @@ class ShowGrylaAddon(Addon):
             kind = f.kind
             if kind == "shred":
                 s = max(1, int(f.size * (1.0 - u)))
-                surf.fill(f.color, (int(x), int(y), s, max(1, s - 1)))
+                fill_clipped(surf, f.color, (int(x), int(y), s, max(1, s - 1)))
             elif kind in ("dust", "smoke"):
                 s = max(1, int(f.size * (0.6 + 0.8 * u)))
                 if u > 0.6 and (int(a * 30) + int(f.x)) % 2:
@@ -1617,7 +1653,7 @@ class ShowGrylaAddon(Addon):
                 c = _shade(f.color, 1.0 - 0.4 * u)
                 surf.blit(puff_image(s, c), (int(x) - s, int(y) - s))
             elif kind in ("chip", "drop"):
-                surf.fill(f.color, (int(x), int(y), f.size, f.size))
+                fill_clipped(surf, f.color, (int(x), int(y), f.size, f.size))
             elif kind == "sack":
                 img = grid_image("g_sack_open")
                 if u > 0.7 and int(a * 30) % 2:
@@ -1785,7 +1821,7 @@ class ShowGrylaAddon(Addon):
                 continue
             c = _shade(GEYSER_COLUMN, k * (0.5 + 0.5 * (1 - i / max(1, h))))
             ww = max(1, w - i * w // max(1, 2 * h))
-            surf.fill(c, (bx - ww // 2 - ox + int(math.sin(i * 0.4 + e / 60) * 1.5),
+            fill_clipped(surf, c, (bx - ww // 2 - ox + int(math.sin(i * 0.4 + e / 60) * 1.5),
                           ly - i - oy, ww, 1))
         for f in self.fx:
             if f.kind == "drop":

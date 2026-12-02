@@ -38,6 +38,7 @@ from ..render import anim
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_FLOOR, T_WALL
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sjónrænir fastar ════════════════════════════════
 SHOW_ORDER = 26                     # á eftir detail (20), á undan decals (30)
@@ -945,7 +946,7 @@ class JolakotturShow(Addon):
             elif k < 0.35 and (int(x) + int(y)) % 2:
                 continue                        # dofnar (dithered)
             s = p[7]
-            surf.fill(col, (int(x) - ox, int(y) - oy, s, s), special_flags=add)
+            fill_clipped(surf, col, (int(x) - ox, int(y) - oy, s, s), special_flags=add)
 
     def _draw_streaks(self, surf, ox, oy):
         t = self.t
@@ -1034,7 +1035,7 @@ class JolakotturShow(Addon):
                 py = y - 6 - age * 22
                 col = _scale(SMOKE_COLORS[i % 3], k * (1.0 - age * 0.6))
                 sz = 1 + (age > 0.4)
-                surf.fill(col, (int(px) - ox, int(py) - oy, sz, sz),
+                fill_clipped(surf, col, (int(px) - ox, int(py) - oy, sz, sz),
                           special_flags=pygame.BLEND_RGB_ADD)
             if k > 0.5 and int(t * 20) % 3 == 0:
                 ex = x + rng.uniform(-3, 3)
@@ -1102,10 +1103,10 @@ class JolakotturShow(Addon):
                 for rc in rects:
                     x, y = bx + rc.x - 1 - ox, by + rc.y - 1 - oy
                     w, h = rc.w + 2, rc.h + 2
-                    surf.fill(EYE_RIM_COLOR, (x + 1, y, w - 2, 1), special_flags=add)
-                    surf.fill(EYE_RIM_COLOR, (x + 1, y + h - 1, w - 2, 1), special_flags=add)
-                    surf.fill(EYE_RIM_COLOR, (x, y + 1, 1, h - 2), special_flags=add)
-                    surf.fill(EYE_RIM_COLOR, (x + w - 1, y + 1, 1, h - 2), special_flags=add)
+                    fill_clipped(surf, EYE_RIM_COLOR, (x + 1, y, w - 2, 1), special_flags=add)
+                    fill_clipped(surf, EYE_RIM_COLOR, (x + 1, y + h - 1, w - 2, 1), special_flags=add)
+                    fill_clipped(surf, EYE_RIM_COLOR, (x, y + 1, 1, h - 2), special_flags=add)
+                    fill_clipped(surf, EYE_RIM_COLOR, (x + w - 1, y + 1, 1, h - 2), special_flags=add)
         if intro:
             self._draw_purr(surf, cat, bx, by, rects, ox, oy)
         if lids > 0:
@@ -1113,9 +1114,9 @@ class JolakotturShow(Addon):
             for rc in rects:
                 cover = int(math.ceil(rc.h * lids))
                 x, y = bx + rc.x - ox, by + rc.y - oy
-                surf.fill((0, 0, 0), (x - 1, y - 1, rc.w + 2, cover + 1))
+                fill_clipped(surf, (0, 0, 0), (x - 1, y - 1, rc.w + 2, cover + 1))
                 if lids >= 0.999:
-                    surf.fill((0, 0, 0), (x - 1, y - 1, rc.w + 2, rc.h + 2))
+                    fill_clipped(surf, (0, 0, 0), (x - 1, y - 1, rc.w + 2, rc.h + 2))
 
     def _draw_purr(self, surf, cat, bx, by, rects, ox, oy):
         ms = cat.fsm.time_ms

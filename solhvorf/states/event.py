@@ -30,6 +30,7 @@ from ..ui.widgets import (PX, UI_BACK, UI_MOVE, UI_SELECT, anchored_rect, blit_p
 from ..world import events as ev
 from .base import GameState
 from .rune_choice import wrap_text
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 PICK_ACTIONS = ("pick_1", "pick_2", "pick_3")
 MS_PER_S = 1000.0
@@ -407,7 +408,7 @@ class EventState(GameState):
             if f < 0.2:
                 continue
             col = pygame.Color(COLORS["bg"]).lerp(c, f)
-            surf.fill(col, (x - x % PX, y - y % PX, PX * 2, PX * 2))
+            fill_clipped(surf, col, (x - x % PX, y - y % PX, PX * 2, PX * 2))
         surf.set_clip(clip)
 
     def _draw_option(self, surf, i):

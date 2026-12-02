@@ -44,6 +44,7 @@ from ..config import FLARE, PALETTE, RARITY_COLORS, RUNES, TILE
 from ..render import anim
 from ..ui import layout
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sjónrænir fastar ════════════════════════════════
 VFX_POOL = 256                  # hámarksfjöldi virkra áhrifa
@@ -1076,8 +1077,8 @@ class VfxAddon(Addon):
             elif e.kind == "star":
                 s = int(e.size)
                 cx, cy = round(x), round(y)
-                surf.fill(dark, (cx - s - 1, cy - 1, 2 * s + 3, 3))
-                surf.fill(dark, (cx - 1, cy - s - 1, 3, 2 * s + 3))
+                fill_clipped(surf, dark, (cx - s - 1, cy - 1, 2 * s + 3, 3))
+                fill_clipped(surf, dark, (cx - 1, cy - s - 1, 3, 2 * s + 3))
 
     def draw_emissive(self, surf, cam, alpha):
         if self.active:
@@ -1194,8 +1195,8 @@ class VfxAddon(Addon):
         c = _scale(e.color, _level(f))
         frame = int(e.age // 50) % 2
         if frame == 0:
-            surf.fill(c, (cx - s, cy, 2 * s + 1, 1))
-            surf.fill(c, (cx, cy - s, 1, 2 * s + 1))
+            fill_clipped(surf, c, (cx - s, cy, 2 * s + 1, 1))
+            fill_clipped(surf, c, (cx, cy - s, 1, 2 * s + 1))
         else:
             for i in range(-s + 1, s):
                 surf.set_at((cx + i, cy + i), c)
@@ -1215,9 +1216,9 @@ class VfxAddon(Addon):
             return
         cx, base = round(x), round(y)
         lvl = _level(f)
-        surf.fill(_scale(ORANGE, lvl), (cx - 1, base - h, 3, h))
+        fill_clipped(surf, _scale(ORANGE, lvl), (cx - 1, base - h, 3, h))
         hi = max(1, int(h * 0.75))
-        surf.fill(_scale(GOLD, lvl), (cx, base - hi, 1, hi))
+        fill_clipped(surf, _scale(GOLD, lvl), (cx, base - hi, 1, hi))
         surf.set_at((cx, base - h - 1), _scale(PALE_GOLD, lvl))
         surf.set_at((cx, base - h - 3), _scale(GOLD, lvl * 0.7))
 
@@ -1339,12 +1340,12 @@ class VfxAddon(Addon):
             if sz >= 3:
                 # stórt brot: dökk brún, litur og ljós punktur efst til vinstri
                 hgt = sz - 1
-                surf.fill(HIT_EDGE_COLOR, (rx - 1, ry - 1, sz + 2, hgt + 2))
-                surf.fill(col, (rx, ry, sz, hgt))
+                fill_clipped(surf, HIT_EDGE_COLOR, (rx - 1, ry - 1, sz + 2, hgt + 2))
+                fill_clipped(surf, col, (rx, ry, sz, hgt))
                 surf.fill(_mix(col, WHITE, 0.45), (rx, ry, 1, 1))
-                surf.fill(_scale(col, 0.6), (rx + 1, ry + hgt - 1, sz - 1, 1))
+                fill_clipped(surf, _scale(col, 0.6), (rx + 1, ry + hgt - 1, sz - 1, 1))
             else:
-                surf.fill(col, (rx, ry, sz, 1 if sz == 1 else max(1, sz - 1)))
+                fill_clipped(surf, col, (rx, ry, sz, 1 if sz == 1 else max(1, sz - 1)))
 
     def _d_wisps(self, surf, e, x, y, f, cam, alpha):
         dither = _dither_step(f)
@@ -1399,9 +1400,9 @@ class VfxAddon(Addon):
             w = max(2, int(round(10 * abs(math.cos(ms / LID_LAND_MS * math.pi * 1.5)))))
         lx, ly = round(x + dx - w / 2), round(y - 4 + dy)
         if fade <= 0.0:
-            surf.fill(WOOD_DARK, (lx - 1, ly - 1, w + 2, 5))
-            surf.fill(WOOD, (lx, ly, w, 3))
-            surf.fill(GOLD, (lx, ly + 1, w, 1))
+            fill_clipped(surf, WOOD_DARK, (lx - 1, ly - 1, w + 2, 5))
+            fill_clipped(surf, WOOD, (lx, ly, w, 3))
+            fill_clipped(surf, GOLD, (lx, ly + 1, w, 1))
             return
         # dofnar: köflótt, svo strjált
         sparse = fade >= 0.5

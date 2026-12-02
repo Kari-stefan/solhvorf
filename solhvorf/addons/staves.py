@@ -42,6 +42,7 @@ from ..entities.props import Prop
 from ..ui.widgets import mix
 from ..world import staves as st
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ── Útlit (ekki spilunartölur) ────────────────────
 PAGE_RADIUS = 6
@@ -678,7 +679,7 @@ class StavesAddon(Addon):
         scratch.fill((0, 0, 0, 0))
         scratch.blit(img, (0, 0))
         for tx, ty in hidden:
-            scratch.fill((0, 0, 0, 0), (tx * TILE - wx0, ty * TILE - wy0, TILE, TILE))
+            fill_clipped(scratch, (0, 0, 0, 0), (tx * TILE - wx0, ty * TILE - wy0, TILE, TILE))
         surf.blit(scratch, topleft, special_flags=pygame.BLEND_RGB_ADD)
 
     def _mark_image(self, level):

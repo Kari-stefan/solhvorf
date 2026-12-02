@@ -40,6 +40,7 @@ from ..entities.props import Prop
 from ..world import events as ev
 from ..world.variety import variety_on
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 V39_ADDON = "v39_atburdir"          # viðbót V39 (áhrif sem endast)
 
@@ -879,7 +880,7 @@ class EventsAddon(Addon):
         scratch.fill((0, 0, 0, 0))
         scratch.blit(img, (0, 0))
         for tx, ty in hidden:
-            scratch.fill((0, 0, 0, 0), (tx * TILE - wx0, ty * TILE - wy0, TILE, TILE))
+            fill_clipped(scratch, (0, 0, 0, 0), (tx * TILE - wx0, ty * TILE - wy0, TILE, TILE))
         surf.blit(scratch, topleft, special_flags=pygame.BLEND_RGB_ADD)
 
     def draw_motes(self, surf, cam, sx, sy, color, k=1.0):

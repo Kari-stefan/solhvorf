@@ -38,6 +38,7 @@ from ...render import anim
 from ..entity import Entity
 from ..props import Prop
 from .base import Boss
+from ...core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 anim.STYLES.setdefault("djakni", anim.TROT)     # hreyfistíll (X17: ekki í efnispakkanum)
 
@@ -258,10 +259,10 @@ class Bell(Prop):
         _left, top = self.sprite_topleft(img, sx, sy)
         x = int(sx) - HOLD_BAR_W // 2
         y = int(top) - HOLD_BAR_LIFT
-        surf.fill(HOLD_BAR_BG, (x, y, HOLD_BAR_W, 2))
+        fill_clipped(surf, HOLD_BAR_BG, (x, y, HOLD_BAR_W, 2))
         w = int(round(HOLD_BAR_W * self.hold_fraction())) // 2 * 2
         if w > 0:
-            surf.fill(HOLD_BAR_COLOR, (x, y, w, 2))
+            fill_clipped(surf, HOLD_BAR_COLOR, (x, y, w, 2))
 
 
 # ══ Djákninn ═══════════════════════════════════════

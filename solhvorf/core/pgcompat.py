@@ -25,6 +25,9 @@ snertir aldrei pygame-ce: `install()` bætir AÐEINS við eigindum sem eru ekki 
 vafningur með `.id == i` (upstream `Channel` hefur ekkert `.id` og er ekki hægt að erfa
 frá). `pygame.mixer.Channel` sjálfum er ekki breytt.
 
+`fill_clipped(surf, color, rect, special_flags=0)` (V50): `Surface.fill` með rect klipptan
+á flötinn (venjulegt pygame fyllir of stórt svæði við neikvætt x/y); sama útkoma á pygame-ce.
+
 `IS_CE` og `DIST_NAME` ("pygame-ce" eða "pygame") segja hvort er uppsett (--selfcheck).
 
 `install()` er kallað einu sinni við innflutning og má kalla aftur (idempotent).
@@ -145,6 +148,19 @@ Window = None                # upstream: undirklasi pygame._sdl2.video.Window (i
 # tilvísunar; sé hluturinn hreinsaður meðan glugginn lifir les næsti gluggaatburður
 # (event.window) frían bendi og ferlið hrynur. Nýjasti hluturinn er því geymdur hér.
 _DISPLAY_WINDOW = [None]
+
+
+def fill_clipped(surf, color, rect, special_flags=0):
+    """V50: `surf.fill(color, rect, special_flags)` með rect klipptan á flötinn fyrst.
+
+    Venjulegt pygame 2.6.1 fyllir of stórt svæði þegar rect hefur neikvætt x eða y (x
+    verður 0 en breiddin minnkar ekki; sama um y). pygame-ce klippir rétt, svo á því er
+    útkoman bæti fyrir bæti sú sama og `surf.fill(color, rect, special_flags)`. Tómur
+    rect (eftir klippingu): ekkert fyllt. Skilar svæðinu sem var fyllt."""
+    r = pygame.Rect(rect).clip(surf.get_rect())
+    if r.w <= 0 or r.h <= 0:
+        return pygame.Rect(r.x, r.y, 0, 0)
+    return surf.fill(color, r, special_flags)
 
 
 def _sdl_candidates():

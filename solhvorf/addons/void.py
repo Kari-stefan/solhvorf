@@ -47,7 +47,25 @@ _BAYER = ((0, 2), (3, 1))
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 
-_SHARED = {}                            # ("work" | "edge", stærð) -> Surface
+SHARED_MAX = 8                          # V50: þak á _SHARED (ein stærð í leik)
+
+
+class _FifoCache(dict):
+    """V50: dict með þaki; ný færsla í fullt skyndiminni ýtir þeirri elstu út (myndirnar
+    eru hrein föll af lyklinum og verða til aftur eins)."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            while len(self) >= self.cap:
+                del self[next(iter(self))]
+        super().__setitem__(key, value)
+
+
+_SHARED = _FifoCache(SHARED_MAX)       # ("work" | "edge", stærð) -> Surface
 
 
 def edge_level(x, y, w, h):

@@ -39,7 +39,8 @@ PANEL_ORNATE_MIN = (64, 40)     # minnsta (breidd, hæð) fyrir innri ramma og s
 PANEL_KNOT_MIN_H = 48           # hornhnútar aðeins á spjöldum sem eru svona há (lágar línur: of þétt)
 PANEL_INNER_INSET = 3 * PX      # innri rammi 6 px inni (horn hans = miðja hornhnúts)
 PANEL_GLOW = ((PX, 120), (PX, 56), (PX, 20))   # fókusbjarmi út á við: (þykkt, alpha)
-PANEL_CACHE_MAX = 128           # mest svona margar myndir í cache (tæmt ef fer yfir)
+PANEL_CACHE_MAX = 128           # mest svona margar myndir í cache (elsta fer fyrst)
+PANEL_CACHE_BYTES = 8 * 1024 * 1024   # V50: og mest svona mörg bæti (elsta fer fyrst)
 PANEL_BEVEL_HI = 0.06           # ljós lína innan innri ramma efst: fylling → text
 PANEL_BEVEL_LO = 0.5            # dökk lína innan innri ramma neðst: fylling → bg
 PANEL_INNER_MIX = 0.5           # innri rammi: rammalitur → fylling
@@ -190,6 +191,21 @@ def glow_text(assets, text, size, color, glow_color, spread=12, strength=2):
 
 # ── Spjöld ────────────────────────────────────────
 _PANEL_CACHE = {}
+_PANEL_BYTES = [0]                  # V50: bæti myndanna í _PANEL_CACHE
+
+
+def _surface_bytes(img):
+    return img.get_width() * img.get_height() * img.get_bytesize()
+
+
+def panel_cache_bytes():
+    """V50: samtals bæti myndanna í skyndiminni spjalda."""
+    return _PANEL_BYTES[0]
+
+
+def clear_panel_cache():
+    _PANEL_CACHE.clear()
+    _PANEL_BYTES[0] = 0
 
 
 def _is_ornate(w, h):
@@ -257,10 +273,15 @@ def panel_surface(size, state="normal"):
     key = (int(size[0]), int(size[1]), state)
     img = _PANEL_CACHE.get(key)
     if img is None:
-        if len(_PANEL_CACHE) >= PANEL_CACHE_MAX:
-            _PANEL_CACHE.clear()
         img = _build_panel(key[0], key[1], state)
+        n = _surface_bytes(img)
+        # V50: þak á fjölda og bæti; elsta færslan fer fyrst (myndirnar eru hrein föll
+        # af lyklinum og verða til aftur eins)
+        while _PANEL_CACHE and (len(_PANEL_CACHE) >= PANEL_CACHE_MAX
+                                or _PANEL_BYTES[0] + n > PANEL_CACHE_BYTES):
+            _PANEL_BYTES[0] -= _surface_bytes(_PANEL_CACHE.pop(next(iter(_PANEL_CACHE))))
         _PANEL_CACHE[key] = img
+        _PANEL_BYTES[0] += n
     return img
 
 

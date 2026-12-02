@@ -596,8 +596,8 @@ class DamageNumbers:
         img = self._cache.get(key)
         if img is not None:
             return img
-        if len(self._cache) >= DMG_NUM_CACHE_MAX:
-            self._cache.clear()
+        while len(self._cache) >= DMG_NUM_CACHE_MAX:     # V50: elsta fer fyrst
+            self._cache.pop(next(iter(self._cache)))
         font = self.assets.pixel_font(DMG_FONT, 1)
         text = str(int(amount))
         body = font.render(text, False, pygame.Color(color))

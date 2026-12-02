@@ -60,6 +60,7 @@ from ..world.floor import T_DOOR, T_FLOOR, Floor
 from .achievements import (Chrome, hash01, notched, notched_ring, scaled, silhouette, soft_glow,
                            trimmed)
 from .base import GameState
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 content.ensure_loaded()         # ── V28 ── WEAPON_ORDER les vopn efnispakka
 LA = layout.AMMA
@@ -565,7 +566,7 @@ class HubRoom:
                             line(img, seam, (xa, y), (xa + SURROUND_ROW - 2, y + SURROUND_ROW - 2))
                         else:
                             line(img, seam, (xa + SURROUND_ROW - 2, y), (xa, y + SURROUND_ROW - 2))
-                img.fill(seam, (max(0, x + n - 1), y, 1, SURROUND_ROW - 1))
+                fill_clipped(img, seam, (max(0, x + n - 1), y, 1, SURROUND_ROW - 1))
                 x += n
             y += SURROUND_ROW
             row += 1
@@ -1064,8 +1065,8 @@ class HubRoom:
         # Kalt ljós undan hurðinni og snjókorn sem fjúka inn.
         lv = 0.6 + 0.4 * (0.5 + 0.5 * math.sin(t / 700.0))
         dx0 = DOOR_POS[0] + 3
-        surf.fill(_scale(DOOR_LEAK_COLOR, lv), (dx0 - ox, 15 - oy, 14, 1))
-        surf.fill(_scale(DOOR_LEAK_COLOR, lv * 0.5), (dx0 + 1 - ox, 16 - oy, 12, 1))
+        fill_clipped(surf, _scale(DOOR_LEAK_COLOR, lv), (dx0 - ox, 15 - oy, 14, 1))
+        fill_clipped(surf, _scale(DOOR_LEAK_COLOR, lv * 0.5), (dx0 + 1 - ox, 16 - oy, 12, 1))
         for i in range(SNOW_FLAKES):
             period = 2300 + 410 * i
             p = ((t + 977 * i) % period) / period
@@ -1109,8 +1110,8 @@ class HubRoom:
         # Kertaloginn á borðinu.
         cx, cy = CANDLE_POS
         tall = FLAME_SEQ[int(t // 120) % len(FLAME_SEQ)] % 2
-        surf.fill((255, 200, 110), (cx + 1 - ox, cy - 2 - oy, 1, 2))
-        surf.fill((200, 120, 50), (cx + 1 - ox, cy - 3 - tall - oy, 1, 1 + tall))
+        fill_clipped(surf, (255, 200, 110), (cx + 1 - ox, cy - 2 - oy, 1, 2))
+        fill_clipped(surf, (200, 120, 50), (cx + 1 - ox, cy - 3 - tall - oy, 1, 1 + tall))
 
 
 class HubState(GameState):
@@ -1670,7 +1671,7 @@ class HubState(GameState):
             q = s / steps
             x = x0 + (hx - x0) * q
             y = y0 + (hy - y0) * q + AMMA_THREAD_SAG * math.sin(math.pi * q)
-            surf.fill(col, (int(x), int(y), PX, PX))
+            fill_clipped(surf, col, (int(x), int(y), PX, PX))
         surf.blit(ball, br)
 
     def _garment_icon(self, gid):
@@ -1862,7 +1863,7 @@ class HubState(GameState):
             y = r.y + CHEST_GLOW_DY - int(u * CHEST_SPARK_RISE)
             spark.set_alpha(int(200 * a))
             surf.blit(spark, spark.get_rect(center=(x, y)))
-            surf.fill(col, (x - 1, y - 1, PX, PX))
+            fill_clipped(surf, col, (x - 1, y - 1, PX, PX))
 
     def _lock_parts(self):
         def build():

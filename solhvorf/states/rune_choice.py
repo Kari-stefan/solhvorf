@@ -36,6 +36,7 @@ from ..ui.glyphs import draw_glyph, glow_pad, glyph_glow, glyph_image
 from ..ui.widgets import (KNOT_CELLS, KNOT_CENTER, PX, UI_BACK, UI_MOVE, UI_SELECT,
                           glow_text, mix, play_ui)
 from .base import GameState
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 L = layout.RUNE_CHOICE
 PICK_ACTIONS = ("pick_1", "pick_2", "pick_3", "pick_4")    # V23: pick_4 (Gjöf og Boss)
@@ -51,6 +52,7 @@ MS_PER_S = 1000.0
 # ── P15: innkoma ──────────────────────────────────
 FLIP_END = 0.7              # snúningurinn (breidd 0 → full) klárast við 70 % innkomunnar
 FLIP_MIN_W = 2              # minnsta breidd spjalds sem er teiknað
+SCALE_VIEWS_MAX = 64        # V50: undirmyndir skölunarbiðminnis (ein á breidd innkomunnar)
 GLARE_START = 0.35          # ljósglampinn fer yfir spjaldið frá 35 % …
 GLARE_W = 70                # breidd glampans (px)
 GLARE_SLANT = 0.45          # halli glampans (px til hliðar per px niður)
@@ -425,6 +427,8 @@ class RuneChoiceState(GameState):
         self._chrome = None
         self._title = None
         self._flip_bufs = {}                # minni (bylgja 8): innkoma, biðminni á spjald
+        self._scale_buf = None              # V50: biðminni skölunar í innkomu
+        self._scale_views = {}              # V50: (breidd, hæð) -> undirmynd biðminnisins
 
     # ── Líftími ───────────────────────────────────
     def enter(self, run=None, offer=(), can_skip=True, on_done=None, source="rune_stone",
@@ -447,6 +451,8 @@ class RuneChoiceState(GameState):
             for action in BUFFERED_ACTIONS:
                 self.game.input.consume(action)
         self._flip_bufs = {}
+        self._scale_buf = None              # V50
+        self._scale_views = {}
         clear_cache()                       # minni (bylgja 8)
 
     # ── Rammar ────────────────────────────────────
@@ -652,6 +658,27 @@ class RuneChoiceState(GameState):
         if fk > 0:
             self._draw_sparks(surf, i, rect, frame, rarity, fk)
 
+    def _scaled_view(self, card, w, h):
+        """Lokayfirferð (V50): biðminni fyrir `transform.scale(..., dest_surface)` í stað
+        nýrrar myndar í hverjum ramma innkomunnar. Eitt biðminni (sama snið og spjaldið,
+        afrit þess einu sinni) og undirmynd af breidd w ofan á það, geymd eftir breidd
+        (mest SCALE_VIEWS_MAX; elsta fer fyrst). Skölunin skrifar hvern pixil
+        undirmyndarinnar, svo myndin er bæti fyrir bæti sú sama. None: stærð passar ekki."""
+        cw, ch = card.get_size()
+        if w > cw or h > ch or w <= 0 or h <= 0:
+            return None
+        buf = self._scale_buf
+        if buf is None or buf.get_size() != (cw, ch):
+            buf = self._scale_buf = card.copy()
+            self._scale_views = {}
+        views = self._scale_views
+        view = views.get((w, h))
+        if view is None:
+            if len(views) >= SCALE_VIEWS_MAX:
+                views.pop(next(iter(views)))
+            view = views[(w, h)] = buf.subsurface((0, 0, w, h))
+        return view
+
     def _draw_entering(self, surf, i, rect, p, body, sharp, frame):
         """Innkoma: spjaldið snýst fram (breidd 0 → full), rennur upp og fær glampa."""
         flip = ease_out(min(1.0, p / FLIP_END))
@@ -671,7 +698,14 @@ class RuneChoiceState(GameState):
             glare = _glare()
             gx = int(-glare.get_width() + g * (rect.w + glare.get_width()))
             card.blit(glare, (gx, 0))
-        img = pygame.transform.scale(card, (w, rect.h)) if w != rect.w else card
+        if w != rect.w:
+            img = self._scaled_view(card, w, rect.h)
+            if img is None:
+                img = pygame.transform.scale(card, (w, rect.h))
+            else:
+                pygame.transform.scale(card, (w, rect.h), img)
+        else:
+            img = card
         img.set_alpha(int(round(255 * min(1.0, p * 1.6))))
         surf.blit(img, (rect.centerx - w // 2, rect.y))
 
@@ -694,4 +728,4 @@ class RuneChoiceState(GameState):
                 continue
             c = pygame.Color(COLORS["bg"]).lerp(color, min(1.0, fade + 0.2))
             size = SPARK_SIZE if fade > 0.4 else PX
-            surf.fill(c, (int(x), int(y), size, size))
+            fill_clipped(surf, c, (int(x), int(y), size, size))

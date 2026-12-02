@@ -23,6 +23,7 @@ from pygame.math import Vector2
 from ..config import CHEST, LAMP, PALETTE, TILE
 from ..world.fov import Fov
 from .entity import Entity
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ── Fastar úr kafla 15 („Tiles, ljós og lög“), ekki í config.py ──
 BAR_COLOR = PALETTE["s"]         # rimlar: #B9BED0
@@ -109,9 +110,9 @@ class Gate(Prop):
             px = tx * TILE - cam[0]
             py = ty * TILE - cam[1]
             for x in range(BAR_OFFSET, TILE, BAR_SPACING):
-                surf.fill(bar, (px + x, py, BAR_W, TILE))
+                fill_clipped(surf, bar, (px + x, py, BAR_W, TILE))
             if self.kind == "gate":
-                surf.fill(beam, (px, py + (TILE - BEAM_H) // 2, TILE, BEAM_H))
+                fill_clipped(surf, beam, (px, py + (TILE - BEAM_H) // 2, TILE, BEAM_H))
 
 
 class Brazier(Prop):

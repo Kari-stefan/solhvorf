@@ -24,6 +24,7 @@ import pygame
 
 from ..config import PALETTE, TILE
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 SHOW_ORDER = 26                 # á eftir show_natttroll (25)
 BOSS_ID = "djakni"
@@ -259,7 +260,7 @@ class ShowDjakni(Addon):
                 and int(self.t // FLICKER_MS) % 2
                 and self._vis(bell.brazier.pos.x, bell.brazier.pos.y)):
             x, y = int(bell.brazier.pos.x) - ox, int(bell.brazier.pos.y) - oy - 7
-            surf.fill(FLAME_OUT, (x - 3, y - 3, 6, 5))     # loginn flöktir (dofnar)
+            fill_clipped(surf, FLAME_OUT, (x - 3, y - 3, 6, 5))     # loginn flöktir (dofnar)
         if not self.effects:
             return
         t = self.t
@@ -272,13 +273,13 @@ class ShowDjakni(Addon):
                     x = int(e.x + dx * (0.5 + u)) - ox
                     y = int(e.y + dy - rise * u) - oy
                     size = 2 if u < 0.5 else 1
-                    surf.fill(DUST_DARK if dark else DUST, (x, y, size, size))
+                    fill_clipped(surf, DUST_DARK if dark else DUST, (x, y, size, size))
             elif e.kind == "soil":
                 for a, speed, up, light in e.parts:
                     s = u * e.life / 1000.0
                     x = int(e.x + math.cos(a) * speed * s) - ox
                     y = int(e.y + math.sin(a) * speed * s * 0.6 - up * s + 60 * s * s) - oy
-                    surf.fill(SOIL_LIGHT if light else SOIL, (x, y, 2, 2))
+                    fill_clipped(surf, SOIL_LIGHT if light else SOIL, (x, y, 2, 2))
 
     def draw_floor(self, surf, cam, alpha):
         if not self.active or self.boss is None:
@@ -329,7 +330,7 @@ class ShowDjakni(Addon):
                 if i % 3 == 2:
                     continue
                 a = i * math.tau / 12
-                surf.fill(col, (cx + int(math.cos(a) * r), cy + int(math.sin(a) * r * 0.7),
+                fill_clipped(surf, col, (cx + int(math.cos(a) * r), cy + int(math.sin(a) * r * 0.7),
                                 2, 2))
 
     def _draw_flicker(self, surf, pos, ox, oy):
@@ -338,7 +339,7 @@ class ShowDjakni(Addon):
         if step % 2:
             return
         x, y = int(pos.x) - ox, int(pos.y) - oy - 7
-        surf.fill(FLAME[step % 4 // 2], (x - 1 + (step % 3) - 1, y - 2, 2, 3))
+        fill_clipped(surf, FLAME[step % 4 // 2], (x - 1 + (step % 3) - 1, y - 2, 2, 3))
 
 
 ADDON = ShowDjakni

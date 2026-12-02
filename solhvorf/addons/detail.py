@@ -29,6 +29,7 @@ from ..render.assets import BONE_COLOR, CRACK_COLOR, ICE_GLINT_COLOR, WALL_VISIB
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_BONES, T_CRACK, T_DOOR, T_FLOOR, T_ICE, T_WALL
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sjónrænir fastar ════════════════════════════════
 DETAIL_SEED_SALT = 0x5D3E7A11
@@ -443,7 +444,7 @@ def top_texture(pal, bi, pkey):
             return
         for ox in (0, -S):
             for oy in (0, -S):
-                img.fill(c, (x + ox, y + oy, w, h))
+                fill_clipped(img, c, (x + ox, y + oy, w, h))
 
     bodies = (pal["tex_base"], pal["tex_a"], pal["tex_a"], pal["tex_b"])
     extra = []
@@ -2060,6 +2061,11 @@ class DetailAddon(Addon):
             self._rim_raw = (baker.rim[0], baker.rim[1], surf, run.floor)
 
     def on_floor(self):
+        self.after_bake()
+
+    def after_bake(self):
+        """Hrímbrúnin kláruð á eftir bake_floor allra viðbóta: í on_floor, eða (V50, A3)
+        þegar bökun gólfmyndar fer í næsta ramma á eftir on_floor (run._run_split)."""
         raw = self._rim_raw
         self._rim_raw = None
         if raw is None:

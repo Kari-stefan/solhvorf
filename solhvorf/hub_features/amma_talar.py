@@ -39,6 +39,7 @@ BUBBLE_TAIL = 3                 # skref (2 px hvert) í halanum
 BUBBLE_MS = 5000                # sést í 5 s (E3)
 BUBBLE_FADE_MS = 200
 BUBBLE_GAP_MS = 5000            # mest einu sinni á 5 s
+CACHE_MAX = 32                  # V50: blöðrur og textamyndir í _cache (elsta fer fyrst)
 BUBBLE_BG = UI["panel"]
 BUBBLE_EDGE = PALETTE["o"]
 BUBBLE_TEXT = UI["text"]
@@ -182,7 +183,7 @@ class AmmaTalar(HubFeature):
         img = self._cache.get(key)
         if img is None:
             img = self._build_bubble(self.lines(), below)
-            self._cache[key] = img
+            self._remember(key, img)
         return img
 
     def _build_bubble(self, lines, below):
@@ -221,8 +222,15 @@ class AmmaTalar(HubFeature):
         img = self._cache.get(ck)
         if img is None:
             img = self._font(size).render(text, False, pygame.Color(color)).copy()
-            self._cache[ck] = img
+            self._remember(ck, img)
         return img
+
+    def _remember(self, key, img):
+        """V50: í _cache með þaki CACHE_MAX; elsta færslan fer fyrst."""
+        cache = self._cache
+        while len(cache) >= CACHE_MAX:
+            cache.pop(next(iter(cache)))
+        cache[key] = img
 
     # ── Staðsetning ───────────────────────────────
     def _cam(self):

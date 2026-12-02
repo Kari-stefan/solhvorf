@@ -29,6 +29,7 @@ from . import Addon
 from .. import strings
 from ..config import COLORS, PALETTE, SCALE, WINDOW
 from ..render.fx import flash_scale
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ── Sjónrænir fastar (ekki spilun) ──
 # Letterbox
@@ -89,6 +90,7 @@ SPOT_SOFT = 0.55                # mjúki hluti radíussins (hlutfall)
 GRAY_IN_PER_S = 1000.0 / 160.0  # grátónn kemur á 160 ms
 GRAY_OUT_PER_S = 1000.0 / 520.0 # … og fer á 520 ms eftir slow motion
 GRAY_DARK = (150, 150, 165)     # margfaldari eftir grátón (dekkra, kalt)
+GRAY_SCALE = 2                  # V50: grátónað á heimsupplausn (skjárinn er heimurinn × 2)
 KEEP_BOSS_R = 120               # radíus litarins sem Bossinn heldur (skjá-px)
 KEEP_PLAYER_R = 44              # … og Sunna
 KEEP_SOFT = 0.4
@@ -199,7 +201,7 @@ def _ellipse_glow_levels(size, color, peak):
 
 def _cells(surf, color, cx, cy, cells, px=UI_PX):
     for col, row in cells:
-        surf.fill(color, (cx + col * px - px // 2, cy + row * px - px // 2, px, px))
+        fill_clipped(surf, color, (cx + col * px - px // 2, cy + row * px - px // 2, px, px))
 
 
 def _fading_line(surf, x0, x1, y, color, fade=0.85, px=UI_PX):
@@ -246,7 +248,7 @@ def build_numeral(text):
     out.blit(glow, (0, 0))
     dark = pygame.Color(COLORS["bg"])
     for c, r in cells:                                   # útlína (2 px)
-        out.fill(dark, (pad + c * b - 2, pad + r * b - 2, b + 4, b + 4))
+        fill_clipped(out, dark, (pad + c * b - 2, pad + r * b - 2, b + 4, b + 4))
     body = pygame.Color(COLORS["focus"])
     hi = pygame.Color(PALETTE["Y"])
     lo = pygame.Color(COLORS["fire"])
@@ -688,14 +690,34 @@ class BossFrameAddon(Addon):
             k = self._save_keep(surf, "keep_player", KEEP_PLAYER_R, (px, py))
             if k is not None:
                 keeps.append(k)
-        size = surf.get_size()
-        gray = self._get(("gray", size), lambda: pygame.Surface(size))
-        pygame.transform.grayscale(surf, gray)
         g = self._gray
         mult = tuple(int(255 - (255 - c) * g) for c in GRAY_DARK)
-        gray.fill(mult, special_flags=pygame.BLEND_RGB_MULT)
-        gray.set_alpha(int(255 * g))
-        surf.blit(gray, (0, 0))
+        alpha = int(255 * g)
+        w, h = surf.get_size()
+        if w % GRAY_SCALE or h % GRAY_SCALE:
+            gray = self._get(("gray", (w, h)), lambda: pygame.Surface((w, h)))
+            pygame.transform.grayscale(surf, gray)
+            gray.fill(mult, special_flags=pygame.BLEND_RGB_MULT)
+            gray.set_alpha(alpha)
+            surf.blit(gray, (0, 0))
+        else:
+            # V50 (A2): heimurinn er skalaður ×2 (nearest), svo grátónun og blöndun á
+            # 640 × 360 gefur nákvæmlega sömu heimspixla (allar aðgerðirnar eru
+            # pixil fyrir pixil); svo skalað upp beint í skjáinn, án alfa.
+            small_size = (w // GRAY_SCALE, h // GRAY_SCALE)
+            small, gray = self._get(("gray_small", small_size, surf.get_bitsize()), lambda: (
+                pygame.Surface(small_size, 0, surf), pygame.Surface(small_size, 0, surf)))
+            pygame.transform.scale(surf, small_size, small)
+            pygame.transform.grayscale(small, gray)
+            gray.fill(mult, special_flags=pygame.BLEND_RGB_MULT)
+            if alpha >= 255:
+                # fullur grátónn (allt hægið): blit með alfa 255 er afrit, svo grámyndin
+                # sjálf fer upp (sparar blöndunina, sem er hægust einmitt við 255)
+                pygame.transform.scale(gray, (w, h), surf)
+            else:
+                gray.set_alpha(alpha)
+                small.blit(gray, (0, 0))
+                pygame.transform.scale(small, (w, h), surf)
         for buf, pos in keeps:
             surf.blit(buf, pos)
 

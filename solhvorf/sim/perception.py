@@ -384,6 +384,19 @@ def _ring_speed(e):
     return 0.0, 0.0
 
 
+def _draws_nothing(e):
+    """V50: vera sem teiknar hvorki líkama né augu núna (botinn sér aðeins það sem er
+    teiknað): Svipur horfinn (`gone`) og Skotta meðan hún blikkar (`blink_ms > 0`).
+    Hverafugl í kafi (`under`) er tekinn út á undan; Bjúgnakrækir uppi og Afturganga í
+    gröf teikna skugga eða moldarhrúgu og eru því áfram í myndinni."""
+    if getattr(e, "dead", False) is True:
+        return False
+    if getattr(e, "gone", False) is True:
+        return True
+    blink = getattr(e, "blink_ms", 0.0)
+    return isinstance(blink, (int, float)) and blink > 0.0
+
+
 def snapshot(run, skill="godur", memory=None, game=None, step=0):
     """Frosin mynd af því sem leikmaður sér (sjá docstring einingarinnar)."""
     memory = memory if memory is not None else Memory()
@@ -416,6 +429,10 @@ def snapshot(run, skill="godur", memory=None, game=None, step=0):
             # ── v3-b9 ── Hverafugl í kafi teiknar ekkert (ekki einu sinni augu): leikmaður sér
             # aðeins tóma sprunguna. Áður var hann í myndinni á gamla staðnum og botinn beið
             # við tóma sprungu eftir fugli sem kom upp annars staðar
+            continue
+        if e is not boss_obj and _draws_nothing(e):
+            # ── V50 ── sama um aðrar verur sem teikna ekkert um stund: Svipur horfinn
+            # (`gone`) og Skotta í blikki (`blink_ms`; aðeins agnirnar sjást)
             continue
         is_boss = e is boss_obj
         lit = bool(getattr(e, "lit", True))

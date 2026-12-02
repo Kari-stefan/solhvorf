@@ -300,8 +300,8 @@ class CodexState(GameState):
         hit = self._details.get(key)
         if hit is not None:
             return hit
-        if len(self._details) >= DETAIL_CACHE_MAX:
-            self._details.clear()
+        while len(self._details) >= DETAIL_CACHE_MAX:    # V50: elsta fer fyrst
+            self._details.pop(next(iter(self._details)))
         hit = (self._build_head(entry, t, counter), self._build_body(t, texts))
         self._details[key] = hit
         return hit

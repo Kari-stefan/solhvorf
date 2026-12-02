@@ -17,6 +17,7 @@ from ...render import anim
 from ...render.assets import sprite_data
 from ..entity import Entity
 from .base import Boss
+from ...core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 DAYBREAK_LIGHT_KINDS = ("flare", "brazier")     # lampinn telur ekki (kafli 12)
 DAYBREAK_GRAY_MS = 400          # tröllið verður grátt á 400 ms (kafli 16)
@@ -797,7 +798,7 @@ class Natttroll(Boss):
             px = left + _fx(x, w, flip) + drift
             py = min(ground, top + y + 0.5 * CHIP_GRAVITY * s * s)
             size = 1 if i % 3 == 0 else 2
-            surf.fill(CHIP_COLORS[i % 2], (int(round(px)), int(round(py)), size, size))
+            fill_clipped(surf, CHIP_COLORS[i % 2], (int(round(px)), int(round(py)), size, size))
 
     def draw_emissive(self, surf, cam, alpha):
         if not self.sprite or Entity.assets is None or not self.seen():

@@ -27,6 +27,7 @@ from ...render import anim
 from ...sprites import EXTRA_SPRITES
 from ..entity import Entity
 from .base import Boss, surface_tint
+from ...core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ── Úr verklýsingu/kafla 12, ekki í config.py ──
 LADLE_RADIUS = 3                # sleif: radíus skots (px)
@@ -81,7 +82,25 @@ BLACKEN_STEPS = (60, 120, 180, 235)
 BURN_EDGE = ((0, (255, 180, 70)), (1, (240, 110, 40)), (-1, (150, 70, 20)))
 BURN_EMBERS = 10
 BURN_EMBER_RISE = 14
-_BURN_CACHE = {}
+BURN_CACHE_MAX = 256                # V50: þak á _BURN_CACHE (rammar × spegill × raðir)
+
+
+class _FifoCache(dict):
+    """V50: dict með þaki; ný færsla í fullt skyndiminni ýtir þeirri elstu út (myndirnar
+    eru hrein föll af lyklinum og verða til aftur eins)."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            while len(self) >= self.cap:
+                del self[next(iter(self))]
+        super().__setitem__(key, value)
+
+
+_BURN_CACHE = _FifoCache(BURN_CACHE_MAX)
 
 
 class Gryla(Boss):
@@ -431,7 +450,7 @@ class Gryla(Boss):
                 y = round(cy + math.sin(aa) * ry)
                 size = max(1, SHROUD_TAIL - k)
                 color = SHROUD_COLORS[min(k, len(SHROUD_COLORS) - 1)]
-                surf.fill(color, (x - size // 2, y - size // 2, size, size))
+                fill_clipped(surf, color, (x - size // 2, y - size // 2, size, size))
 
     def _silhouette(self):
         img = Entity.assets.sprite(self.sprite, flip=self.facing == -1)

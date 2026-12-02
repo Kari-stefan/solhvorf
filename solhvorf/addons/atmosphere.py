@@ -43,6 +43,7 @@ from ..render import anim as _anim
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_CRACK, T_FLOOR, T_ICE, T_WALL
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sjónrænir fastar ════════════════════════════════
 ATMO_SEED_SALT = 0xA7305E
@@ -322,6 +323,96 @@ def _halo_image(rx, ry, color):
     return img
 
 
+WARM_STEPS = 4096                   # V50: sýni á [0, 1) þegar bjarmar eldstæða eru hitaðir
+_WARM_KEYS = {}                     # V50: grow -> lyklarnir (hreint fall; mest 8 færslur)
+
+
+def _halo_key(rx, ry, color, level):
+    """(rxi, ryi, litur) sem `_draw_halos` biður um fyrir bjarma (sama reikningur)."""
+    q = _quant(level)
+    if q <= 0:
+        return None
+    rxi = max(HALO_R_STEP, int(round(rx / HALO_R_STEP)) * HALO_R_STEP)
+    ryi = max(1, int(round(ry / HALO_R_STEP)) * HALO_R_STEP) if ry != rx else rxi
+    return rxi, ryi, _scale(color, q / HALO_LEVELS)
+
+
+def warm_brazier_halos(grow=1.0):
+    """V50: allir bjarmar sem logandi eldstæði (fullur radíus, `grow`) getur beðið um í
+    flökti (h ∈ [0, 1), sami reikningur og `_collect_halos`) smíðaðir í einu, við hleðslu
+    hæðar, svo nýr flökt-lykill smíði enga mynd í miðjum bardaga. Myndirnar eru hrein
+    föll af lyklinum: útkoman er sú sama og ef þær hefðu orðið til síðar."""
+    memo = _WARM_KEYS.get(grow)
+    if memo is not None:
+        for k in memo:
+            _halo_image(*k)
+        return memo
+    keys = {}
+    for i in range(WARM_STEPS):
+        h = i / WARM_STEPS
+        r = (BRAZIER_HALO_R + (h - 0.5) * 4) * grow
+        rc = BRAZIER_CORE_R * grow * (0.9 + 0.2 * h)
+        for k in (_halo_key(r, r, LAMP["brazier_color"], BRAZIER_HALO_LEVEL * (0.85 + 0.3 * h)),
+                  _halo_key(rc, rc, BRAZIER_CORE_COLOR, BRAZIER_CORE_LEVEL)):
+            if k is not None:
+                keys[k] = True
+    keys = tuple(keys)
+    if len(_WARM_KEYS) < 8:
+        _WARM_KEYS[grow] = keys
+    for k in keys:
+        _halo_image(*k)
+    return keys
+
+
+_LAMP_KEYS = {}                     # V50: (light_mult, min_radius_frac, max_oil) -> lyklar (≤ 8)
+
+
+def lamp_halo_keys(light_mult=1.0, min_radius_frac=0.0, max_oil=None):
+    """V50: lyklar `_halo_image` sem lampabjarminn (og kjarni hans) biður um á lýsisbilinu
+    [low_oil, max_oil] með fullum krafti (lv = 1), sami reikningur og `_collect_halos`
+    (radíus úr `entities.lantern.light_radius`, flökt ±flicker_px og 0,9–1,0)."""
+    from ..entities.lantern import light_radius
+    if max_oil is None:
+        max_oil = float(LAMP["max_oil"])
+    memo_key = (light_mult, min_radius_frac, max_oil)
+    memo = _LAMP_KEYS.get(memo_key)
+    if memo is not None:
+        return memo
+    px = max(0, int(LAMP["flicker_px"]))
+    low_oil = float(LAMP["low_oil"])
+    low = low_oil / max_oil
+    color = LAMP["color"]
+    core_r = LAMP_HALO_CORE_R * (0.6 + 0.4 * 1.0)
+    rci = max(HALO_R_STEP, int(round(core_r / HALO_R_STEP)) * HALO_R_STEP)
+    keys = {}
+    n = WARM_STEPS
+    for i in range(n + 1):
+        oil = low_oil + (max_oil - low_oil) * i / n
+        if oil <= 0:
+            continue
+        base = light_radius(oil)
+        if min_radius_frac > 0:
+            base = max(base, min_radius_frac * LAMP["radius_max"])
+        radius = base * light_mult
+        frac = min(1.0, oil / max_oil)
+        strength = LAMP_HALO_MIN + (LAMP_HALO_PEAK - LAMP_HALO_MIN) * max(
+            0.0, (frac - low) / (1.0 - low)) if low < 1.0 else LAMP_HALO_MIN
+        lo, hi = max(1, _quant(strength * 0.9)), _quant(strength)
+        for off in range(-px, px + 1):
+            r = (radius + off) * LAMP_HALO_FRAC
+            if r < 1:
+                continue
+            rxi = max(HALO_R_STEP, int(round(r / HALO_R_STEP)) * HALO_R_STEP)
+            for q in range(lo, hi + 1):
+                keys[(rxi, rxi, _scale(color, q / HALO_LEVELS))] = True
+        for q in range(max(1, _quant(strength * 0.9 * 1.2)), _quant(strength * 1.2) + 1):
+            keys[(rci, rci, _scale(LAMP_CORE_COLOR, q / HALO_LEVELS))] = True
+    keys = tuple(keys)
+    if len(_LAMP_KEYS) < 8:
+        _LAMP_KEYS[memo_key] = keys
+    return keys
+
+
 def _flame(name):
     img = _FLAMES.get(name)
     if img is None:
@@ -436,6 +527,10 @@ class AtmosphereAddon(Addon):
         if self.biome_id == 3:
             self._scan_corners(floor, rng)
         self._fields(rng)
+        if getattr(run, "braziers", None):
+            warm_brazier_halos()        # V50: fastur staður (hleðsla hæðar), ekki í bardaga
+        if getattr(getattr(run, "player", None), "lantern", None) is not None:
+            self._warm_lamp()
 
     def _scan_cracks(self, floor, surf, rng):
         mask = pygame.mask.from_threshold(surf, CRACK_SRC_COLOR, (2, 2, 2, 255))
@@ -751,10 +846,10 @@ class AtmosphereAddon(Addon):
             if visible is not None and ((px + ox) // TILE, (py + oy) // TILE) not in visible:
                 continue
             if age < 0.3:
-                surf.fill(SOOT_EDGE, (px, py, 1, 2))
+                fill_clipped(surf, SOOT_EDGE, (px, py, 1, 2))
                 surf.fill(SOOT_COLOR, (px, py, 1, 1))
             elif age < 0.65:
-                surf.fill(SOOT_COLOR, (px, py, 2, 2))
+                fill_clipped(surf, SOOT_COLOR, (px, py, 2, 2))
                 surf.fill(SOOT_COLOR2, (px, py, 1, 1))
             else:
                 for dx, dy in ((0, 0), (2, 0), (1, 1), (0, 2), (2, 2)):
@@ -880,6 +975,7 @@ class AtmosphereAddon(Addon):
                 strength = LAMP_HALO_MIN + (LAMP_HALO_PEAK - LAMP_HALO_MIN) * max(
                     0.0, (frac - low) / (1.0 - low))
                 strength *= lv
+                self._warm_lamp()
                 fl = int(t * 1000.0 // LAMP_FLICKER_MS)
                 strength *= 0.9 + 0.1 * _hash(self.seed, fl, 11)
                 r = lantern.visual_radius() * LAMP_HALO_FRAC
@@ -941,6 +1037,20 @@ class AtmosphereAddon(Addon):
         for cx, cy, tx, ty, color, level, period, phase in self.corners:
             pulse = 0.7 + 0.3 * math.sin(2 * math.pi * (t / period + phase))
             add(4, cx, cy, CORNER_HALO[0], CORNER_HALO[1], color, level * pulse)
+
+    def _warm_lamp(self):
+        """V50: bjarmar lampans eftir öllum lýsisferlinum (lýsi ≥ low_oil, fullur kraftur:
+        radíusflökt ±flicker_px × styrkflökt 0,9–1,0) smíðaðir þegar margfaldarar
+        lampans (light_mult, min_radius_frac, max_oil) eru nýir: við hleðslu hæðar og ef
+        rún breytir þeim. Lýsi sem minnkar í bardaga biður þá ekki um nýja mynd. Lítið
+        lýsi (flöktandi styrkur) og tímabundin dimma (`dim`, `dims`) eru utan þessa."""
+        lantern = self.run.player.lantern
+        key = (lantern.light_mult, lantern.min_radius_frac, lantern.max_oil)
+        if key == getattr(self, "_lamp_warm", None):
+            return
+        self._lamp_warm = key
+        for k in lamp_halo_keys(*key):
+            _halo_image(*k)
 
     def _draw_halos(self, layer, halos, ox, oy):
         """P24b: stóru bjarmarnir fara á eigið lag með MAX-blöndun (bjarmar ólíkra ljósa

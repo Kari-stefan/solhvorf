@@ -388,8 +388,8 @@ class LightMap:
     def _base(self, color):
         base = self._bases.get(color)
         if base is None:
-            if len(self._bases) >= BASE_CACHE_MAX:
-                self._bases.clear()
+            while len(self._bases) >= BASE_CACHE_MAX:    # V50: elsta fer fyrst
+                self._bases.pop(next(iter(self._bases)))
             size = 2 * BASE_RADIUS
             base = pygame.Surface((size, size))
             base.fill(BLACK)
@@ -408,8 +408,8 @@ class LightMap:
         key = (r, color)
         img = self._radial.get(key)
         if img is None:
-            if len(self._radial) >= RADIAL_CACHE_MAX:
-                self._radial.clear()
+            while len(self._radial) >= RADIAL_CACHE_MAX:  # V50: elsta fer fyrst
+                self._radial.pop(next(iter(self._radial)))
             img = pygame.transform.smoothscale(self._base(color), (2 * r, 2 * r))
             self._radial[key] = img
         return img

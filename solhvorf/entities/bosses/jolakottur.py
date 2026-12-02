@@ -29,7 +29,25 @@ SNUFF_APPEAR_PX = TILE          # Skuggastökk: birtist einu tile frá eldstæð
 _BLOCKED_FRACTION = 0.5         # hringgangan snýr við ef hann komst minna en helming leiðar
 _EPS_MS = 1e-6
 
-_red_eyes_cache = {}
+RED_EYES_CACHE_MAX = 128            # V50: þak á _red_eyes_cache (rammar × spegill)
+
+
+class _FifoCache(dict):
+    """V50: dict með þaki; ný færsla í fullt skyndiminni ýtir þeirri elstu út (myndirnar
+    eru hrein föll af lyklinum og verða til aftur eins)."""
+
+    def __init__(self, cap):
+        super().__init__()
+        self.cap = cap
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            while len(self) >= self.cap:
+                del self[next(iter(self))]
+        super().__setitem__(key, value)
+
+
+_red_eyes_cache = _FifoCache(RED_EYES_CACHE_MAX)
 
 # ── P12 · Teikning (aðeins útlit; engin áhrif á spilun) ──
 GLOSS_RIM = "#7C86AA"           # ljós brún feldsins þeim megin sem ljósið er

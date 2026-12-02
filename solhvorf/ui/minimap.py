@@ -44,6 +44,7 @@ import pygame
 from ..config import COLORS, TILE, TIMING, UI
 from .layout import HUD, MINIMAP_SCALE, ROOM_COLORS
 from .widgets import BORDER_PX, PX, draw_panel, snap
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 ROOM_OUTLINE_PX = PX            # v3 · V13: 2 px brún (var 1)
 CURRENT_FILL_DIM = 0.5          # fylling núverandi herbergis: litur tegundar blandaður til hálfs við spjaldið
@@ -245,9 +246,9 @@ class Minimap:
             if k < 1.0:
                 color = panel.lerp(color, k)
             if room is current:     # dempuð fylling eins og á mynd 1; útlínan í lit tegundar
-                surf.fill(color.lerp(panel, dim), r)
+                fill_clipped(surf, color.lerp(panel, dim), r)
             else:                   # V13: öll herbergi sem sjást eru fyllt (daufara)
-                surf.fill(color.lerp(panel, ROOM_FILL_DIM), r)
+                fill_clipped(surf, color.lerp(panel, ROOM_FILL_DIM), r)
             pygame.draw.rect(surf, color, r, ROOM_OUTLINE_PX)
             kind = self.icon_kind(floor, room)
             if kind is not None:
@@ -273,7 +274,7 @@ class Minimap:
                 continue
             x, y, w, h = secret.rect
             r = _grid_rect(ox + x * scale, oy + y * scale, w * scale, h * scale)
-            surf.fill(color.lerp(panel, ROOM_FILL_DIM), r)
+            fill_clipped(surf, color.lerp(panel, ROOM_FILL_DIM), r)
             pygame.draw.rect(surf, color, r, ROOM_OUTLINE_PX)
 
     @staticmethod
@@ -300,7 +301,7 @@ class Minimap:
         for wx, wy in marks:
             x = ox + int(wx / TILE * scale)
             y = oy + int(wy / TILE * scale)
-            surf.fill(color, (x - half, y - half, MARK_PX, MARK_PX))
+            fill_clipped(surf, color, (x - half, y - half, MARK_PX, MARK_PX))
 
     def blink_visible(self, t=None):
         """Sést tunnumerkið núna? Kveikt fyrri helming hverrar lotu (low_oil_blink_hz);

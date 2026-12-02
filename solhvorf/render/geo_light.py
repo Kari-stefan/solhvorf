@@ -34,6 +34,7 @@ import math
 import pygame
 
 from ..config import TILE, VIEW
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # Fastar pakkans (ekki í config.py): upplausn skuggans, breidd hálfskuggans og hve langt
 # inni í vegg skugginn byrjar (heimspixlar).
@@ -553,7 +554,7 @@ class GeoShadows:
             for tx, ty in tiles:
                 x, y = tx * TILE, ty * TILE
                 if ax - TILE < x < ax + w and ay - TILE < y < ay + h and floor.is_wall(tx, ty):
-                    small.fill(WHITE, ((x - ax) // RES, (y - ay) // RES, MEM_TILE, MEM_TILE))
+                    fill_clipped(small, WHITE, ((x - ax) // RES, (y - ay) // RES, MEM_TILE, MEM_TILE))
         tiny = pygame.Surface((w // PEN, h // PEN))
         full = pygame.Surface((w, h))
         pygame.transform.smoothscale(small, tiny.get_size(), tiny)

@@ -40,6 +40,7 @@ from ..ui.glyphs import glyph_image, rarity_color
 from ..ui.widgets import (UI_BACK, UI_MOVE, CloseButton, close_requested, glow_text, mix,
                           play_ui)
 from .base import GameState
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 L = layout.ACHIEVEMENTS
 S = strings.ACHIEVEMENTS_SCREEN
@@ -439,7 +440,7 @@ def _combo_icon(assets, kind):
             x0, y0 = w // 2 + i * 6, h // 2 + 8
             for s in range(0, w // 2 + 8, PX):
                 out.fill(needle, (x0 + s, y0 - s, PX, PX))
-            out.fill(pygame.Color(PALETTE["Y"]), (x0 + w // 2 + 6, y0 - w // 2 - 8, PX, PX))
+            fill_clipped(out, pygame.Color(PALETTE["Y"]), (x0 + w // 2 + 6, y0 - w // 2 - 8, PX, PX))
         return out
     if kind == "dash":
         sunna = trimmed(assets.sprite(DASH_SPRITE))
@@ -827,5 +828,5 @@ class AchievementsState(GameState):
             surf.blit(spark, spark.get_rect(center=(x, y)))
             col = pygame.Color(SPARKLE_COLOR)
             arm = 1 + int(3 * a)
-            surf.fill(col, (x - arm, y, 2 * arm + 1, 1))
-            surf.fill(col, (x, y - arm, 1, 2 * arm + 1))
+            fill_clipped(surf, col, (x - arm, y, 2 * arm + 1, 1))
+            fill_clipped(surf, col, (x, y - arm, 1, 2 * arm + 1))

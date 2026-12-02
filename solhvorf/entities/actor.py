@@ -13,6 +13,7 @@ from pygame.math import Vector2
 from ..combat.collision import move_circle
 from ..config import COLORS, TIMING
 from .entity import Entity
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 KNOCKBACK_MS = 100          # knockback-hliðrun er farin á 100 ms
 STUN_STAR_COUNT = 3
@@ -135,5 +136,5 @@ class Actor(Entity):
             a = base + i * 2 * math.pi / STUN_STAR_COUNT
             x = sx + math.cos(a) * STUN_STAR_ORBIT_PX
             y = cy + math.sin(a) * STUN_STAR_ORBIT_PX * STUN_STAR_SQUASH
-            surf.fill(color, (round(x) - STUN_STAR_PX // 2, round(y) - STUN_STAR_PX // 2,
+            fill_clipped(surf, color, (round(x) - STUN_STAR_PX // 2, round(y) - STUN_STAR_PX // 2,
                               STUN_STAR_PX, STUN_STAR_PX))

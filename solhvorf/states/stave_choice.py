@@ -25,6 +25,7 @@ from ..ui.widgets import PX, UI_BACK, UI_MOVE, UI_SELECT, glow_text, mix, play_u
 from ..world import staves as st
 from .base import GameState
 from .rune_choice import ease_out, wrap_text
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 PICK_ACTIONS = ("pick_1", "pick_2")
 MS_PER_S = 1000.0
@@ -583,4 +584,4 @@ class StaveChoiceState(GameState):
                 continue
             c = pygame.Color(PARCH_LIGHT).lerp(color, min(1.0, fade + 0.2))
             size = 2 * PX if fade > 0.45 else PX
-            surf.fill(c, (int(x), int(y), size, size))
+            fill_clipped(surf, c, (int(x), int(y), size, size))

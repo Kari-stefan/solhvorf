@@ -19,6 +19,8 @@ hreinsaðar þegar bindingar eða tæki breytast (`InputManager.version`), svo e
 reiknað aftur í hverjum ramma.
 """
 
+import weakref
+
 from .. import strings
 
 KBM, PAD = "kbm", "pad"
@@ -52,6 +54,8 @@ _FALLBACK = {"move_up": ["w", "up"], "move_down": ["s", "down"], "move_left": ["
              "dash": ["space"], "flare": ["q"], "interact": ["e"], "map": ["tab"],
              "pause": ["escape"], "confirm": ["return"]}
 
+# Lokayfirferð (V50): "src" er `weakref.ref` á síðasta InputManager (eða None), eins og
+# `core/input.py::_ACTIVE`, svo merki teiknað með fyrri leik heldur honum ekki á lífi.
 _state = {"src": None, "ver": None, "dev": None, "menu": None}
 _render_cache = {}
 _label_cache = {}
@@ -74,8 +78,15 @@ def _check():
     dev = getattr(src, "device", KBM)
     menu = getattr(src, "menu_mode", False)
     st = _state
-    if st["src"] is not src or st["ver"] != ver or st["dev"] != dev or st["menu"] != menu:
-        st["src"], st["ver"], st["dev"], st["menu"] = src, ver, dev, menu
+    ref = st["src"]
+    old = ref() if ref is not None else None
+    if (old is not src or (ref is None) != (src is None)
+            or st["ver"] != ver or st["dev"] != dev or st["menu"] != menu):
+        try:
+            new_ref = weakref.ref(src) if src is not None else None
+        except TypeError:                      # hlutur sem leyfir ekki weakref (prófhermar)
+            new_ref = (lambda s=src: s)
+        st["src"], st["ver"], st["dev"], st["menu"] = new_ref, ver, dev, menu
         _render_cache.clear()
         _label_cache.clear()
     return src
@@ -193,8 +204,8 @@ def render(text):
     out = _render_cache.get(text)
     if out is None:
         out = _substitute(text, src)
-        if len(_render_cache) >= CACHE_MAX:
-            _render_cache.clear()
+        while len(_render_cache) >= CACHE_MAX:      # V50: elsta færslan fer fyrst
+            _render_cache.pop(next(iter(_render_cache)))
         _render_cache[text] = out
     return out
 

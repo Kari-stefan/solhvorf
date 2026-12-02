@@ -39,6 +39,7 @@ from ..render.dither import quantize as _quantize
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_FLOOR, T_WALL
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Sjónrænir fastar ════════════════════════════════
 SHOW_ORDER = 25                 # á eftir detail (20), á undan decals (30)
@@ -1333,7 +1334,7 @@ class ShowNatttroll(Addon):
                 z = height * (1.0 - u * u)
                 x = int(cx + drift * u * 3 + (k - 1)) - ox
                 y = int(cy - z) - oy
-                surf.fill(INTRO_GLINT[min(k, 1)], (x, y, 1, 2 if k == 0 else 1))
+                fill_clipped(surf, INTRO_GLINT[min(k, 1)], (x, y, 1, 2 if k == 0 else 1))
 
     def _draw_intro(self, surf, cam, boss, t):
         ox, oy = cam
@@ -1347,15 +1348,15 @@ class ShowNatttroll(Addon):
                     x = int(cx + drift * u * 3 + (k - 1)) - ox
                     y = int(cy - z) - oy
                     col = DUST_LIGHT if k == 0 else DUST
-                    surf.fill(col, (x, y, 1, 2 if k == 0 else 1))
+                    fill_clipped(surf, col, (x, y, 1, 2 if k == 0 else 1))
                 if int((t + phase) // 90) % 5 == 0:     # lendir: örlítið ryk á gólfinu
-                    surf.fill(DUST_DARK, (int(cx) - ox - 1, int(cy) - oy, 3, 1))
+                    fill_clipped(surf, DUST_DARK, (int(cx) - ox - 1, int(cy) - oy, 3, 1))
             bx, by = boss.pos.x, boss.pos.y
             for i, (dx, dy, ph, big) in enumerate(self._pebbles):
                 hop = 1 if int(t // INTRO_PEBBLE_HOP_MS + ph) % 2 else 0
                 x = int(bx + dx) - ox
                 y = int(by + dy) - oy - hop
-                surf.fill(DUST if i % 2 else DUST_DARK, (x, y, 2 if big else 1, 1))
+                fill_clipped(surf, DUST if i % 2 else DUST_DARK, (x, y, 2 if big else 1, 1))
             for (dx, dy, t0) in self._puffs:
                 age = t - t0
                 if 0 <= age < INTRO_PUFF_MS:
@@ -1387,7 +1388,7 @@ class ShowNatttroll(Addon):
             surf.blit(img, (x, y))
             if hgt > 8:                             # fartrák fyrir ofan steininn
                 for k in (3, 6, 9):
-                    surf.fill(DUST if k < 9 else DUST_DARK,
+                    fill_clipped(surf, DUST if k < 9 else DUST_DARK,
                               (x + img.get_width() // 2 - 1, y - k, 1, 2))
 
     # ── geislar ──
@@ -1433,7 +1434,7 @@ class ShowNatttroll(Addon):
             z = max(0.0, pz0 + vz * st - 0.5 * GRAVITY * st * st)
             x = e.x + px0 + vx * st
             y = e.y + py0 + vy * st - z
-            surf.fill(col, (int(x) - ox, int(y) - oy, size, size))
+            fill_clipped(surf, col, (int(x) - ox, int(y) - oy, size, size))
 
     def _fx_dust(self, surf, cam, e):
         age = self.t - e.t0
@@ -1486,7 +1487,7 @@ class ShowNatttroll(Addon):
             x = int(e.x + dx) - ox
             y = int(e.y + dy) - oy
             if z > 0:
-                surf.fill(DUST_LIGHT if streak else DUST, (x, y - int(z), 1, 2 if streak else 1))
+                fill_clipped(surf, DUST_LIGHT if streak else DUST, (x, y - int(z), 1, 2 if streak else 1))
             elif z > -30:
                 surf.fill(DUST_DARK, (x, y, 1, 1))
 

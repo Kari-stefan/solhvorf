@@ -105,6 +105,10 @@ from .run_feel import RunFeelMixin
 from .run_parts import *  # noqa: F401,F403  (endurútflutt: run_parts.__all__)
 from .run_rooms import RoomFightMixin
 
+# ── V50 (A3) ── hæðaskipti um stiga: load_floor í rammanum, bökun gólfmyndar í þeim næsta
+# og gc.collect() í þar næsta (allt undir fade; aðeins teikning og sorphirða færast).
+SPLIT_FLOOR_CHANGE = True
+
 # ── V23 ── D: virkur kostnaður eldstæðis (Dagur setur 5) í ábendingu og [E]-texta
 def brazier_cost_shown(player):
     """Brazier.cost_for(player) sem heiltala ef hún er heil (texti eins og áður án Dags)."""
@@ -149,6 +153,11 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self._sight_px = None           # P30: sjónradíus í px fyrir dofnun með fjarlægð
         self._pending_next_floor = False
         self._pending_victory = False
+        self._split_next = False        # V50 (A3): næsta load_floor (stigi) skipt á ramma
+        self._split = []                # V50: verk sem bíða ("bake1", "bake2", "gc"), eitt á ramma
+        self._split_drawn = False       # V50: hæðin hefur verið teiknuð einu sinni
+        self._split_updated = False     # V50: update vann frestað verk síðan síðast var teiknað
+        self._split_updates = 0         # V50: uppfærslur síðan bökun var frestað
         self.lightmap = None
         self.hud = None
         self.fx = PostFX()
@@ -314,10 +323,18 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         self.addons.on_enter()
         if self.addons.addons:
             self._apply_rune_stats()        # lampinn fær modify_stat viðbótanna strax
-        self._floor_hooks()
+        # V50 (A3): undir fade (inn í run) fer bökunin í næstu ramma eins og við stigann;
+        # án fade (próf, senur) er allt í þessum ramma eins og áður.
+        self._split_next = self._split_allowed() and not self.test_room and bool(
+            getattr(getattr(self.game, "fx", None), "fading", False))
+        try:
+            self._floor_hooks()
+        finally:
+            self._split_next = False
         self._first_floor_card()            # ── V41 ──
 
     def exit(self):
+        self._split = []                    # V50: frestuð verk falla niður (gc hér á eftir)
         transitions.release()               # ── V41 ── maski iris losaður
         self.addons.on_exit()
         self.ctx.rune_manager.clear()
@@ -333,6 +350,15 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             self.game.events.unsubscribe_owner(self)
             self.game.events.clear()
         self._collect_garbage()
+
+    def _split_allowed(self):
+        """V50 (A3): skipting hæðaskipta á ramma aðeins í glugga og --smoke (eins og
+        gc.collect, V02); próf án glugga halda röðinni bake_floor → on_floor í sama
+        ramma (tests/test_p01_addons.py)."""
+        game = self.game
+        if not SPLIT_FLOOR_CHANGE or game is None:
+            return False
+        return not getattr(game, "headless", True) or bool(getattr(game, "smoke", False))
 
     def _collect_garbage(self):
         """v3 · V02: gc.collect() í lok exit og load_floor (fade felur tímann), aðeins í
@@ -622,7 +648,11 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         if self._bus is not None:
             self._bus.emit("floor_entered", biome=ctx.biome.id)
         self._floor_hooks()
-        self._collect_garbage()             # v3 · V02: gamla hæðin fer (undir fade)
+        if self._split_next:
+            self._split_next = False
+            self._split.append("gc")        # V50 (A3): á eftir bökuninni (undir fade)
+        else:
+            self._collect_garbage()         # v3 · V02: gamla hæðin fer (undir fade)
 
     def _floor_hooks(self):
         """Lok hæðar (load_floor og prufuherbergið): nýtt afrit gólfmyndarinnar í
@@ -630,15 +660,68 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
         Í enter bíða krókarnir þar til viðbæturnar eru komnar."""
         if self._defer_floor_hooks:
             return
+        self._run_split(all_tasks=True)     # V50: fyrri hæðin klárast fyrst (ef eftir er)
         floor = self.floor
         surface = floor.surface if floor is not None else None
         self.floor_image = surface.copy() if surface is not None else None
         self._floor_image_of = floor
+        if self._split_next and self.floor_image is not None:
+            # V50 (A3): bökunin fer í næstu tvo ramma (undir fade), hvor hluti á undan allri
+            # rökfræði rammans (`update`); on_floor strax eins og áður. Aðeins teikning
+            # færist: fyrsti krókurinn (detail, dýrastur) í einum, hinir í röð í næsta.
+            self._split = ["bake1", "bake2"]
+            self._split_drawn = False
+            self._split_updates = 0
+            self.addons.on_floor()
+            return
+        self._bake_floor_image()
+        self.addons.on_floor()
+
+    def _bake_floor_image(self):
         if self.floor_image is not None:
             self.addons.bake_floor(self.floor_image)
             if self.guide is not None:      # ── V10 ── gólfmerking (aldrei í floor.surface)
                 self.guide.bake_floor(self.floor_image)
-        self.addons.on_floor()
+
+    def _bake_hooks(self, lo, hi):
+        """V50: bake_floor-krókar viðbótanna lo..hi (sama röð og AddonHost.bake_floor)."""
+        host = self.addons
+        hooks = getattr(host, "_hooks", None)
+        if hooks is None:                   # annars konar hýsill: allt í fyrsta hluta
+            if lo == 0:
+                host.bake_floor(self.floor_image)
+            return
+        for f in tuple(hooks.get("bake_floor", ()))[lo:hi]:
+            if getattr(host, "guard", False):
+                try:
+                    f(self.floor_image)
+                except Exception as exc:
+                    host._fail("bake_floor", f, exc)
+            else:
+                f(self.floor_image)
+
+    def _run_split(self, all_tasks=False):
+        """V50 (A3): eitt frestað verk hæðaskipta á ramma: "bake1" (fyrsti bake_floor-
+        krókurinn), "bake2" (hinir, gólfmerking leiðsagnar og `after_bake`) og "gc"
+        (gc.collect); `all_tasks`: öll sem eftir eru (ný hæð eða run hættir)."""
+        while self._split:
+            task = self._split.pop(0)
+            if task in ("bake1", "bake2"):
+                if self._floor_image_of is self.floor and self.floor_image is not None:
+                    if task == "bake1":
+                        self._bake_hooks(0, 1)
+                    else:
+                        self._bake_hooks(1, None)
+                        if self.guide is not None:      # ── V10 ── gólfmerking
+                            self.guide.bake_floor(self.floor_image)
+                        for addon in getattr(self.addons, "addons", ()):
+                            after = getattr(addon, "after_bake", None)
+                            if after is not None:
+                                after()
+            elif task == "gc":
+                self._collect_garbage()
+            if not all_tasks:
+                return
 
     # ── V32 ── sniðmát og afbrigði hæðarinnar
     def _apply_layout(self, floor):
@@ -781,7 +864,11 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
             # (aðeins teikning: render/transitions.py; fading og _fade_ms óbreytt)
             transitions.fade(self.game, TIMING["stair_fade_ms"],
                              iris=transitions.player_point(self), card=self.floor_card())
-            self.load_floor()
+            self._split_next = self._split_allowed()     # V50 (A3): bökun og gc í næstu römmum
+            try:
+                self.load_floor()
+            finally:
+                self._split_next = False
         else:
             self._finish_run_victory()
 
@@ -1221,6 +1308,13 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
                     lightmap.add_light((cx, cy), radius, CRACK_LIGHT_COLOR, kind="crack")
 
     def update(self, dt):
+        if self._split:                     # V50 (A3): eitt frestað verk, á undan rökfræði
+            # ekki í sama ramma og hæðin var hlaðin (þá hefur ekki verið teiknað); án
+            # teikningar (--smoke-nodraw, --play) í annarri uppfærslu eftir hleðslu
+            self._split_updates += 1
+            if self._split_drawn or self._split_updates >= 2:
+                self._run_split()
+                self._split_updated = True
         # Hit stop og slow motion: leikjahlutinn (skref 1–7) fær dt × time_scale;
         # skref 8–10 keyra alltaf með óskalaðan dt (kafli 16 og 22).
         real_ms = dt * 1000.0
@@ -1469,6 +1563,13 @@ class RunState(BossHallMixin, RoomFightMixin, RunDebugMixin, RunFeelMixin, GameS
 
     # ── Teikning ──────────────────────────────────
     def draw(self, surf, alpha):
+        if self._split and self._split[0] != "gc":
+            # V50 (A3): bökun sem bíður fer fram hér aðeins ef update var ekki kallað síðan
+            # síðast var teiknað (t.d. yfirlag efst); ekki í rammanum sem hæðin var hlaðin.
+            if self._split_drawn and not self._split_updated:
+                self._run_split()
+            self._split_drawn = True
+        self._split_updated = False
         lightmap = None
         addons = self.addons
         if not (self.reveal_all or self.test_room):

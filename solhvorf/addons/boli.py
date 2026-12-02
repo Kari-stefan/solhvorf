@@ -33,6 +33,7 @@ from ..entities.props import Prop
 from ..sprites import EXTRA_SPRITES
 from ..world.floor import T_FLOOR
 from . import Addon
+from ..core.pgcompat import fill_clipped  # V50: rect klipptur (X27)
 
 # ══ Gögn pakkans eru í config.py (BOLI), strings.py (PROMPTS["boli_hide"], BANNERS["boli"])
 # og sprites.py (kafli P22 í EXTRA_SPRITES: b_hud). Þorgeirsboli er skráður í
@@ -424,7 +425,7 @@ class BoliAddon(Addon):
             k = math.sin(math.pi * f)
             c = tuple(int(v * k) for v in VAPOR_COLOR)
             sx, sy = round(x - cam[0]), round(y - cam[1])
-            surf.fill(c, (sx, sy, 1, 2), special_flags=pygame.BLEND_RGB_ADD)
+            fill_clipped(surf, c, (sx, sy, 1, 2), special_flags=pygame.BLEND_RGB_ADD)
             surf.fill(tuple(v // 2 for v in c), (sx + 1, sy - 1, 1, 1),
                       special_flags=pygame.BLEND_RGB_ADD)
 
