@@ -243,6 +243,9 @@ class Registry:
         self.unlock_names = {}          # (tegund, id) -> nafn sem sést (reg.unlock, V21)
         self.listeners = []             # [(atburður, fn(game, **gögn))] (V21)
         self._pack = None               # pakkinn sem er að skrá sig (load_all)
+        # ── V47 ──
+        self.tunes = []                 # [(slóð, gamla, nýja, ástæða, pakki)] (reg.tune)
+        self.v2_paths = None            # lyklaslóðir config fremst í load_all (uppruni "v2")
 
     # ── Kjarninn: athuga allt, skrifa svo ─────────
     def _commit(self, records, writes, unlock, checks=(), cards=(), creates=(),
@@ -581,6 +584,14 @@ class Registry:
         self._commit([(SAVE_UPGRADE, uid)], [], None,
                      after=lambda: self.save_upgrades.append((uid, fn)))
 
+    # ── V47 ──
+    def tune(self, path, value, reason):
+        """V47: breytir tölu sem pakki v3 skráði („TAFLA.lykill.undirlykill“), með ástæðu;
+        slóð úr v2 → ValueError("S7: tala úr v2 breytist ekki eftir bot"), óþekkt slóð →
+        KeyError, önnur tegund → TypeError. Skráð í self.tunes (sim/overrides.py)."""
+        from ..sim import overrides
+        return overrides.tune(self, path, value, reason)
+
 
 REGISTRY = Registry()
 
@@ -606,6 +617,15 @@ def load_all(modules=None, reg=None):
     if reg.loaded:
         return []
     reg.loaded = True                    # á undan pökkunum: kall innan úr þeim skilar strax
+    # ── V47 ── aðeins með SOLHVORF_OVERRIDES (mælingar): leikurinn flytur solhvorf.sim
+    # annars aldrei inn (V17). Án breytunnar er reg.v2_paths None og overrides.origin
+    # telur allt sem enginn pakki skráði "v2" (sama og afrit tekið eftir hleðslu).
+    import os as _os
+    _v47 = None
+    if _os.environ.get("SOLHVORF_OVERRIDES"):
+        from ..sim import overrides as _v47  # staðalsafnið eitt (og config)
+        _v47_real = isinstance(reg.targets, _RealTargets)
+        _v47.begin_load(reg, _v47_real)      # afrit slóða (uppruni v2) og SOLHVORF_OVERRIDES á v2
     if modules is None:
         source = _package_modules()
     else:
@@ -624,6 +644,8 @@ def load_all(modules=None, reg=None):
             reg._pack = None
         reg.packs.append(name)
         loaded.append(name)
+    if _v47 is not None:
+        _v47.end_load(reg, _v47_real)        # ── V47 ── SOLHVORF_OVERRIDES á slóðir pakkanna
     return loaded
 
 
