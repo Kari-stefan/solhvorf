@@ -728,7 +728,30 @@ def test_room_colors_never_danger():
     assert UI["danger"].upper() not in {c.upper() for c in ROOM_COLORS.values()}
 
 
-def test_fog_black_unexplored_and_lit_near_player(run_game):
+# v3 · V46 (X37): bergmassinn (viðbótin `void`) liggur á óséðum tiles; upprunalega prófið
+# keyrir með allar viðbætur NEMA `void`, og nýja prófið á eftir með þær allar.
+def _fog_run_game(game, without_void):
+    from solhvorf import addons
+    from solhvorf.addons import addon_name, discover
+    from solhvorf.states.run import RunState
+    if without_void:
+        addons.select([addon_name(c) for c in discover() if addon_name(c) != "void"])
+    else:
+        addons.select(None)
+    game.stack.switch(RunState(game), seed=WORLD["fallback_seed"])
+    return game
+
+
+@pytest.fixture
+def run_game_novoid(game):
+    from solhvorf import addons
+    try:
+        yield _fog_run_game(game, True)
+    finally:
+        addons.select(None)
+
+
+def _fog_points(run_game):
     run = run_game.stack.top
     floor = run.floor
     run_game.step_frame(FIXED_DT, [])
@@ -749,9 +772,32 @@ def test_fog_black_unexplored_and_lit_near_player(run_game):
             if (lit is None and (tx, ty) in run.visible and floor.is_floor_tile(tx, ty)
                     and abs(tx - ptx) + abs(ty - pty) >= 3):
                 lit = (sx, sy)
+    return run, world, lit, unseen
+
+
+def test_fog_black_unexplored_and_lit_near_player(run_game_novoid):
+    run_game = run_game_novoid
+    assert run_game.stack.top.addons.get("void") is None
+    run, world, lit, unseen = _fog_points(run_game)
     assert lit is not None and unseen is not None
     assert tuple(world.get_at(lit))[:3] != (0, 0, 0)
     assert tuple(world.get_at(unseen))[:3] == (0, 0, 0)
+
+
+def test_void_keeps_lightmap_black_and_stays_dark(game):
+    # v3 · V46 (X37): með allar viðbætur (líka `void`) er lightmap óséðs tile nákvæmlega
+    # svartur og bergmassinn í renderer.world dimmur (hæsta litrás ≤ 24)
+    from solhvorf import addons
+    try:
+        run_game = _fog_run_game(game, False)
+        assert run_game.stack.top.addons.get("void") is not None
+        run, world, lit, unseen = _fog_points(run_game)
+        assert lit is not None and unseen is not None
+        assert tuple(run.lightmap.surface.get_at(unseen))[:3] == (0, 0, 0)
+        assert max(tuple(world.get_at(unseen))[:3]) <= 24
+        assert tuple(world.get_at(lit))[:3] != (0, 0, 0)
+    finally:
+        addons.select(None)
 
 
 def test_renderer_fog_handles_offsets_outside_floor(game):
